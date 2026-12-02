@@ -1,3 +1,6 @@
+
+//this file acts as a 'service worker' to cache the files needed to open the files offline
+
 import { syncOutbox } from './sync.js';
 
 const cacheName = 'srca-field-shell-v9';

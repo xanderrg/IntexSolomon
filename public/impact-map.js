@@ -7,8 +7,12 @@ async function loadImpactMap() {
     const countryName = document.getElementById('countryName');
     const mapElement = document.getElementById('map');
     const loadButton = document.getElementById('mapBtn');
+    const locationListPanel = document.getElementById('impact_map_locations_panel');
+    const locationList = document.getElementById('impactLocationList');
 
     status.textContent = 'Loading map and approved locations…';
+    locationListPanel.hidden = true;
+    locationList.replaceChildren();
     loadButton.disabled = true;
 
     try {
@@ -30,7 +34,7 @@ async function loadImpactMap() {
         mapElement.style.display = 'block';
 
         if (!impactMap) {
-            impactMap = L.map(mapElement, { scrollWheelZoom: false });
+            impactMap = L.map(mapElement, { scrollWheelZoom: false, keyboard: true });
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
@@ -49,6 +53,8 @@ async function loadImpactMap() {
             Number.isFinite(Number(location.lat)) &&
             Number.isFinite(Number(location.lon))
         );
+        const markersById = new Map();
+        locationList.replaceChildren();
 
         locations.forEach((location) => {
             const popup = document.createElement('div');
@@ -58,13 +64,30 @@ async function loadImpactMap() {
             summary.textContent = location.summary || (location.type === 'business' ? 'SR&C business' : 'SR&C project');
             popup.append(title, summary);
 
-            L.marker([Number(location.lat), Number(location.lon)], {
+            const marker = L.marker([Number(location.lat), Number(location.lon)], {
                 title: location.name,
                 alt: location.name
             })
                 .bindPopup(popup)
                 .addTo(locationMarkers);
+            markersById.set(String(location.id), marker);
         });
+
+        if (locations.length) {
+            locations.forEach((location) => {
+                const item = document.createElement('li');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = `${location.name} — ${location.type}`;
+                button.addEventListener('click', () => {
+                    impactMap.setView([Number(location.lat), Number(location.lon)], Math.max(impactMap.getZoom(), 10));
+                    markersById.get(String(location.id))?.openPopup();
+                });
+                item.append(button);
+                locationList.append(item);
+            });
+        }
+        locationListPanel.hidden = locations.length === 0;
 
         if (locations.length) {
             status.textContent = `Map loaded with ${locations.length} approved project and business location${locations.length === 1 ? '' : 's'}.`;
