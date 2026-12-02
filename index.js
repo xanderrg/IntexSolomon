@@ -4,6 +4,20 @@ const path = require("path");
 const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
+const createKnex = require('knex');
+
+// this allows a connection to the db in aws
+const port = Number(process.env.PORT) || 3000;
+
+const sessionSecret =
+    process.env.SESSION_SECRET ||
+    (process.env.NODE_ENV === 'production'
+        ? null
+        : 'local-development-only-secret');
+
+if (!sessionSecret) {
+    throw new Error('SESSION_SECRET must be set in production');
+}
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
@@ -62,6 +76,12 @@ function requireLogin(req, res, next){
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
 
+// set up sessions and make it aws-compatible
+app.use(session({
+    secret: sessionSecret,
+    resave: false,
+    saveUninitialized: false
+}));
 const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
     'COGNITO_CLIENT_ID', 'SESSION_SECRET'].filter(name => !process.env[name]);
 if (missingFieldSettings.length === 0) {
