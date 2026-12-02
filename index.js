@@ -4,10 +4,9 @@ const path = require("path");
 const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
-const createKnex = require('knex');
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
-const port = 3000 // NEEDS TO CHANGE FOR AWS USE this is for Localhost use ONLY
+const port = Number(process.env.PORT || 3000);
 
 // Preview the field app on its own loopback port so its offline cache and
 // sample records stay separate from the main site.
@@ -44,11 +43,7 @@ if (fieldPreview) {
 
 
 
-// The database stays optional until its connection string and schema are ready.
-// Set DATABASE_URL for the Aurora/PostgreSQL connection.
-const db = process.env.DATABASE_URL
-    ? createKnex({ client: 'pg', connection: process.env.DATABASE_URL })
-    : null;
+const db = require('./db/connection');
 
 // Serve shared CSS, uploaded media, and other browser assets from /public.
 app.use(express.static(path.join(__dirname, 'public')));
@@ -66,6 +61,31 @@ function requireLogin(req, res, next){
 // set up bodyParser
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
+
+const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
+    'COGNITO_CLIENT_ID', 'SESSION_SECRET'].filter(name => !process.env[name]);
+if (missingFieldSettings.length === 0) {
+    const createFieldAuth = require('./field/auth');
+    const createFieldRoutes = require('./field/routes');
+    if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+    const { field, admin } = createFieldRoutes(db, createFieldAuth(db, process.env));
+    app.use('/fieldapp', field);
+    app.use('/admin', admin);
+    app.use(['/fieldapp', '/admin'], (error, req, res, next) => {
+        if (res.headersSent) return next(error);
+        if (error.code === 'LIMIT_FILE_SIZE') return res.sendStatus(413);
+        if (error instanceof multer.MulterError) return res.sendStatus(422);
+        console.error('Field app request failed:', error.code || error.name);
+        res.sendStatus(500);
+    });
+} else {
+    app.use('/fieldapp', (req, res) => {
+        const message = 'Field sync is unavailable until database access and staff sign-in are configured.';
+        const details = process.env.NODE_ENV === 'production' ? '' :
+            '\nMissing settings: ' + missingFieldSettings.join(', ');
+        res.status(503).type('text').send(message + details);
+    });
+}
 
 // set up sessions
 app.use(session({ secret: process.env.SECRET || 'anything', resave: false, saveUninitialized: false }));
