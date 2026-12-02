@@ -1,3 +1,5 @@
+require('dotenv').config({ quiet: true });
+
 const express = require('express');
 const app = express();
 const path = require("path");
@@ -430,16 +432,19 @@ function parseAdminRecord(resource, body = {}) {
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
 
-const fieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN', 'COGNITO_CLIENT_ID', 'SESSION_SECRET'];
-const missingFieldSettings = fieldSettings.filter(name => !process.env[name]);
+// Field submissions and their review interface use the field_app schema and
+// have their own Cognito-backed sessions. Mount review before the public-site
+// admin session so the two admin areas do not share a session cookie.
+const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
+    'COGNITO_CLIENT_ID', 'SESSION_SECRET'].filter(name => !process.env[name]);
 if (!missingFieldSettings.length) {
-    const auth = require('./field/auth')(db, process.env);
-    const { field, admin } = require('./field/routes')(db, auth);
+    const createFieldAuth = require('./field/auth');
+    const createFieldRoutes = require('./field/routes');
     if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-    const reviewPath = '/admin/field-records';
+    const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
-    app.use(reviewPath, admin);
-    app.use(['/fieldapp', reviewPath], (error, req, res, next) => {
+    app.use('/admin/field-records', fieldReview);
+    app.use(['/fieldapp', '/admin/field-records'], (error, req, res, next) => {
         if (res.headersSent) return next(error);
         if (error.code === 'LIMIT_FILE_SIZE') return res.sendStatus(413);
         if (error instanceof multer.MulterError) return res.sendStatus(422);
@@ -448,17 +453,22 @@ if (!missingFieldSettings.length) {
     });
 } else {
     app.use('/fieldapp', (req, res) => {
+        const message = 'Field sync is unavailable until database access and staff sign-in are configured.';
         const details = process.env.NODE_ENV === 'production' ? '' :
             '\nMissing settings: ' + missingFieldSettings.join(', ');
-        res.status(503).type('text').send('Field sync requires database access and staff sign-in.' + details);
+        res.status(503).type('text').send(message + details);
+    });
+    app.use('/admin/field-records', (req, res) => {
+        res.status(503).send('Field review is unavailable until database access and staff sign-in are configured.');
     });
 }
 
 // Admin sessions are short-lived and use HttpOnly cookies. Configure SESSION_SECRET
 // for deployments; the random local fallback intentionally invalidates sessions on restart.
-const sessionSecret = process.env.SESSION_SECRET || process.env.SECRET || crypto.randomBytes(32).toString('hex');
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
-    throw new Error('SESSION_SECRET must be configured in production.');
+const sessionSecret = process.env.SESSION_SECRET ||
+    (process.env.NODE_ENV === 'production' ? null : process.env.SECRET || crypto.randomBytes(32).toString('hex'));
+if (!sessionSecret) {
+    throw new Error('SESSION_SECRET must be set in production');
 }
 app.use('/admin', session({
     name: 'srca.admin',

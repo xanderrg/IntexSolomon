@@ -58,7 +58,8 @@ module.exports = function createRoutes(db, auth) {
   const field = express.Router();
   const admin = express.Router();
   const fieldGuard = auth.attach(field, 'field', '/fieldapp');
-  const adminGuard = auth.attach(admin, 'admin', '/admin/field-records');
+  const adminReviewPrefix = '/admin/field-records';
+  const adminGuard = auth.attach(admin, 'admin', adminReviewPrefix, { sessionName: 'srca.field-review' });
   const correctOwner = (req, res, next) => {
     if (req.get('x-field-owner') !== req.staff.subject) return res.sendStatus(401);
     next();
