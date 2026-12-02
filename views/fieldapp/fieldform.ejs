@@ -19,14 +19,40 @@
     <div class="field-intro">
       <p class="field-eyebrow">Field app</p>
       <h1>Field record</h1>
-      <p id="field-status" role="status">Loading saved assignment…</p>
+      <p id="field-identity" hidden></p>
+      <p id="field-status" role="status">Loading field workspace…</p>
       <a id="sign-in" class="field-button field-button--primary" href="/fieldapp/login" hidden>Staff sign-in</a>
     </div>
     <%- include('projects') %>
-    <!-- The form only becomes available after an assignment loads from local storage. -->
+    <!-- The form only becomes available after a staff profile loads from local storage. -->
     <form id="field-form" class="field-form" hidden>
       <fieldset>
         <legend>Entry details</legend>
+        <section id="site-picker" hidden>
+          <p><label>Project type
+            <select name="projectType"><option value="">Choose a type</option></select>
+          </label></p>
+          <div id="site-map-panel" hidden>
+            <div id="site-map" aria-label="Map of Solomon Islands sites"></div>
+            <button id="new-project" type="button" hidden>+ New project</button>
+            <button id="new-business" type="button" hidden>+ New business</button>
+            <p id="site-map-status" role="status"></p>
+          </div>
+          <section id="site-editor" aria-labelledby="site-editor-heading" hidden>
+            <h2 id="site-editor-heading">New project</h2>
+            <p id="site-editor-type"></p>
+            <label><span id="site-name-label">Project name</span> <input id="site-name" maxlength="100"></label>
+            <label id="site-description-field">Description (optional) <textarea id="site-description" maxlength="3000"></textarea></label>
+            <div class="site-coordinates">
+              <label>Latitude <input id="site-lat" type="number" step="any" min="-90" max="90"></label>
+              <label>Longitude <input id="site-lon" type="number" step="any" min="-180" max="180"></label>
+            </div>
+            <p>Tap the map or drag the pin to place the site.</p>
+            <p id="site-editor-status" role="status"></p>
+            <button id="save-site" type="button">Create project</button>
+            <button id="cancel-site" type="button">Cancel</button>
+          </section>
+        </section>
         <p><label>Project or business
           <select name="workId" required><option value="">Choose one</option></select>
         </label></p>
@@ -43,6 +69,7 @@
       </fieldset>
       <fieldset id="metrics" hidden>
         <legend>Metrics</legend>
+        <div id="configured-metrics"></div>
         <p data-metric="people"><label>People served <input name="people_served" type="number" min="0" step="1"></label></p>
         <p data-metric="schoolRegistrations"><label>How many students did you register for school during this session?
           <input name="school_registrations" type="number" min="0" step="1">

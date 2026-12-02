@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= project.project_name %> workers</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <%- include('../partials/header.ejs') %>
+  <main class="admin-workspace" id="main-content">
+    <a href="/admin#projects-table">Back to projects</a>
+    <h1><%= project.project_name %> workers</h1>
+    <p>Assignments track staffing. Any field worker can submit a visit for this project.</p>
+    <% const assigned = workers.filter(worker => worker.work_id !== null); %>
+    <h2>Currently assigned</h2>
+    <% if (!assigned.length) { %><p>No workers assigned.</p><% } %>
+    <ul>
+      <% for (const worker of assigned) { %>
+        <li>
+          <%= worker.display_name %><%= !worker.active || !worker.field_access ? ' (inactive for field work)' : '' %>
+          <% if (canManage) { %>
+            <form method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="subject" value="<%= worker.subject %>">
+              <button class="admin-action-link" type="submit" name="action" value="unassign">Unassign <%= worker.display_name %></button>
+            </form>
+          <% } %>
+        </li>
+      <% } %>
+    </ul>
+    <% if (canManage) { %>
+      <% const available = workers.filter(worker => worker.work_id === null && worker.active && worker.field_access); %>
+      <h2>Assign a worker</h2>
+      <% if (available.length) { %>
+        <form method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Worker
+            <select name="subject" required>
+              <option value="">Choose a worker</option>
+              <% for (const worker of available) { %>
+                <option value="<%= worker.subject %>"><%= worker.display_name %></option>
+              <% } %>
+            </select>
+          </label>
+          <button class="button button--primary" type="submit" name="action" value="assign">Assign</button>
+        </form>
+      <% } else { %>
+        <p>No eligible workers to add.</p>
+      <% } %>
+    <% } %>
+  </main>
+  <%- include('../partials/footer.ejs') %>
+</body>
+</html>

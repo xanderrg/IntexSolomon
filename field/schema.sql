@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS field_app.staff (
   subject text PRIMARY KEY,
   display_name text NOT NULL,
   field_access boolean NOT NULL DEFAULT false,
-  admin_access boolean NOT NULL DEFAULT false,
   active boolean NOT NULL DEFAULT true
 );
 
@@ -19,6 +18,7 @@ CREATE TABLE IF NOT EXISTS field_app.work (
   active boolean NOT NULL DEFAULT true
 );
 
+-- Staffing roster. Field report permissions are independent of this table.
 CREATE TABLE IF NOT EXISTS field_app.assignment (
   subject text REFERENCES field_app.staff,
   work_id bigint REFERENCES field_app.work,

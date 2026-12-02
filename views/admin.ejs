@@ -59,16 +59,21 @@
                                 <caption class="visually-hidden"><%= table.title %> records</caption>
                                 <thead><tr>
                                     <% table.headers.forEach(function(header) { %><th scope="col"><%= header %></th><% }); %>
-                                    <% if (table.canManage) { %><th scope="col">Actions</th><% } %>
+                                    <% if (table.canManage || table.id === 'projects') { %><th scope="col">Actions</th><% } %>
                                 </tr></thead>
                                 <tbody>
                                     <% table.rows.forEach(function(row) { %>
                                         <tr>
                                             <% row.cells.forEach(function(cell) { %><td><%= cell || '—' %></td><% }); %>
-                                            <% if (table.canManage) { %>
+                                            <% if (table.canManage || row.assignmentUrl) { %>
                                                 <td class="admin-table__actions">
+                                                    <% if (row.assignmentUrl) { %>
+                                                        <a class="admin-action-link" href="<%= row.assignmentUrl %>">Workers <span class="visually-hidden">for <%= row.label %></span></a>
+                                                    <% } %>
+                                                    <% if (table.canManage) { %>
                                                     <a class="admin-action-link" href="<%= row.editUrl %>">Edit <span class="visually-hidden"><%= row.label %></span></a>
                                                     <button class="admin-action-link admin-action-link--danger" type="button" data-delete-url="<%= row.deleteUrl %>" data-delete-label="<%= row.label %>">Delete <span class="visually-hidden"><%= row.label %></span></button>
+                                                    <% } %>
                                                 </td>
                                             <% } %>
                                         </tr>

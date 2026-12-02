@@ -5,23 +5,10 @@ const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
-const createKnex = require('knex');
-
-// this allows a connection to the db in aws
-const port = Number(process.env.PORT) || 3000;
-
-const sessionSecret =
-    process.env.SESSION_SECRET ||
-    (process.env.NODE_ENV === 'production'
-        ? null
-        : 'local-development-only-secret');
-
-if (!sessionSecret) {
-    throw new Error('SESSION_SECRET must be set in production');
-}
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
+app.set('views', path.join(__dirname, 'views'));
 
 // Preview the field app on its own loopback port so its offline cache and
 // sample records stay separate from the main site.
@@ -32,6 +19,7 @@ if (fieldPreview && process.env.NODE_ENV === 'production') {
 
 if (fieldPreview) {
     const preview = express();
+    const previewPort = Number(process.env.PORT || 3001);
     preview.set('views', path.join(__dirname, 'views'));
     preview.use('/fieldapp', express.static(path.join(__dirname, 'public/fieldapp'), { index: false }));
     preview.get('/fieldapp/', (req, res) => {
@@ -43,15 +31,20 @@ if (fieldPreview) {
         name: 'Sample field worker',
         preview: true,
         readyUntil: Date.now() + 45 * 86400000,
+        types: [
+            { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
+            { id: '2', name: 'School Fee Support', metrics: [] },
+            { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
+        ],
         works: [
-            { id: '1', kind: 'project', name: 'Water and sanitation' },
-            { id: '2', kind: 'project', name: 'School fee support' },
-            { id: '3', kind: 'business', name: 'Café pilot' },
+            { id: '1', kind: 'project', name: 'Water and sanitation', project_type_id: '1', lat: -9.43, lon: 159.95 },
+            { id: '2', kind: 'project', name: 'School fee support', project_type_id: '2', lat: -8.11, lon: 156.84 },
+            { id: '3', kind: 'business', name: 'Café pilot', project_type_id: '3', lat: -8.10, lon: 156.86 },
         ],
     }));
-    preview.listen(3001, '127.0.0.1', error => {
+    preview.listen(previewPort, '127.0.0.1', error => {
         if (error) throw error;
-        console.log('Field preview: http://localhost:3001/fieldapp/');
+        console.log(`Field preview: http://localhost:${previewPort}/fieldapp/`);
     });
     return;
 }
@@ -278,6 +271,8 @@ function fieldsForResource(resource, values, options = {}) {
     ];
     if (resource === 'projects') return [
         field('project_name', 'Project name', 'text', values, { required: true, maxLength: 100 }),
+        field('latitude', 'Site latitude', 'number', values, { step: 'any', value: values.latitude ?? values.gps_location?.y }),
+        field('longitude', 'Site longitude', 'number', values, { step: 'any', value: values.longitude ?? values.gps_location?.x }),
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('project_type_id', 'Project type', 'select', values, { required: true, placeholder: 'Choose a project type', options: options.projectTypes || [] }),
         field('project_description', 'Public description', 'textarea', values, { maxLength: 3000 }),
@@ -287,6 +282,8 @@ function fieldsForResource(resource, values, options = {}) {
     ];
     if (resource === 'businesses') return [
         field('business_name', 'Business name', 'text', values, { required: true, maxLength: 100 }),
+        field('latitude', 'Site latitude', 'number', values, { step: 'any', value: values.latitude ?? values.gps_location?.y }),
+        field('longitude', 'Site longitude', 'number', values, { step: 'any', value: values.longitude ?? values.gps_location?.x }),
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('description', 'Public description', 'textarea', values, { maxLength: 3000 }),
         field('num_jobs_created', 'Jobs created', 'number', values, { min: 0, step: '1' }),
@@ -319,6 +316,20 @@ function fieldsForResource(resource, values, options = {}) {
 function parseAdminRecord(resource, body = {}) {
     const values = {};
     const errors = {};
+    if (['projects', 'businesses'].includes(resource)) {
+        const latitude = String(body.latitude ?? '').trim();
+        const longitude = String(body.longitude ?? '').trim();
+        values.latitude = latitude;
+        values.longitude = longitude;
+        if (latitude || longitude) {
+            if (!latitude || !Number.isFinite(Number(latitude)) || Math.abs(Number(latitude)) > 90) {
+                errors.latitude = 'Enter a latitude between -90 and 90.';
+            }
+            if (!longitude || !Number.isFinite(Number(longitude)) || Math.abs(Number(longitude)) > 180) {
+                errors.longitude = 'Enter a longitude between -180 and 180.';
+            }
+        }
+    }
     const stringValue = (key, max, label, required = false) => {
         const value = typeof body[key] === 'string' ? body[key].trim() : '';
         if (required && !value) errors[key] = `Enter ${label.toLowerCase()}.`;
@@ -418,6 +429,30 @@ function parseAdminRecord(resource, body = {}) {
 // set up bodyParser
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
+
+const fieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN', 'COGNITO_CLIENT_ID', 'SESSION_SECRET'];
+const missingFieldSettings = fieldSettings.filter(name => !process.env[name]);
+if (!missingFieldSettings.length) {
+    const auth = require('./field/auth')(db, process.env);
+    const { field, admin } = require('./field/routes')(db, auth);
+    if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+    const reviewPath = '/admin/field-records';
+    app.use('/fieldapp', field);
+    app.use(reviewPath, admin);
+    app.use(['/fieldapp', reviewPath], (error, req, res, next) => {
+        if (res.headersSent) return next(error);
+        if (error.code === 'LIMIT_FILE_SIZE') return res.sendStatus(413);
+        if (error instanceof multer.MulterError) return res.sendStatus(422);
+        console.error('Field app request failed:', error.code || error.name);
+        res.sendStatus(500);
+    });
+} else {
+    app.use('/fieldapp', (req, res) => {
+        const details = process.env.NODE_ENV === 'production' ? '' :
+            '\nMissing settings: ' + missingFieldSettings.join(', ');
+        res.status(503).type('text').send('Field sync requires database access and staff sign-in.' + details);
+    });
+}
 
 // Admin sessions are short-lived and use HttpOnly cookies. Configure SESSION_SECRET
 // for deployments; the random local fallback intentionally invalidates sessions on restart.
@@ -773,7 +808,8 @@ app.get('/admin', requireLogin, async (req, res) => {
             label: labelOf(row),
             cells: cellsOf(row),
             editUrl: `/admin/manage/${resource}/${row[idKey]}/edit`,
-            deleteUrl: `/admin/manage/${resource}/${row[idKey]}/delete`
+            deleteUrl: `/admin/manage/${resource}/${row[idKey]}/delete`,
+            assignmentUrl: resource === 'projects' ? `/admin/projects/${row[idKey]}/workers` : null
         }));
         const mayEdit = (resource) => canManageResource(resource, role);
         const managedTables = [
@@ -837,6 +873,52 @@ app.get('/admin', requireLogin, async (req, res) => {
             adminError: 'Unable to load admin records. Confirm the approved database migrations have been applied.'
         });
     }
+});
+
+const projectWorkersPath = '/admin/projects/:id/workers';
+async function getProjectRoster(id) {
+    if (!validRecordId(id)) return null;
+    const project = await db.withSchema('public').table('projects').where('project_id', id).first();
+    if (!project) return null;
+    await require('./field/sites').registerSites(db);
+    const work = await db.withSchema('field_app').table('work').where('project_id', id).first('id');
+    return { project, work };
+}
+
+app.get(projectWorkersPath, requireLogin, async (req, res) => {
+    const roster = await getProjectRoster(req.params.id);
+    if (!roster) return res.sendStatus(404);
+    const workers = await db.withSchema('field_app').from('staff as s')
+        .leftJoin('assignment as a', function joinAssignment() {
+            this.on('a.subject', 's.subject').andOnVal('a.work_id', roster.work.id);
+        })
+        .select('s.subject', 's.display_name', 's.active', 's.field_access', 'a.work_id')
+        .orderBy('s.display_name');
+    res.render('admin/project-workers.ejs', {
+        project: roster.project, workers,
+        canManage: canManageResource('projects', getSessionRole(req)),
+        csrfToken: ensureAdminCsrfToken(req),
+    });
+});
+
+app.post(projectWorkersPath, requireLogin, requireAdminCsrf, async (req, res) => {
+    if (!canManageResource('projects', getSessionRole(req))) return res.sendStatus(403);
+    const { subject, action } = req.body || {};
+    if (typeof subject !== 'string' || !subject || subject.length > 80 ||
+        !['assign', 'unassign'].includes(action)) return res.sendStatus(422);
+    const roster = await getProjectRoster(req.params.id);
+    if (!roster) return res.sendStatus(404);
+    const assignments = () => db.withSchema('field_app').table('assignment');
+    const assignment = { subject, work_id: roster.work.id };
+    if (action === 'assign') {
+        const worker = await db.withSchema('field_app').table('staff')
+            .where({ subject, active: true, field_access: true }).first('subject');
+        if (!worker) return res.sendStatus(422);
+        await assignments().insert(assignment).onConflict(['subject', 'work_id']).ignore();
+    } else {
+        await assignments().where(assignment).del();
+    }
+    res.redirect(303, `/admin/projects/${req.params.id}/workers`);
 });
 
 app.get('/admin/manage/:resource/new', requireLogin, requireResourceManager, async (req, res) => {
@@ -929,6 +1011,12 @@ function adminFormError(error) {
     return 'The record could not be saved. Check the values and database configuration, then try again.';
 }
 
+function adminDatabaseValues(resource, values) {
+    if (!['projects', 'businesses'].includes(resource)) return values;
+    const { latitude, longitude, ...record } = values;
+    return { ...record, gps_location: latitude && longitude ? db.raw('point(?, ?)', [Number(longitude), Number(latitude)]) : null };
+}
+
 app.post('/admin/manage/:resource', requireLogin, requireResourceManager, requireAdminCsrf, async (req, res) => {
     const resource = req.params.resource;
     const config = getAdminResource(resource);
@@ -938,7 +1026,7 @@ app.post('/admin/manage/:resource', requireLogin, requireResourceManager, requir
 
     try {
         if (resource === 'donors') await saveDonorInquiry(values);
-        else await db(config.table).insert({ ...values, ...(['project-types', 'projects', 'businesses', 'partners'].includes(resource) ? { updated_at: db.fn.now() } : {}) });
+        else await db(config.table).insert({ ...adminDatabaseValues(resource, values), ...(['project-types', 'projects', 'businesses', 'partners'].includes(resource) ? { updated_at: db.fn.now() } : {}) });
         const success = resourceCode(resource, 'created');
         return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
@@ -960,7 +1048,7 @@ app.post('/admin/manage/:resource/:id', requireLogin, requireResourceManager, re
             if (!current) return res.redirect(`/admin?error=donor_missing#donors-table`);
             await saveDonorInquiry(values, id);
         } else {
-            const updateValues = { ...values };
+            const updateValues = { ...adminDatabaseValues(resource, values) };
             if (['project-types', 'projects', 'businesses', 'partners'].includes(resource)) updateValues.updated_at = db.fn.now();
             const changed = await db(config.table).where({ [config.id]: id }).update(updateValues);
             if (!changed) return res.redirect(`/admin?error=${resourceCode(resource, 'missing')}#${resource}-table`);

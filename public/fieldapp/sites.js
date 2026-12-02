@@ -1,0 +1,246 @@
+const $ = selector => document.querySelector(selector);
+const center = [-9.1, 159.6];
+const bounds = [[-12.7, 154.5], [-5.0, 167.2]];
+let leaflet;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leaflet) {
+    leaflet = new Promise((resolve, reject) => {
+      const base = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet';
+      const style = document.createElement('link');
+      style.rel = 'stylesheet';
+      style.href = base + '.css';
+      const script = document.createElement('script');
+      script.src = base + '.js';
+      script.onload = () => resolve(window.L);
+      script.onerror = reject;
+      document.head.append(style, script);
+    }).catch(error => { leaflet = null; throw error; });
+  }
+  return leaflet;
+}
+
+export function attachSitePicker({ profile, record, controls, works, locked, onNewSite }) {
+  const type = controls.projectType;
+  const selection = controls.workId;
+  const editor = $('#site-editor');
+  const notice = $('#site-map-status');
+  const newBusiness = $('#new-business');
+  const newProject = $('#new-project');
+  const save = $('#save-site');
+  const cancel = $('#cancel-site');
+  const lat = $('#site-lat');
+  const lon = $('#site-lon');
+  const name = $('#site-name');
+  const description = $('#site-description');
+  const editorStatus = $('#site-editor-status');
+  const creatingBusiness = () => type.value === businessType?.id;
+  const businessType = profile.types.find(item => item.name === 'Business');
+  let map, pins, L, locationDot, placement;
+  let requestId;
+  let position = record.lat == null ? null : [record.lat, record.lon];
+  let saving = false;
+
+  $('#site-picker').hidden = false;
+  type.required = true;
+  for (const option of profile.types) type.add(new Option(option.name, option.id));
+  type.value = works.get(record.workId)?.project_type_id || record.projectType || '';
+  type.disabled = locked;
+
+  function showPlacement(point) {
+    lat.value = Number(point[0].toFixed(6));
+    lon.value = Number(point[1].toFixed(6));
+    if (!map) return;
+    if (placement) placement.setLatLng(point);
+    else {
+      placement = L.marker(point, { draggable: true, title: 'New site location' }).addTo(map);
+      placement.on('dragend', () => {
+        const { lat, lng } = placement.getLatLng();
+        showPlacement([lat, lng]);
+      });
+    }
+  }
+
+  function draw() {
+    if (!map) return;
+    pins.clearLayers();
+    for (const site of works.values()) {
+      if (site.project_type_id !== type.value || site.lat == null || site.lon == null ||
+          (locked && site.id !== record.workId)) continue;
+      const label = document.createElement('span');
+      label.textContent = site.name;
+      const pin = L.marker([site.lat, site.lon], { title: site.name, alt: site.name })
+        .addTo(pins).bindTooltip(label);
+      pin.on('click', () => {
+        selection.value = site.id;
+        selection.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      if (site.id === selection.value) {
+        pin.setZIndexOffset(1000);
+        pin.openTooltip();
+      }
+    }
+    if (position) {
+      if (!locationDot) locationDot = L.circleMarker(position, {
+        radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
+      }).addTo(map).bindTooltip('Your location');
+      else locationDot.setLatLng(position);
+    }
+  }
+
+  async function showMap() {
+    if (!type.value || map) return;
+    try {
+      L = await loadLeaflet();
+      if (map || !type.value) return;
+      map = L.map('site-map').setView(center, 6);
+      map.fitBounds(bounds);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(map);
+      pins = L.layerGroup().addTo(map);
+      map.on('click', event => {
+        if (!editor.hidden && !saving) showPlacement([event.latlng.lat, event.latlng.lng]);
+      });
+      if (!editor.hidden && lat.value && lon.value) showPlacement([Number(lat.value), Number(lon.value)]);
+      notice.textContent = '';
+      draw();
+    } catch {
+      notice.textContent = 'The map is unavailable. Choose a site from the list below.';
+    }
+  }
+
+  function closeEditor() {
+    editor.hidden = true;
+    if (placement) placement.remove();
+    placement = null;
+    requestId = null;
+    name.value = description.value = lat.value = lon.value = '';
+    editorStatus.textContent = '';
+  }
+
+  function refresh(preferred = selection.value) {
+    $('#site-map-panel').hidden = !type.value;
+    const canCreate = !locked && type.value && type.value !== 'unclassified';
+    newBusiness.hidden = !canCreate || !creatingBusiness();
+    newProject.hidden = !canCreate || creatingBusiness();
+    selection.replaceChildren(new Option('Choose a site', ''));
+    for (const site of works.values()) {
+      if (site.project_type_id === type.value && (!locked || site.id === record.workId)) {
+        selection.add(new Option(site.name, site.id));
+      }
+    }
+    selection.value = [...selection.options].some(option => option.value === preferred) ? preferred : '';
+    void showMap();
+    if (map && type.value) {
+      map.invalidateSize();
+      map.fitBounds(bounds);
+      draw();
+    }
+  }
+
+  type.addEventListener('input', () => { closeEditor(); refresh(''); });
+  selection.addEventListener('input', () => {
+    draw();
+    const site = works.get(selection.value);
+    if (map && site?.lat != null && site?.lon != null) map.panInside([site.lat, site.lon]);
+  });
+  function openEditor() {
+    if (!navigator.onLine && !profile.preview) {
+      notice.textContent = 'Connect to the internet to create a site.';
+      return;
+    }
+    if (!editor.hidden) { name.focus(); return; }
+    requestId = crypto.randomUUID();
+    const kind = creatingBusiness() ? 'business' : 'project';
+    $('#site-editor-heading').textContent = 'New ' + kind;
+    $('#site-editor-type').textContent = type.selectedOptions[0].textContent;
+    $('#site-name-label').textContent = kind === 'project' ? 'Project name' : 'Business name';
+    $('#site-description-field').hidden = kind === 'business';
+    save.textContent = 'Create ' + kind;
+    editor.hidden = false;
+    if (position) {
+      showPlacement(position);
+      map?.setView(position, 15);
+    } else {
+      editorStatus.textContent = 'Allow location access, tap the map, or enter coordinates to place the pin.';
+    }
+    name.focus();
+  }
+  newProject.onclick = openEditor;
+  newBusiness.onclick = openEditor;
+  cancel.onclick = () => {
+    closeEditor();
+    (creatingBusiness() ? newBusiness : newProject).focus();
+  };
+  editor.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+  });
+  editor.addEventListener('input', event => event.stopPropagation());
+  for (const input of [lat, lon]) input.addEventListener('change', () => {
+    if (lat.value && lon.value && lat.validity.valid && lon.validity.valid) {
+      showPlacement([Number(lat.value), Number(lon.value)]);
+    }
+  });
+  save.onclick = async () => {
+    if (saving) return;
+    if (!name.value.trim() || !lat.value || !lon.value || !lat.validity.valid || !lon.validity.valid) {
+      editorStatus.textContent = 'Enter a name and choose a valid location.';
+      return;
+    }
+    const business = creatingBusiness();
+    const inputs = [save, cancel, newBusiness, newProject, type, selection, name, description, lat, lon];
+    const payload = {
+      id: requestId, name: name.value.trim(), description: description.value.trim(),
+      projectType: type.value, lat: Number(lat.value), lon: Number(lon.value),
+    };
+    saving = true;
+    for (const input of inputs) input.disabled = true;
+    placement?.dragging.disable();
+    try {
+      let site;
+      if (profile.preview) {
+        site = { id: String(1 + Math.max(0, ...[...works.keys()].map(Number))),
+          name: payload.name, kind: business ? 'business' : 'project', previewSite: true,
+          project_type_id: payload.projectType, lat: payload.lat, lon: payload.lon };
+      } else {
+        const response = await fetch('/fieldapp/api/' + (business ? 'businesses' : 'projects'), {
+          method: 'POST', signal: AbortSignal.timeout(20000),
+          headers: { 'Content-Type': 'application/json', 'X-Field-Owner': profile.owner },
+          body: JSON.stringify(payload),
+        });
+        if (response.status === 422) {
+          editorStatus.textContent = 'Check the site details and location, then try again.';
+          return;
+        }
+        if (!response.ok) throw new Error('Creation failed');
+        site = await response.json();
+        site.project_type_id = site.site_type_id;
+      }
+      await onNewSite(site);
+      works.set(site.id, site);
+      closeEditor();
+      refresh(site.id);
+      map?.setView([site.lat, site.lon], 15);
+      selection.dispatchEvent(new Event('input', { bubbles: true }));
+      notice.textContent = profile.preview ? 'Site added to this preview.' :
+        (business ? 'Business' : 'Project') + ' created and selected.';
+      selection.focus();
+    } catch {
+      editorStatus.textContent = 'Could not confirm creation. Try again when connected.';
+    } finally {
+      saving = false;
+      for (const input of inputs) input.disabled = false;
+      placement?.dragging.enable();
+    }
+  };
+  refresh(record.workId);
+  return point => {
+    position = point;
+    if (!editor.hidden && !lat.value && !lon.value) {
+      showPlacement(point);
+      map?.setView(point, 15);
+    }
+    draw();
+  };
+}

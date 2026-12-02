@@ -2,6 +2,7 @@
 
 import { getProfile, putProfile, getRecords, getRecord, putRecord, updateRecord } from './store.js';
 import { syncOutbox } from './sync.js';
+import { attachSitePicker } from './sites.js';
 
 const $ = selector => document.querySelector(selector);
 const status = $('#field-status');
@@ -18,7 +19,13 @@ function offlineReady() {
 }
 
 function showReadiness() {
-  login.hidden = offlineReady();
+  const sessionActive = offlineReady() && profile.sessionUntil > Date.now();
+  login.hidden = sessionActive || Boolean(profile?.preview) || (!navigator.onLine && offlineReady());
+  const identity = $('#field-identity');
+  identity.hidden = !offlineReady() || profile.preview;
+  identity.textContent = sessionActive
+    ? profile.name + ' logged in. Session active until ' + new Date(profile.sessionUntil).toLocaleString() + '.'
+    : offlineReady() && !profile.preview ? 'Offline profile: ' + profile.name + '.' : '';
   status.textContent = offlineReady()
     ? 'Ready offline through ' + new Date(profile.readyUntil).toLocaleDateString()
     : 'Sign in online to prepare this phone for offline work.';
@@ -94,6 +101,9 @@ async function sync() {
     const originalOwner = profile?.owner;
     try {
       const { setup, blocked } = await syncOutbox();
+      if (setup.preview && profile?.owner === setup.owner) {
+        setup.works.push(...profile.works.filter(site => site.previewSite));
+      }
       profile = setup;
       await putProfile(setup);
       showReadiness();
@@ -102,6 +112,11 @@ async function sync() {
     } catch (error) {
       showReadiness();
       if (error.status === 401 || error.status === 403) {
+        if (profile) {
+          profile = { ...profile, sessionUntil: 0 };
+          await putProfile(profile);
+        }
+        showReadiness();
         login.hidden = false;
         status.textContent = 'Sign in online to sync. Any saved records are still on this device.';
         if (error.status === 403 && profile) {
@@ -219,7 +234,7 @@ async function initializeForm() {
   const id = existing?.id || crypto.randomUUID();
   const record = existing?.payload || {
     id, revision: crypto.randomUUID(), base: null, workId: params.get('work') || '',
-    date: localDate(), lat: null, lon: null, consents: [],
+    date: localDate(), entryType: 'visit', lat: null, lon: null, consents: [],
   };
   // Older drafts can still be recovered after switching to the new form.
   if (!record.date) record.date = localDate();
@@ -236,16 +251,27 @@ async function initializeForm() {
   };
   const workOptions = new Map(profile.works.map(work => [String(work.id), work]));
   const workLocked = Boolean(record.base || record.supersedes?.length);
-  for (const [kind, label] of [['project', 'Projects'], ['business', 'Businesses']]) {
-    const group = document.createElement('optgroup');
-    group.label = label;
-    for (const [id, work] of workOptions) {
-      if (work.kind === kind && (!workLocked || id === record.workId)) group.append(new Option(work.name, id));
+  const configured = Array.isArray(profile.types);
+  const updateMapLocation = configured ? attachSitePicker({
+    profile, record, controls, works: workOptions, locked: workLocked,
+    onNewSite: async site => {
+      if (profile?.owner !== owner) throw new Error('Account changed');
+      profile = { ...profile, works: [...profile.works.filter(work => work.id !== site.id), site] };
+      await putProfile(profile);
+    },
+  }) : () => {};
+  if (!configured) {
+    for (const [kind, label] of [['project', 'Projects'], ['business', 'Businesses']]) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const [id, work] of workOptions) {
+        if (work.kind === kind && (!workLocked || id === record.workId)) group.append(new Option(work.name, id));
+      }
+      if (group.children.length) controls.workId.append(group);
     }
-    if (group.children.length) controls.workId.append(group);
+    controls.workId.value = workOptions.has(record.workId) ? record.workId : '';
   }
-  controls.workId.value = workOptions.has(record.workId) ? record.workId : '';
-  if (!workOptions.size) status.textContent = 'No projects or businesses are assigned to this account.';
+  if (!workOptions.size) status.textContent = 'No projects or businesses are available.';
   $('#worker').textContent = profile.name;
   // Keep existing offline drafts and sync payloads readable while naming the form
   // controls after the team's database columns.
@@ -265,6 +291,14 @@ async function initializeForm() {
     if (controls.entryType.value === 'story') options.unshift(['story', 'Story']);
     return options;
   }
+  let shownType;
+  const configuredInputs = $('#configured-metrics');
+  const valuesByType = new Map();
+  const draftType = record.projectType || workOptions.get(record.workId)?.project_type_id;
+  const legacyKeys = new Map([
+    ['People Served', 'people'], ['School Registrations', 'schoolRegistrations'],
+    ['Employee Count', 'employees'], ['Monthly Revenue', 'revenue'],
+  ]);
   function showContent() {
     const selected = workOptions.get(controls.workId.value);
     const canUseBusinessMetrics = selected?.kind === 'business';
@@ -275,9 +309,38 @@ async function initializeForm() {
     if (!canUseBusinessMetrics && controls.entryType.value === 'business_metrics') controls.entryType.value = '';
     const type = controls.entryType.value;
     const metrics = selected && type && type !== 'story' ? ['hours'] : [];
-    if (metrics.length && canUseBusinessMetrics) metrics.push('employees', 'revenue');
-    if (metrics.length && schoolSupport) metrics.push('schoolRegistrations');
-    if (metrics.length && !schoolSupport && type === 'people_served') metrics.push('people');
+    if (!configured && metrics.length && canUseBusinessMetrics) metrics.push('employees', 'revenue');
+    if (!configured && metrics.length && schoolSupport) metrics.push('schoolRegistrations');
+    if (!configured && metrics.length && !schoolSupport && type === 'people_served') metrics.push('people');
+    if (configured && shownType !== selected?.project_type_id) {
+      if (shownType) {
+        valuesByType.set(shownType, Object.fromEntries(
+          [...configuredInputs.querySelectorAll('input')].map(input => [input.dataset.metricId, input.value])
+        ));
+      }
+      shownType = selected?.project_type_id;
+      configuredInputs.replaceChildren();
+      const definitions = profile.types.find(item => item.id === shownType)?.metrics || [];
+      for (const metric of definitions) {
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.max = '10000000000';
+        input.step = metric.type === 'integer' ? '1' : 'any';
+        input.dataset.metricId = metric.id;
+        const originalValue = shownType === draftType
+          ? record.metrics?.[metric.id] ?? record[legacyKeys.get(metric.name)]
+          : undefined;
+        input.value = valuesByType.get(shownType)?.[metric.id] ?? originalValue ?? '';
+        const label = document.createElement('label');
+        label.append(metric.name + ' ', input);
+        const row = document.createElement('p');
+        row.append(label);
+        configuredInputs.append(row);
+      }
+    }
+    configuredInputs.hidden = !metrics.length;
+    for (const input of configuredInputs.querySelectorAll('input')) input.disabled = !metrics.length;
     $('#metrics').hidden = metrics.length === 0;
     $('#story-field').hidden = type !== 'story';
     textInputs.story.disabled = type !== 'story';
@@ -354,6 +417,12 @@ async function initializeForm() {
     const data = { ...record, workId: controls.workId.value };
     for (const [key, input] of Object.entries(textInputs)) data[key] = input.disabled ? '' : input.value;
     for (const [key, input] of Object.entries(metricInputs)) data[key] = input.disabled || input.value === '' ? null : Number(input.value);
+    if (configured) {
+      data.projectType = controls.projectType.value;
+      data.metrics = Object.fromEntries([...configuredInputs.querySelectorAll('input')]
+        .filter(input => !input.disabled && input.value !== '')
+        .map(input => [input.dataset.metricId, Number(input.value)]));
+    }
     data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
     data.consents = Array.from($('#people').children, row => ({
       id: row.dataset.consentId,
@@ -428,6 +497,7 @@ async function initializeForm() {
       locating = false;
       record.lat = coords.latitude;
       record.lon = coords.longitude;
+      updateMapLocation([record.lat, record.lon]);
       output.textContent = 'Location recorded.';
       if (params.has('draft')) saveDraft();
     }, error => {
@@ -479,7 +549,7 @@ async function initializeForm() {
       return;
     }
     const item = snapshot();
-    if (item.payload.entryType === 'business_metrics' && [item.payload.employees, item.payload.hours, item.payload.revenue].every(value => value === null)) {
+    if (item.payload.entryType === 'business_metrics' && [item.payload.employees, item.payload.hours, item.payload.revenue].every(value => value === null) && !Object.keys(item.payload.metrics || {}).length) {
       message.textContent = 'Enter at least one business metric.';
       return;
     }
@@ -518,7 +588,7 @@ async function start() {
   if (profile && !registration?.active && !navigator.serviceWorker?.controller) {
     status.textContent = 'Offline setup is incomplete. Open the app on Wi-Fi again.';
   }
-  // Cached assignments can render immediately. A queued edit claims the record
+  // Cached sites can render immediately. A queued edit claims the record
   // before foreground sync starts, so it stays on this device while being edited.
   const bootstrap = !profile && navigator.onLine;
   if (bootstrap) await sync();
