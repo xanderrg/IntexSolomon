@@ -23,7 +23,8 @@ require the configuration below.
    grant, PKCE, the `openid` scope, MFA required, and self-registration disabled.
    Enable refresh-token rotation with a short retry grace period and set refresh
    token validity to 90 days. Register these exact callback URLs for your HTTPS
-   origin: `/fieldapp/auth/callback` and `/admin/auth/callback`.
+   origin: `/fieldapp/auth/callback`, `/admin/auth/callback`, and
+   `/admin/field-records/auth/callback`.
 3. Create each user in Cognito, add their immutable user `sub` and name to
    `field_app.staff`, and grant `field_access` or `admin_access` as appropriate.
    Assign field staff to work via `field_app.assignment`.

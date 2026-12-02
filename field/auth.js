@@ -47,8 +47,8 @@ module.exports = function createAuth(db, env) {
   };
   const random = () => randomBytes(32).toString('base64url');
   const cookieSettings = { httpOnly: true, secure, sameSite: 'lax' };
-  const sessions = (kind, path) => session({
-    name: 'srca.' + kind, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
+  const sessions = (kind, path, name = 'srca.' + kind) => session({
+    name, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
     cookie: { ...cookieSettings, path, maxAge: 15 * 60_000 }
   });
 
@@ -106,10 +106,11 @@ module.exports = function createAuth(db, env) {
     return refreshed;
   }
 
-  function attach(router, kind, prefix) {
+  function attach(router, kind, prefix, options = {}) {
     const maxAge = kind === 'field' ? 90 * DAY : 8 * 60 * 60_000;
+    const sessionName = options.sessionName || 'srca.' + kind;
     const callback = origin + prefix + '/auth/callback';
-    router.use(sessions(kind, prefix + '/'));
+    router.use(sessions(kind, prefix, sessionName));
     router.get('/login', async (req, res) => {
       await wrap('regenerate', req);
       const state = random();
@@ -126,7 +127,7 @@ module.exports = function createAuth(db, env) {
     });
     router.post('/logout', sameOrigin, async (req, res) => {
       await wrap('destroy', req);
-      res.clearCookie('srca.' + kind, { ...cookieSettings, path: prefix + '/' });
+      res.clearCookie(sessionName, { ...cookieSettings, path: prefix });
       res.sendStatus(204);
     });
     router.get('/auth/callback', async (req, res) => {

@@ -50,7 +50,8 @@ module.exports = function createRoutes(db, auth) {
   const field = express.Router();
   const admin = express.Router();
   const fieldGuard = auth.attach(field, 'field', '/fieldapp');
-  const adminGuard = auth.attach(admin, 'admin', '/admin');
+  const adminReviewPrefix = '/admin/field-records';
+  const adminGuard = auth.attach(admin, 'admin', adminReviewPrefix, { sessionName: 'srca.field-review' });
   const correctOwner = (req, res, next) => {
     if (req.get('x-field-owner') !== req.staff.subject) return res.sendStatus(401);
     next();
@@ -197,7 +198,7 @@ module.exports = function createRoutes(db, auth) {
 
   // Admin sessions use a separate, shorter cookie and permission check.
   admin.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  admin.get('/field-records', adminGuard, async (req, res) => {
+  admin.get('/', adminGuard, async (req, res) => {
     const { rows } = await query(db,
       `SELECT v.*, w.name, w.pillar, s.display_name, r.current_revision, active_version.payload AS current_payload
        FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
@@ -207,14 +208,14 @@ module.exports = function createRoutes(db, auth) {
     );
     res.render('fieldapp/review.ejs', { records: rows });
   });
-  admin.get('/field-records/:revision/photos/:photo', adminGuard, async (req, res) => {
+  admin.get('/:revision/photos/:photo', adminGuard, async (req, res) => {
     const { revision, photo } = req.params;
     if (!uuid(revision) || !uuid(photo)) return res.sendStatus(404);
     const { rows } = await query(db, 'SELECT jpeg FROM field_app.photo WHERE revision_id = $1 AND id = $2', [revision, photo]);
     if (!rows.length) return res.sendStatus(404);
     res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(rows[0].jpeg);
   });
-  admin.post('/field-records/:id', adminGuard, auth.sameOrigin, express.urlencoded({ extended: false }), async (req, res) => {
+  admin.post('/:id', adminGuard, auth.sameOrigin, express.urlencoded({ extended: false }), async (req, res) => {
     const { action } = req.body;
     if (!uuid(req.params.id) || !['approve', 'reject', 'use_revision'].includes(action)) return res.sendStatus(422);
     const changed = await db.transaction(async client => {
