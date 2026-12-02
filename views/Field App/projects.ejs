@@ -1,0 +1,46 @@
+<%
+  // Each item has an id, name, pillar, and optional description and location.
+  const groups = [
+    { heading: 'Projects', kind: 'project', items: typeof projects === 'undefined' ? [] : projects },
+    { heading: 'Businesses', kind: 'business', items: typeof businesses === 'undefined' ? [] : businesses },
+  ];
+%>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projects and businesses | SR&amp;C Field App</title>
+</head>
+<body>
+  <main>
+    <h1>Projects and businesses</h1>
+    <% for (const { heading, kind, items } of groups) { %>
+      <section aria-labelledby="<%= kind %>-heading">
+        <h2 id="<%= kind %>-heading"><%= heading %></h2>
+        <% if (!items.length) { %>
+          <p>No current <%= heading.toLowerCase() %>.</p>
+        <% } %>
+        <% for (const item of items) { %>
+          <details>
+            <summary><%= item.name %></summary>
+            <dl>
+              <dt>Pillar</dt>
+              <dd><%= item.pillar %></dd>
+              <% if (item.location) { %>
+                <dt>Location</dt>
+                <dd><%= item.location %></dd>
+              <% } %>
+            </dl>
+            <% if (item.description) { %><p><%= item.description %></p><% } %>
+            <form method="get" action="/field/records/new">
+              <input type="hidden" name="<%= kind %>_id" value="<%= item.id %>">
+              <button type="submit" aria-label="Add record for <%= item.name %>">Add record</button>
+            </form>
+          </details>
+        <% } %>
+      </section>
+    <% } %>
+  </main>
+</body>
+</html>
