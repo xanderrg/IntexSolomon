@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <title>Our Impact | Solomon Rise &amp; Care</title>
@@ -12,12 +15,22 @@
     <%- include('partials/header.ejs') %>
 
     <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
-    <main id="our_impact_main">
+    <main id="main-content" class="our-impact-main" tabindex="-1">
         <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading">
             <p class="section-eyebrow">Our work and results</p>
             <h1 id="impact_intro_main_heading">Our Impact</h1>
             <p id="impact_intro_text" class="dynamic-data" data-dynamic-field="impact.introduction">Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.</p>
         </section>
+
+        <nav class="page-section-nav" aria-label="On this page">
+            <div class="page-section-nav__inner">
+                <a href="#headline_results_section">Snapshot</a>
+                <a href="#impact_map_section">Map</a>
+                <a href="#projects_section">Projects</a>
+                <a href="#businesses_section">Businesses</a>
+                <a href="#accountability_section">Transparency</a>
+            </div>
+        </nav>
 
         <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
             <div class="section-heading">
@@ -45,44 +58,26 @@
             </div>
         </section>
 
-        <section id="accountability_section" aria-labelledby="accountability_main_heading">
-            <div class="section-heading">
-                <p class="section-eyebrow">Transparency</p>
-                <h2 id="accountability_main_heading">Accountability</h2>
-                <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
-            </div>
-            <div id="accountability_cards" class="impact-grid">
-                <article id="funds_use_card" class="impact-card">
-                    <h3 id="funds_use_heading" class="dynamic-data" data-dynamic-field="accountability.funds_use.heading">Where the money goes</h3>
-                    <p id="funds_use_description" class="dynamic-data" data-dynamic-field="accountability.funds_use.description">SR&amp;C’s programs address education, clean water and shelter, food support, and job creation. [PLACEHOLDER: Add an approved breakdown of how funds are allocated across this work.]</p>
-                    <a id="funds_use_link" class="dynamic-data" data-dynamic-field="accountability.funds_use.url" href="#">[PLACEHOLDER: Link to a financial overview]</a>
-                </article>
-                <article id="annual_reports_card" class="impact-card">
-                    <h3 id="annual_reports_heading" class="dynamic-data" data-dynamic-field="accountability.annual_reports.heading">Annual reports</h3>
-                    <p id="annual_reports_description" class="dynamic-data" data-dynamic-field="accountability.annual_reports.description">[PLACEHOLDER: Add the latest approved annual report and prior reports.]</p>
-                    <a id="annual_reports_link" class="dynamic-data" data-dynamic-field="accountability.annual_reports.url" href="#">[PLACEHOLDER: Link to annual reports]</a>
-                </article>
-                <article id="governance_documents_card" class="impact-card">
-                    <h3 id="governance_documents_heading" class="dynamic-data" data-dynamic-field="accountability.governance.heading">Governance</h3>
-                    <p id="governance_documents_description" class="dynamic-data" data-dynamic-field="accountability.governance.description">[PLACEHOLDER: Add approved governance documents for institutional funders and partners.]</p>
-                    <a id="governance_documents_link" class="dynamic-data" data-dynamic-field="accountability.governance.url" href="#">[PLACEHOLDER: Link to governance documents]</a>
-                </article>
-            </div>
-        </section>
-
         <section id="impact_map_section" aria-labelledby="impact_map_main_heading">
             <div class="section-heading">
                 <p class="section-eyebrow">Across Solomon Islands</p>
                 <h2 id="impact_map_main_heading">Impact map</h2>
                 <p id="impact_map_intro_text" class="dynamic-data" data-dynamic-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses by location. Select a map point to see the related work, photos, and approved results.</p>
             </div>
-            <div class="map-controls">
-                <p class="map-country-name">Country: Solomon Islands</p>
-                <button id="mapBtn" class="button button--secondary" type="button">Reload map</button>
+            <div class="map-shell" role="region" aria-label="Interactive Solomon Islands impact map">
+                <div class="map-controls">
+                    <p class="map-country-name">Solomon Islands · Project overview</p>
+                    <button id="mapBtn" class="button button--secondary" type="button">Reload map</button>
+                </div>
+                <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations…</p>
+                <p id="countryName" class="map-country-name" aria-live="polite"></p>
+                <p id="impact_map_help" class="map-help">Keyboard: Tab to the map, pins, and controls. With the map focused, use arrow keys to pan and + or − to zoom. Press Enter or Space on a pin to open its details.</p>
+                <div id="map" class="map-canvas dynamic-data" data-dynamic-field="approved_field_entries.locations" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
+                <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
+                    <h3 id="impact_map_locations_heading">Locations shown on the map</h3>
+                    <ul id="impactLocationList" aria-labelledby="impact_map_locations_heading"></ul>
+                </div>
             </div>
-            <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations…</p>
-            <p id="countryName" class="map-country-name" aria-live="polite"></p>
-            <div id="map" class="map-canvas dynamic-data" data-dynamic-field="approved_field_entries.locations" aria-label="Map centered on Solomon Islands"></div>
             <p id="impact_map_data_note" class="content-note dynamic-data" data-dynamic-field="impact_map.data_note">This map currently locates Solomon Islands. Project and business pins will be added from approved field entries when GPS records are connected.</p>
         </section>
 
@@ -95,13 +90,13 @@
             <div id="project_cards" class="project-grid">
                 <% if (typeof approvedProjects !== 'undefined' && approvedProjects.length) { %>
                     <% approvedProjects.forEach(function(project, index) { %>
-                        <article id="project_card_<%= index + 1 %>" class="project-card">
+                        <article id="<%= project.anchorId || `project_card_${index + 1}` %>" class="project-card">
                             <% if (project.imageUrl) { %>
-                                <img src="<%= project.imageUrl %>" alt="<%= project.imageAlt || '' %>" loading="lazy">
+                                <img src="<%= project.imageUrl %>" alt="<%= project.imageAlt || project.name %>" loading="lazy">
                             <% } %>
                             <p class="content-tag"><%= project.pillar %></p>
                             <h3><%= project.name %></h3>
-                            <p><%= project.summary %></p>
+                            <p><%= project.summary || '[PLACEHOLDER: Add an approved project overview.]' %></p>
                             <% if (project.result) { %><p class="result-highlight"><%= project.result %></p><% } %>
                             <% if (project.asOfDate) { %><p class="content-note">Results as of <time><%= project.asOfDate %></time></p><% } %>
                         </article>
@@ -130,8 +125,63 @@
                     </article>
                 <% } %>
             </div>
+
         </section>
 
+        <section id="businesses_section" aria-labelledby="businesses_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Local enterprise and jobs</p>
+                <h2 id="businesses_main_heading">Businesses</h2>
+                <p>Published SR&amp;C businesses and their approved public profiles.</p>
+            </div>
+            <div id="business_cards" class="business-grid">
+                <% if (typeof approvedBusinesses !== 'undefined' && approvedBusinesses.length) { %>
+                    <% approvedBusinesses.forEach(function(business, index) { %>
+                        <article id="<%= business.anchorId || `business_card_${index + 1}` %>" class="business-card">
+                            <p class="content-tag"><%= business.pillar %></p>
+                            <h3><%= business.name %></h3>
+                            <p><%= business.summary || '[PLACEHOLDER: Add an approved business overview.]' %></p>
+                            <% if (business.result) { %><p class="result-highlight"><%= business.result %></p><% } %>
+                            <% if (business.reportedEmployees != null) { %><p class="content-note"><%= business.reportedEmployees %> employees in the latest approved field report</p><% } %>
+                            <% if (business.asOfDate) { %><p class="content-note">Reported <time><%= business.asOfDate %></time></p><% } %>
+                        </article>
+                    <% }); %>
+                <% } else { %>
+                    <article id="business_profiles_placeholder" class="business-card content-placeholder">
+                        <p class="content-tag">Coming soon</p>
+                        <h3>SR&amp;C businesses</h3>
+                        <p class="dynamic-data" data-dynamic-field="businesses.empty_state">[PLACEHOLDER: Published business profiles will appear here when they are available in the database.]</p>
+                    </article>
+                <% } %>
+            </div>
+        </section>
+
+        <section id="accountability_section" aria-labelledby="accountability_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Transparency</p>
+                <h2 id="accountability_main_heading">Transparency &amp; Governance</h2>
+                <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
+            </div>
+            <div id="accountability_cards" class="impact-grid accountability-grid">
+                <article id="funds_use_card" class="impact-card">
+                    <h3 id="funds_use_heading" class="dynamic-data" data-dynamic-field="accountability.funds_use.heading">Where the money goes</h3>
+                    <p id="funds_use_description" class="dynamic-data" data-dynamic-field="accountability.funds_use.description">SR&amp;C’s programs address education, clean water and shelter, food support, and job creation. [PLACEHOLDER: Add an approved breakdown of how funds are allocated across this work.]</p>
+                    <p id="funds_use_link" class="content-note dynamic-data" data-dynamic-field="accountability.funds_use.url">[PLACEHOLDER: Link to a financial overview]</p>
+                </article>
+                <article id="annual_reports_card" class="impact-card">
+                    <h3 id="annual_reports_heading" class="dynamic-data" data-dynamic-field="accountability.annual_reports.heading">Annual reports</h3>
+                    <p id="annual_reports_description" class="dynamic-data" data-dynamic-field="accountability.annual_reports.description">[PLACEHOLDER: Add the latest approved annual report and prior reports.]</p>
+                    <p id="annual_reports_link" class="content-note dynamic-data" data-dynamic-field="accountability.annual_reports.url">[PLACEHOLDER: Link to annual reports]</p>
+                </article>
+                <article id="governance_documents_card" class="impact-card">
+                    <h3 id="governance_documents_heading" class="dynamic-data" data-dynamic-field="accountability.governance.heading">Governance</h3>
+                    <p id="governance_documents_description" class="dynamic-data" data-dynamic-field="accountability.governance.description">[PLACEHOLDER: Add approved governance documents for institutional funders and partners.]</p>
+                    <p id="governance_documents_link" class="content-note dynamic-data" data-dynamic-field="accountability.governance.url">[PLACEHOLDER: Link to governance documents]</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Potential pilots are temporarily hidden; remove these comment markers to restore the section.
         <section id="businesses_section" aria-labelledby="business_main_heading">
             <div class="section-heading">
                 <p class="section-eyebrow">Local enterprise and jobs</p>
@@ -143,7 +193,7 @@
                     <% approvedBusinesses.forEach(function(business, index) { %>
                         <article id="business_card_<%= index + 1 %>" class="business-card">
                             <% if (business.imageUrl) { %>
-                                <img src="<%= business.imageUrl %>" alt="<%= business.imageAlt || '' %>" loading="lazy">
+                                <img src="<%= business.imageUrl %>" alt="<%= business.imageAlt || business.name %>" loading="lazy">
                             <% } %>
                             <h3><%= business.name %></h3>
                             <p><%= business.description %></p>
@@ -174,6 +224,7 @@
                 <% } %>
             </div>
         </section>
+        -->
     </main>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="/impact-map.js"></script>
