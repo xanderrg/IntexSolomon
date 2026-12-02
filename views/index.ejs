@@ -17,7 +17,7 @@
     <main id="main-content" class="home-about-main" tabindex="-1">
         <!-- HERO: mission wording drawn from the supplied organization materials. -->
         <section id="mission_section" aria-labelledby="mission_main_heading">
-            <p id="mission_eyebrow_text" class="dynamic-data" data-dynamic-field="home.mission_eyebrow">Solomon Rise &amp; Care Association</p>
+            <p id="mission_eyebrow_text" class="dynamic-data" data-dynamic-field="home.mission_eyebrow">Solomon Rise &amp; Care</p>
             <h1 id="mission_main_heading" class="dynamic-data" data-dynamic-field="home.mission_heading">Bridging the gap between need and opportunity</h1>
             <p id="mission_intro_text" class="dynamic-data" data-dynamic-field="home.mission_summary">
                 Solomon Rise &amp; Care works with families in Solomon Islands to build dignity, faith, and self-reliance through education, essential support, and local jobs.
@@ -144,7 +144,7 @@
                     <% currentPartners.forEach(function(partner, index) { %>
                         <article id="partner_card_<%= index + 1 %>" class="partner-card">
                             <% if (partner.logoUrl) { %>
-                                <img src="<%= partner.logoUrl %>" alt="<%= partner.name %> logo" loading="lazy">
+                                <img src="<%= partner.logoUrl %>" alt="<%= partner.logoAlt || `${partner.name} logo` %>" loading="lazy">
                             <% } else { %>
                                 <p class="partner-card__name"><%= partner.name %></p>
                             <% } %>
