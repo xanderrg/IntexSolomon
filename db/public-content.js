@@ -183,7 +183,7 @@ async function getHomeContent(db) {
 
     const content = await getPublishedPageContent(db, 'home');
 
-    console.log('HOMEPAGE CONTENT FROM AURORA:', content);
+    
 
 return {
     featuredWork: featuredWork.slice(0, 3),

@@ -579,13 +579,6 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 });
 
-console.log('DB_HOST exists:', Boolean(process.env.DB_HOST));
-console.log('DB_NAME exists:', Boolean(process.env.DB_NAME));
-console.log(
-    'DATABASE_URL exists:',
-    Boolean(process.env.DATABASE_URL)
-);
-
 // Public pages use database content when configured and retain static fallbacks otherwise.
 app.get('/', async (req, res) => {
     if (!db) return res.render('index.ejs');
