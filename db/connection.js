@@ -1,5 +1,40 @@
 const knex = require('knex');
+const fs = require('fs');
+const path = require('path');
 
-const connection = process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL;
 
-module.exports = connection ? knex({ client: 'pg', connection }) : null;
+let db = null;
+
+if (connectionString) {
+    const url = new URL(connectionString);
+
+    // Remove URL SSL parameters so they don't override
+    // the explicit certificate configuration.
+    url.searchParams.delete('sslmode');
+    url.searchParams.delete('sslrootcert');
+    url.searchParams.delete('sslcert');
+    url.searchParams.delete('sslkey');
+
+    const ca = fs.readFileSync(
+        path.join(
+            __dirname,
+            'certificates',
+            'ap-southeast-2-bundle.pem'
+        ),
+        'utf8'
+    );
+
+    db = knex({
+        client: 'pg',
+        connection: {
+            connectionString: url.toString(),
+            ssl: {
+                ca,
+                rejectUnauthorized: true
+            }
+        }
+    });
+}
+
+module.exports = db;
