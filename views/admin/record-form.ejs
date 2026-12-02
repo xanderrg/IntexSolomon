@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <title><%= pageTitle %> | Admin</title>
+</head>
+<body>
+    <%- include('../partials/header.ejs') %>
+    <main id="main-content" class="admin-main" tabindex="-1">
+        <section class="admin-form-panel" aria-labelledby="admin-form-heading">
+            <p class="section-eyebrow"><%= resourceTitle %></p>
+            <h1 id="admin-form-heading"><%= pageTitle %></h1>
+            <% if (formError) { %><p class="admin-notice admin-notice--error" role="alert"><%= formError %></p><% } %>
+            <form class="admin-record-form" action="<%= formAction %>" method="post">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <% fields.forEach(function(field) { %>
+                    <% const fieldError = fieldErrors && fieldErrors[field.name]; %>
+                    <% if (field.type === 'checkbox') { %>
+                        <label class="admin-checkbox-label" for="<%= field.name %>">
+                            <input id="<%= field.name %>" name="<%= field.name %>" type="checkbox" value="true" <%= field.value ? 'checked' : '' %>>
+                            <span><%= field.label %></span>
+                        </label>
+                    <% } else if (field.type === 'textarea') { %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                            <textarea id="<%= field.name %>" name="<%= field.name %>" rows="<%= field.rows || 5 %>" maxlength="<%= field.maxLength || 2000 %>" <%= field.required ? 'required' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>><%= field.value || '' %></textarea>
+                        </label>
+                    <% } else if (field.type === 'select') { %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                            <select id="<%= field.name %>" name="<%= field.name %>" <%= field.required ? 'required' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
+                                <% if (field.placeholder) { %><option value=""><%= field.placeholder %></option><% } %>
+                                <% (field.options || []).forEach(function(option) { %>
+                                    <option value="<%= option.value %>" <%= String(field.value || '') === String(option.value) ? 'selected' : '' %>><%= option.label %></option>
+                                <% }); %>
+                            </select>
+                        </label>
+                    <% } else { %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                            <input id="<%= field.name %>" name="<%= field.name %>" type="<%= field.type || 'text' %>" value="<%= field.value || '' %>" maxlength="<%= field.maxLength || 254 %>" <%= field.required ? 'required' : '' %> <%= field.min !== undefined ? 'min="' + field.min + '"' : '' %> <%= field.step ? 'step="' + field.step + '"' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
+                        </label>
+                    <% } %>
+                    <% if (field.help) { %><p class="admin-field-help"><%= field.help %></p><% } %>
+                    <% if (fieldError) { %><p class="admin-field-error" id="<%= field.name %>-error"><%= fieldError %></p><% } %>
+                <% }); %>
+                <div class="admin-form-actions">
+                    <a class="button button--secondary" href="/admin#<%= resourceId %>-table">Cancel</a>
+                    <button class="button button--primary" type="submit"><%= submitLabel %></button>
+                </div>
+            </form>
+        </section>
+    </main>
+    <%- include('../partials/footer.ejs') %>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+    <title>Access restricted | Solomon Rise &amp; Care</title>
+</head>
+<body>
+    <%- include('../partials/header.ejs') %>
+    <main id="main-content" class="admin-main" tabindex="-1">
+        <section class="admin-login-card" aria-labelledby="restricted-heading">
+            <p class="section-eyebrow">Staff workspace</p>
+            <h1 id="restricted-heading">This page is restricted</h1>
+            <p>Your staff account does not have permission to access this admin section.</p>
+            <a class="button button--secondary" href="/">Return to the public site</a>
+        </section>
+    </main>
+    <%- include('../partials/footer.ejs') %>
+</body>
+</html>
