@@ -3,41 +3,106 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
-    <title>Admin Page</title>
+    <title>Admin | Solomon Rise &amp; Care</title>
 </head>
 <body>
     <%- include('partials/header.ejs') %>
-   <!--
-    Step 1 -> REQUIRE LOGIN
-    - maybe popup dialogue window that opens the second the screen loads (so like onload?
-    unless that is annoying with refreshing the screen).
-    Step 2 -> USERS Table (tab?)
-        - database of partners, donors, and anyone who submits an inquiry form (so inquirer table)
-            - needs a notes section for the staff to fill in
-            - has the following statuses: New, Contacted, In Conversation, Partner/Doner, Closed
-    Step 3 -> inquiry backend functionality
-        - send AI auto email when new inquiry is submitted (on the get involved form)
-            - needs to notify assigned staff member (need to figure that out) also by email that a new inquiry was made
-        - spam protection: logs by email and matches if over a certain amount (like idk 5 or something) we want it to not log the inquiry and not send any emails
-            - basically use knex right after submit button is used to check if inquiry hit email existing limit and if so don't log the new inquiry
-                - basically only trigger emails after the inquiry is actually added to the database
-        - If inquiry hasn't been handled after 5 business days (no reply after 5 business days) then the inquiry gets flagged (or marked visually) so that the staff member can see it needs attention
-    Step 4 -> CRUD Operations on ALL tables
-        - tables include:
-            - donors/partners table (basically from the inquiries table filtered for support type (specifically donors and partner types))
-            - employees table (as is)
-            - field record table (may need to be joined with field_content and possibly (maybe not) content_consent?)
-            - Inquiries table (going to want to join to employee to get employee name instead of id on table, which means
-                we will want to connect to inquiry activity, also need to connect to inquiry pillar, and pillars tables to
-                show actual pillar names not IDs, same with inquiry support type table for the name)
-            - Projects (connect to pillars for names instead of just IDs, may want to connect to field record andfield content and
-                content_consent so any content linked to project (when project expanded) is pulled and displayed but only if granted
-                (granted_at exists and withdrawn_at is null))
-            - businesses (connect to pillars for names instead of just IDs)
-        - connect with knex to allow access to these tables both directions (make routes in index.js (post AND get))
-    Step 5 -> allow them to edit options
-   -->
+    <main id="main-content" class="admin-main" tabindex="-1">
+        <header class="admin-intro">
+            <p class="section-eyebrow">Staff workspace</p>
+            <h1>Website administration</h1>
+            <% if (String(currentRole || '').toLowerCase() === 'viewer') { %>
+                <p>Review the project types, people, and public work displayed by Solomon Rise &amp; Care.</p>
+            <% } else { %>
+                <p>Manage the project types, people, and public work displayed by Solomon Rise &amp; Care.</p>
+            <% } %>
+            <p class="admin-role-note">Signed in as <strong><%= typeof currentEmployee !== 'undefined' ? `${currentEmployee.emp_first_name} ${currentEmployee.emp_last_name}` : '' %></strong> (<%= typeof currentRole !== 'undefined' ? currentRole : '' %>)</p>
+            <% if (String(currentRole || '').toLowerCase() === 'viewer') { %>
+                <p class="admin-role-note">Your account has read-only access. You can view the tables below.</p>
+            <% } %>
+            <form class="admin-logout-form" action="/admin/logout" method="post">
+                <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+                <button class="admin-action-link" type="submit">Sign out</button>
+            </form>
+        </header>
+
+        <% if (typeof adminError !== 'undefined' && adminError) { %>
+            <p class="admin-notice admin-notice--error" role="alert"><%= adminError %></p>
+        <% } %>
+        <% if (typeof adminNotice !== 'undefined' && adminNotice) { %>
+            <p class="admin-notice" role="status"><%= adminNotice %></p>
+        <% } %>
+        <% if (typeof databaseAvailable !== 'undefined' && !databaseAvailable) { %>
+            <p class="admin-notice">Connect the database and apply the approved schema migrations to manage records here.</p>
+        <% } %>
+
+        <% if (typeof managedTables !== 'undefined') { %>
+            <% managedTables.forEach(function(table) { %>
+                <section class="admin-panel" id="<%= table.id %>-table" aria-labelledby="<%= table.id %>-heading">
+                    <div class="admin-panel__heading">
+                        <div>
+                            <p class="section-eyebrow"><%= table.canManage ? 'Manage records' : 'Records' %></p>
+                            <h2 id="<%= table.id %>-heading"><%= table.title %></h2>
+                            <% if (table.description) { %><p><%= table.description %></p><% } %>
+                        </div>
+                        <% if (table.canManage) { %>
+                            <a class="button button--primary" href="<%= table.createUrl %>">Add <%= table.singular %></a>
+                        <% } %>
+                    </div>
+                    <% if (table.rows.length) { %>
+                        <div class="admin-table-wrap" role="region" aria-label="<%= table.title %> records" tabindex="0">
+                            <table class="admin-table">
+                                <caption class="visually-hidden"><%= table.title %> records</caption>
+                                <thead><tr>
+                                    <% table.headers.forEach(function(header) { %><th scope="col"><%= header %></th><% }); %>
+                                    <% if (table.canManage) { %><th scope="col">Actions</th><% } %>
+                                </tr></thead>
+                                <tbody>
+                                    <% table.rows.forEach(function(row) { %>
+                                        <tr>
+                                            <% row.cells.forEach(function(cell) { %><td><%= cell || '—' %></td><% }); %>
+                                            <% if (table.canManage) { %>
+                                                <td class="admin-table__actions">
+                                                    <a class="admin-action-link" href="<%= row.editUrl %>">Edit <span class="visually-hidden"><%= row.label %></span></a>
+                                                    <button class="admin-action-link admin-action-link--danger" type="button" data-delete-url="<%= row.deleteUrl %>" data-delete-label="<%= row.label %>">Delete <span class="visually-hidden"><%= row.label %></span></button>
+                                                </td>
+                                            <% } %>
+                                        </tr>
+                                    <% }); %>
+                                </tbody>
+                            </table>
+                        </div>
+                    <% } else { %>
+                        <div class="admin-empty-state">
+                            <p>No <%= table.title.toLowerCase() %> have been added yet.</p>
+                            <% if (table.canManage) { %><a href="<%= table.createUrl %>">Add the first <%= table.singular.toLowerCase() %></a><% } %>
+                        </div>
+                    <% } %>
+                </section>
+            <% }); %>
+        <% } %>
+    </main>
+
+    <% if (typeof managedTables !== 'undefined' && managedTables.some(function(table) { return table.canManage; })) { %>
+        <dialog class="admin-dialog" id="admin-delete-dialog" aria-labelledby="admin-delete-heading" aria-describedby="admin-delete-copy">
+            <form id="admin-delete-form" method="post">
+                <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+                <p class="section-eyebrow">Please confirm</p>
+                <h2 id="admin-delete-heading">Delete this record?</h2>
+                <p id="admin-delete-copy">You’re about to delete <strong id="admin-delete-name"></strong>. This action cannot be undone.</p>
+                <div class="admin-dialog__actions">
+                    <button class="button button--secondary" type="button" data-close-delete-dialog>Cancel</button>
+                    <button class="button admin-button--danger" type="submit">Yes, delete</button>
+                </div>
+            </form>
+        </dialog>
+        <script src="/admin.js" defer></script>
+    <% } %>
+
     <%- include('partials/footer.ejs') %>
 </body>
 </html>

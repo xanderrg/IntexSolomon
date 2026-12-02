@@ -42,13 +42,17 @@ function formatProjectMetrics(report) {
 }
 
 async function getProjects(db, latestByProject) {
-    // The provided schema has no project description or publication flag yet.
-    // For now, rows in projects are treated as public and overview text stays a placeholder.
     const rows = await db('projects as p')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id')
+        .leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+        .where('p.is_published', true)
         .select(
             'p.project_id as id',
             'p.project_name as name',
+            'p.project_description as summary',
+            'p.image_url as imageUrl',
+            'p.image_alt as imageAlt',
+            'pt.project_type_name as projectType',
             'pi.pillar_name as pillar'
         )
         .orderBy('p.project_name');
@@ -75,6 +79,8 @@ async function getBusinesses(db, latestByBusiness) {
             'b.business_id as id',
             'b.business_name as name',
             'b.description',
+            'b.image_url as imageUrl',
+            'b.image_alt as imageAlt',
             'b.num_jobs_created as jobsCreated',
             'pi.pillar_name as pillar'
         )
@@ -103,11 +109,29 @@ function dateValue(value) {
     return Number.isFinite(date) ? date : 0;
 }
 
+async function getCurrentPartners(db) {
+    const rows = await db('partners')
+        .where('is_published', true)
+        .select(
+            'partner_id as id',
+            'partner_name as name',
+            'partner_description as description',
+            'website_url as websiteUrl',
+            'logo_url as logoUrl',
+            'logo_alt_text as logoAlt',
+            'display_order as displayOrder'
+        )
+        .orderBy('display_order')
+        .orderBy('partner_name');
+    return rows;
+}
+
 async function getHomeContent(db) {
     const { latestByProject, latestByBusiness } = await latestApprovedReports(db);
-    const [projects, businesses] = await Promise.all([
+    const [projects, businesses, currentPartners] = await Promise.all([
         getProjects(db, latestByProject),
-        getBusinesses(db, latestByBusiness)
+        getBusinesses(db, latestByBusiness),
+        getCurrentPartners(db)
     ]);
 
     const featuredWork = [
@@ -127,7 +151,7 @@ async function getHomeContent(db) {
         }))
     ].sort((a, b) => dateValue(b.asOfDate) - dateValue(a.asOfDate));
 
-    return { featuredWork: featuredWork.slice(0, 3) };
+    return { featuredWork: featuredWork.slice(0, 3), currentPartners };
 }
 
 async function getImpactContent(db) {
