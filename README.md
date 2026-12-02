@@ -41,6 +41,49 @@ require the configuration below.
 | `NODE_ENV` | Use `production` behind the AWS HTTPS load balancer |
 | `PORT` | Defaults to 3000 |
 
+### Public inquiry storage
+
+The Get Involved form posts to `/api/inquiries`. Knex saves the contact and
+inquiry in one transaction and links the inquiry to its selected pillar and
+support type. Before enabling submissions against Aurora:
+
+1. Create the tables from the team's approved Aurora PostgreSQL schema.
+2. Give `contact.contact_id` and `inquiries.inquiry_id` generated ID defaults.
+3. Seed `pillars.pillar_name` with `Education`, `Basic human needs`, and
+   `Job creation`; seed `support_type.support_type` with `Funding`, `Student
+   projects`, `Mentoring`, `Expertise`, and `In-kind support` so the junction
+   table references can be resolved.
+4. Set `DATABASE_URL` for the application role. The route returns unavailable
+   until a database URL is configured.
+
+The form maps contact details to `contact`, inquiry details to `inquiries`, and
+the selected pillar/support type through `inquiry_pillar` and `inquiry_support`.
+The schema file is a reference; the application does not run it automatically.
+
+### Local Aurora connection
+
+1. Copy `.env.example` to `.env` in the project root.
+2. Fill in `DATABASE_URL` with the Aurora PostgreSQL writer endpoint, database
+   name, and a least-privilege application database user. URL-encode reserved
+   characters in the username or password. The example requests TLS.
+3. In macOS Terminal, from the project root, load the values and start the app:
+   `set -a; source .env; set +a; npm start`
+   This loads `.env` into that Terminal session; repeat it in a new session.
+4. Do not commit or share `.env`. Git ignores it. For a deployed app, configure
+   `DATABASE_URL` in the hosting environment's secret configuration instead.
+
+The Aurora security group must allow PostgreSQL traffic from the app's security
+group. For local development, use an approved VPN or tunnel, or a narrowly
+scoped temporary rule for your current IP; do not allow traffic from `0.0.0.0/0`.
+The database schema and the required generated ID defaults/reference rows must
+already be created before the inquiry form can save records.
+
+Public project and business cards are queried from `projects`, `businesses`,
+`pillars`, and the latest approved `field_record` entries. Businesses are shown
+only when `is_published` is true. The current schema has no project publication
+flag or project description, so project rows are treated as public and the card
+uses a placeholder overview until those fields are added or maintained elsewhere.
+
 On Elastic Beanstalk the app assumes one trusted HTTPS-terminating proxy. Limit
 direct access to the app instances to the load balancer. Keep the runtime role
 separate from the schema owner, restrict database access, and configure periodic

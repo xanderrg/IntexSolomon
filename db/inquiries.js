@@ -1,0 +1,224 @@
+const inquiryTypes = new Set([
+    'donor',
+    'funder',
+    'university',
+    'business',
+    'volunteer/mentor',
+    'other'
+]);
+
+const countryOptions = new Set([
+    'United States',
+    'Solomon Islands',
+    'Australia',
+    'Canada',
+    'New Zealand',
+    'United Kingdom'
+]);
+
+const pillars = {
+    education: 'Education',
+    basic_needs: 'Basic human needs',
+    job_creation: 'Job creation'
+};
+
+const supportTypes = {
+    funding: 'Funding',
+    student_projects: 'Student projects',
+    mentoring: 'Mentoring',
+    expertise: 'Expertise',
+    in_kind: 'In-kind support'
+};
+
+const givingRanges = new Set([
+    'Under $100',
+    '$100–$499',
+    '$500–$999',
+    '$1,000–$4,999',
+    '$5,000–$9,999',
+    '$10,000 or more',
+    'Prefer not to say'
+]);
+
+class InquiryValidationError extends Error {
+    constructor(fields) {
+        super('Please review the required inquiry fields.');
+        this.name = 'InquiryValidationError';
+        this.fields = fields;
+    }
+}
+
+class InquiryReferenceDataError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'InquiryReferenceDataError';
+    }
+}
+
+function text(value) {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function validateInquiry(payload = {}) {
+    const fields = {};
+    const required = (key, label) => {
+        const value = text(payload[key]);
+        if (!value) fields[key] = `${label} is required.`;
+        return value;
+    };
+
+    const inquiryType = required('inquiryType', 'Inquiry type');
+    if (inquiryType && !inquiryTypes.has(inquiryType)) {
+        fields.inquiryType = 'Choose a valid inquiry type.';
+    }
+
+    const firstName = required('firstName', 'First name');
+    const lastName = required('lastName', 'Last name');
+    const email = required('email', 'Email').toLowerCase();
+    const phone = required('phone', 'Phone');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        fields.email = 'Enter a valid email address.';
+    }
+
+    const countryInput = required('country', 'Country');
+    let country = countryInput;
+    if (countryInput === 'other') {
+        country = required('otherCountry', 'Country');
+    } else if (countryInput && !countryOptions.has(countryInput)) {
+        fields.country = 'Choose a valid country.';
+    }
+
+    const pillar = required('pillarOfInterest', 'Pillar of interest');
+    if (pillar && !Object.hasOwn(pillars, pillar)) {
+        fields.pillarOfInterest = 'Choose a valid pillar.';
+    }
+
+    const supportType = required('supportType', 'Type of support');
+    if (supportType && !Object.hasOwn(supportTypes, supportType)) {
+        fields.supportType = 'Choose a valid type of support.';
+    }
+
+    const message = required('message', 'Message');
+    const contactConsent = text(payload.contactConsent) === 'yes';
+    if (!contactConsent) fields.contactConsent = 'Permission to contact you is required.';
+
+    const organization = text(payload.organization);
+    const organizationRole = text(payload.organizationRole);
+    const needsOrganization = ['funder', 'business'].includes(inquiryType);
+    const showsOrganization = needsOrganization || inquiryType === 'other';
+    if (needsOrganization && !organization) fields.organization = 'Organization is required.';
+    if (needsOrganization && !organizationRole) fields.organizationRole = 'Role is required.';
+
+    const university = text(payload.university);
+    const program = text(payload.program);
+    if (inquiryType === 'university') {
+        if (!university) fields.university = 'University is required.';
+        if (!program) fields.program = 'Program is required.';
+    }
+
+    const givingRange = text(payload.givingRange);
+    if (['donor', 'funder'].includes(inquiryType) && !givingRanges.has(givingRange)) {
+        fields.givingRange = 'Choose a giving range.';
+    }
+
+    if (organization.length > 100) fields.organization = 'Organization must be 100 characters or fewer.';
+    if (email.length > 254) fields.email = 'Email must be 254 characters or fewer.';
+
+    if (Object.keys(fields).length) throw new InquiryValidationError(fields);
+
+    return {
+        inquiryType,
+        firstName,
+        lastName,
+        email,
+        phone,
+        organization: showsOrganization ? organization || null : null,
+        organizationRole: showsOrganization ? organizationRole || null : null,
+        country,
+        stateProvince: text(payload.stateProvince) || null,
+        pillarName: pillars[pillar],
+        supportTypeName: supportTypes[supportType],
+        message,
+        contactConsent,
+        givingRange: ['donor', 'funder'].includes(inquiryType) ? givingRange : null,
+        university: inquiryType === 'university' ? university : null,
+        program: inquiryType === 'university' ? program : null,
+        newsletterOptIn: text(payload.newsletterOptIn) === 'yes',
+        sourcePage: '/get_involved'
+    };
+}
+
+async function createInquiry(db, payload) {
+    const inquiry = validateInquiry(payload);
+
+    return db.transaction(async (trx) => {
+        const pillar = await trx('pillars')
+            .select('pillar_id')
+            .where({ pillar_name: inquiry.pillarName })
+            .first();
+        const supportType = await trx('support_type')
+            .select('support_type_id')
+            .where({ support_type: inquiry.supportTypeName })
+            .first();
+
+        if (!pillar || !supportType) {
+            throw new InquiryReferenceDataError('Inquiry reference data has not been configured.');
+        }
+
+        const contactValues = {
+            contact_first_name: inquiry.firstName,
+            contact_last_name: inquiry.lastName,
+            contact_phone_number: inquiry.phone
+        };
+        let [contact] = await trx('contact')
+            .insert({ email: inquiry.email, ...contactValues })
+            .onConflict('email')
+            .ignore()
+            .returning('contact_id');
+        if (!contact) {
+            contact = await trx('contact')
+                .select('contact_id')
+                .where({ email: inquiry.email })
+                .first();
+        }
+
+        const inquiryValues = {
+            inquiry_type: inquiry.inquiryType,
+            inquiry_message: inquiry.message,
+            organization: inquiry.organization,
+            organization_role: inquiry.organizationRole,
+            country: inquiry.country,
+            state_province: inquiry.stateProvince,
+            giving_range: inquiry.givingRange,
+            program: inquiry.program,
+            newsletter_opt_in: inquiry.newsletterOptIn,
+            source_page: inquiry.sourcePage,
+            contact_consent: inquiry.contactConsent,
+            university: inquiry.university
+        };
+        const [createdInquiry] = await trx('inquiries')
+            .insert(inquiryValues)
+            .returning('inquiry_id');
+
+        await trx('inquiry_contact').insert({
+            inquiry_id: createdInquiry.inquiry_id,
+            contact_id: contact.contact_id
+        });
+        await trx('inquiry_pillar').insert({
+            inquiry_id: createdInquiry.inquiry_id,
+            pillar_id: pillar.pillar_id
+        });
+        await trx('inquiry_support').insert({
+            inquiry_id: createdInquiry.inquiry_id,
+            support_type_id: supportType.support_type_id
+        });
+
+        return { inquiryId: String(createdInquiry.inquiry_id) };
+    });
+}
+
+module.exports = {
+    createInquiry,
+    InquiryValidationError,
+    InquiryReferenceDataError
+};

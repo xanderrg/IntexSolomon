@@ -5,6 +5,8 @@ const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
 const createKnex = require('knex');
+const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
+const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = 3000 // NEEDS TO CHANGE FOR AWS USE this is for Localhost use ONLY
 
 // The database stays optional until its connection string and schema are ready.
@@ -99,8 +101,7 @@ app.get('/api/country', async (req, res) => {
 });
 
 // Map data contract: [{ id, type, name, summary, lat, lon, country }].
-// The SQL script will determine the real table/column names and public/approval
-// filters. Keep the API normalized so the map does not depend on the ERD shape.
+// Keep the API normalized so the map does not depend on the Aurora schema shape.
 app.get('/api/impact-locations', async (req, res) => {
     const country = req.query.country;
     if (country !== 'Solomon Islands') {
@@ -112,10 +113,11 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 
     try {
-        // TODO (after the SQL schema is available): use Knex to select approved,
-        // public project and business rows with non-null coordinates. Normalize
-        // both query results to the contract above and filter to Solomon Islands.
-        // Example shape: await db('projects').select('id', 'name', 'latitude', 'longitude')...
+        // TODO: bridge approved field-app revisions to their project/business IDs
+        // and persisted GPS coordinates, then select only public work in Solomon
+        // Islands. The public API contract stays stable when that storage query
+        // is implemented. The supplied schema has field_record.gps_location, but
+        // current field-app submissions are stored in field_app.revision.payload.
         const projectRows = [];
         const businessRows = [];
 
@@ -144,9 +146,15 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 });
 
-// route for index.ejs (to DISPLAY the page)
-app.get('/', (req, res) => {
-    res.render('index.ejs');
+// Public pages use database content when configured and retain static fallbacks otherwise.
+app.get('/', async (req, res) => {
+    if (!db) return res.render('index.ejs');
+    try {
+        return res.render('index.ejs', await getHomeContent(db));
+    } catch (error) {
+        console.error('Unable to load home page content:', error.message);
+        return res.render('index.ejs');
+    }
 });
 
 // route for admin.ejs (to DISPLAY the page)
@@ -159,9 +167,41 @@ app.get('/get_involved', (req, res) => {
     res.render('get_involved.ejs');
 });
 
-// Public impact page; approved public results should be visible to everyone.
-app.get('/our_impact', (req, res) => {
-    res.render('our_impact.ejs');
+// Save a public inquiry across the schema's contact, inquiries, and junction tables.
+app.post('/api/inquiries', async (req, res) => {
+    if (!db) {
+        return res.status(503).json({ error: 'Inquiry submissions are not available yet.' });
+    }
+
+    try {
+        const result = await createInquiry(db, req.body);
+        return res.status(201).json({
+            ok: true,
+            message: 'Thank you. Your inquiry has been received.',
+            inquiryId: result.inquiryId
+        });
+    } catch (error) {
+        if (error instanceof InquiryValidationError) {
+            return res.status(400).json({ error: error.message, fields: error.fields });
+        }
+        if (error instanceof InquiryReferenceDataError) {
+            return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
+        }
+
+        console.error('Unable to save inquiry:', error.message);
+        return res.status(500).json({ error: 'Unable to save your inquiry right now.' });
+    }
+});
+
+// Public impact page; published businesses and approved field activity are database-driven.
+app.get('/our_impact', async (req, res) => {
+    if (!db) return res.render('our_impact.ejs');
+    try {
+        return res.render('our_impact.ejs', await getImpactContent(db));
+    } catch (error) {
+        console.error('Unable to load impact page content:', error.message);
+        return res.render('our_impact.ejs');
+    }
 });
 
 // route for businesses.ejs (to DISPLAY the page) BUSINESSES ROUTE if need

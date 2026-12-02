@@ -2,34 +2,64 @@ const inquiryTypeSelect = document.getElementById('inquiryType');
 const inquiryForm = document.getElementById('inquiryForm');
 const inquiryTypeValue = document.getElementById('inquiryTypeValue');
 const inquiryOrganizationInput = document.getElementById('inquiryOrganization');
+const inquiryOrganizationField = document.getElementById('inquiryOrganizationField');
+const inquiryRoleInput = document.getElementById('inquiryRole');
+const inquiryRoleField = document.getElementById('inquiryRoleField');
+const organizationRequiredIndicator = document.getElementById('organizationRequiredIndicator');
+const organizationOptionalIndicator = document.getElementById('organizationOptionalIndicator');
+const roleRequiredIndicator = document.getElementById('roleRequiredIndicator');
+const roleOptionalIndicator = document.getElementById('roleOptionalIndicator');
 const givingRangeField = document.getElementById('givingRangeField');
 const givingRangeSelect = document.getElementById('givingRange');
-const universityProgramField = document.getElementById('universityProgramField');
-const universityProgramInput = document.getElementById('universityProgram');
+const universityField = document.getElementById('universityField');
+const universityInput = document.getElementById('universityInput');
+const programField = document.getElementById('programField');
+const programInput = document.getElementById('programInput');
 const inquiryCountrySelect = document.getElementById('inquiryCountry');
 const otherCountryField = document.getElementById('otherCountryField');
 const otherCountryInput = document.getElementById('otherCountry');
+const contactConsent = document.getElementById('contactConsent');
+const inquirySubmitButton = document.getElementById('inquirySubmitButton');
+const formPreviewNote = document.getElementById('formPreviewNote');
 
 function updateInquiryFields() {
     const inquiryType = inquiryTypeSelect.value;
     const hasSelectedType = Boolean(inquiryType);
     const needsGivingRange = ['donor', 'funder'].includes(inquiryType);
     const isUniversity = inquiryType === 'university';
-    const needsOrganization = ['funder', 'university', 'business'].includes(inquiryType);
+    const needsOrganization = ['funder', 'business'].includes(inquiryType);
+    const showsOrganization = needsOrganization || inquiryType === 'other';
 
     inquiryForm.hidden = !hasSelectedType;
     inquiryTypeValue.value = inquiryType;
+    inquiryOrganizationField.hidden = !showsOrganization;
     inquiryOrganizationInput.required = needsOrganization;
+    inquiryRoleField.hidden = !showsOrganization;
+    inquiryRoleInput.required = needsOrganization;
+    organizationRequiredIndicator.hidden = !needsOrganization;
+    organizationOptionalIndicator.hidden = needsOrganization;
+    roleRequiredIndicator.hidden = !needsOrganization;
+    roleOptionalIndicator.hidden = needsOrganization;
+    if (!showsOrganization) {
+        inquiryOrganizationInput.value = '';
+        inquiryRoleInput.value = '';
+    }
 
     givingRangeField.hidden = !needsGivingRange;
     givingRangeSelect.required = needsGivingRange;
     if (!needsGivingRange) givingRangeSelect.value = '';
 
-    universityProgramField.hidden = !isUniversity;
-    universityProgramInput.required = isUniversity;
-    if (!isUniversity) universityProgramInput.value = '';
+    universityField.hidden = !isUniversity;
+    universityInput.required = isUniversity;
+    programField.hidden = !isUniversity;
+    programInput.required = isUniversity;
+    if (!isUniversity) {
+        universityInput.value = '';
+        programInput.value = '';
+    }
 
     document.getElementById('sourcePage').value = window.location.pathname;
+    updatePreviewSubmitState();
 }
 
 function updateOtherCountryField() {
@@ -39,33 +69,48 @@ function updateOtherCountryField() {
     if (!needsOtherCountry) otherCountryInput.value = '';
 }
 
-function updateCheckboxGroupValidity(fieldName, message) {
-    const choices = [...inquiryForm.querySelectorAll(`input[name="${fieldName}"]`)];
-    const hasSelection = choices.some((choice) => choice.checked);
-    if (choices.length) {
-        choices[0].setCustomValidity(hasSelection ? '' : message);
-    }
+function updatePreviewSubmitState() {
+    if (!inquiryForm || !inquirySubmitButton || !contactConsent) return;
+    inquirySubmitButton.disabled = !inquiryTypeSelect.value || !contactConsent.checked || !inquiryForm.checkValidity();
 }
 
 inquiryTypeSelect.addEventListener('change', updateInquiryFields);
-inquiryCountrySelect.addEventListener('change', updateOtherCountryField);
-
-inquiryForm.addEventListener('change', (event) => {
-    if (event.target.matches('input[name="pillars"]')) {
-        updateCheckboxGroupValidity('pillars', 'Select at least one pillar of interest.');
-    }
-    if (event.target.matches('input[name="supportTypes"]')) {
-        updateCheckboxGroupValidity('supportTypes', 'Select at least one type of support.');
-    }
+inquiryForm.addEventListener('input', updatePreviewSubmitState);
+inquiryForm.addEventListener('change', updatePreviewSubmitState);
+inquiryCountrySelect.addEventListener('change', () => {
+    updateOtherCountryField();
+    updatePreviewSubmitState();
 });
 
-// Keep the front-end preview from appearing to accept a real submission before
-// the server-side validation and database route have been added.
+// Submit to the server only after browser-side required-field checks pass.
 inquiryForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    updateCheckboxGroupValidity('pillars', 'Select at least one pillar of interest.');
-    updateCheckboxGroupValidity('supportTypes', 'Select at least one type of support.');
-    inquiryForm.reportValidity();
+    if (!inquiryForm.reportValidity()) return;
+
+    inquirySubmitButton.disabled = true;
+    inquirySubmitButton.textContent = 'Sending…';
+    const payload = Object.fromEntries(new FormData(inquiryForm).entries());
+
+    fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+        .then(async (response) => {
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Unable to send your inquiry.');
+            if (formPreviewNote) formPreviewNote.textContent = result.message;
+            inquiryForm.reset();
+            updateInquiryFields();
+            updateOtherCountryField();
+        })
+        .catch((error) => {
+            if (formPreviewNote) formPreviewNote.textContent = error.message;
+        })
+        .finally(() => {
+            inquirySubmitButton.textContent = 'Send inquiry';
+            updatePreviewSubmitState();
+        });
 });
 
 // The brief calls for each pathway to open this page with its inquiry type set.
@@ -77,5 +122,4 @@ if (allowedTypes.has(requestedType)) {
 
 updateInquiryFields();
 updateOtherCountryField();
-updateCheckboxGroupValidity('pillars', 'Select at least one pillar of interest.');
-updateCheckboxGroupValidity('supportTypes', 'Select at least one type of support.');
+updatePreviewSubmitState();
