@@ -5,7 +5,19 @@ const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
 const createKnex = require('knex');
-const port = 3000 // NEEDS TO CHANGE FOR AWS USE this is for Localhost use ONLY
+
+// this allows a connection to the db in aws
+const port = Number(process.env.PORT) || 3000;
+
+const sessionSecret =
+    process.env.SESSION_SECRET ||
+    (process.env.NODE_ENV === 'production'
+        ? null
+        : 'local-development-only-secret');
+
+if (!sessionSecret) {
+    throw new Error('SESSION_SECRET must be set in production');
+}
 
 // The database stays optional until its connection string and schema are ready.
 // Set DATABASE_URL for the Aurora/PostgreSQL connection.
@@ -30,8 +42,12 @@ function requireLogin(req, res, next){
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
 
-// set up sessions
-app.use(session({ secret: process.env.SECRET || 'anything', resave: false, saveUninitialized: false }));
+// set up sessions and make it aws-compatible
+app.use(session({
+    secret: sessionSecret,
+    resave: false,
+    saveUninitialized: false
+}));
 
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
