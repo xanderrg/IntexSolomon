@@ -1,13 +1,18 @@
 import { syncOutbox } from './sync.js';
 
-const cacheName = 'srca-field-shell-v6';
+const cacheName = 'srca-field-shell-v9';
 const scope = '/fieldapp/';
-const files = ['', 'app.js', 'store.js', 'sync.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const allowed = new Set(files.map(file => scope + file));
 
 // Only cache the explicit generic shell and scripts. API responses and login are always online.
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([...allowed])));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    // Revalidate HTTP cache entries when installing a new offline shell.
+    await cache.addAll([...allowed].map(path => new Request(path, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

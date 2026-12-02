@@ -7,6 +7,41 @@ const multer = require("multer");
 const createKnex = require('knex');
 const port = 3000 // NEEDS TO CHANGE FOR AWS USE this is for Localhost use ONLY
 
+// Preview the field app on its own loopback port so its offline cache and
+// sample records stay separate from the main site.
+const fieldPreview = process.argv.includes('--field-preview');
+if (fieldPreview && process.env.NODE_ENV === 'production') {
+    throw new Error('Field preview is for local use only.');
+}
+
+if (fieldPreview) {
+    const preview = express();
+    preview.set('views', path.join(__dirname, 'views'));
+    preview.use('/fieldapp', express.static(path.join(__dirname, 'public/fieldapp'), { index: false }));
+    preview.get('/fieldapp/', (req, res) => {
+        if (!req.path.endsWith('/')) return res.redirect('/fieldapp/');
+        res.render('fieldapp/fieldform.ejs');
+    });
+    preview.get('/fieldapp/api/setup', (req, res) => res.set('Cache-Control', 'no-store').json({
+        owner: 'local-preview',
+        name: 'Sample field worker',
+        preview: true,
+        readyUntil: Date.now() + 45 * 86400000,
+        works: [
+            { id: '1', kind: 'project', name: 'Water and sanitation' },
+            { id: '2', kind: 'project', name: 'School fee support' },
+            { id: '3', kind: 'business', name: 'Café pilot' },
+        ],
+    }));
+    preview.listen(3001, '127.0.0.1', error => {
+        if (error) throw error;
+        console.log('Field preview: http://localhost:3001/fieldapp/');
+    });
+    return;
+}
+
+
+
 // The database stays optional until its connection string and schema are ready.
 // Set DATABASE_URL for the Aurora/PostgreSQL connection.
 const db = process.env.DATABASE_URL
@@ -170,7 +205,4 @@ app.get('/our_impact', (req, res) => {
 //});
 
 // listener
-app.listen(port, () =>
-{
-    console.log("Server is listening to the client!")
-});
+app.listen(port, () => console.log("Server is listening to the client!"));

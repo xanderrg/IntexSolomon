@@ -11,7 +11,7 @@
       <p><%= record.pillar %> · <%= record.display_name %> · <%= record.payload.date %></p>
       <p>Type: <%= record.payload.entryType %> · GPS: <%= record.payload.lat %>, <%= record.payload.lon %></p>
       <dl>
-        <% for (const [key, label] of [['people','People served'],['employees','Employees'],['hours','Hours contributed'],['revenue','Monthly revenue (SBD)'],['note','Note'],['story','Story']]) { %>
+        <% for (const [key, label] of [['people','People served'],['schoolRegistrations','School registrations'],['employees','Employees'],['hours','Hours contributed'],['revenue','Monthly revenue (SBD)'],['note','Note'],['story','Story']]) { %>
           <% if (record.payload[key] != null && record.payload[key] !== '') { %><dt><%= label %></dt><dd><%= record.payload[key] %></dd><% } %>
         <% } %>
       </dl>
@@ -21,7 +21,7 @@
       <details><summary>Consent details</summary>
         <% if (record.payload.noPeople) { %><p>No identifiable people reported.</p><% } %>
         <ul><% for (const consent of record.payload.consents) { %>
-          <li><%= consent.subject %> · <%= consent.content %> · Granted by <%= consent.grantedBy %><%= consent.guardian ? ' (guardian)' : '' %></li>
+          <li><%= consent.subject || [consent.subject_first, consent.subject_last].join(' ') %> · <%= consent.content %> · Granted by <%= consent.grantedBy %><%= consent.guardian ? ' (guardian)' : '' %></li>
         <% } %></ul>
       </details>
       <% if (record.status === 'conflict' && record.current_payload) { %>
@@ -29,7 +29,7 @@
           <p>Current entry: <%= record.current_payload.entryType %> · <%= record.current_payload.date %></p>
           <p>Current note: <%= record.current_payload.note %></p>
           <p>Current story: <%= record.current_payload.story %></p>
-          <p>Current metrics: <%= ['people','employees','hours','revenue'].map(key => key + ': ' + (record.current_payload[key] ?? '—')).join(' · ') %></p>
+          <p>Current metrics: <%= ['people','schoolRegistrations','employees','hours','revenue'].map(key => key + ': ' + (record.current_payload[key] ?? '—')).join(' · ') %></p>
           <% for (const photo of record.current_payload.photos) { %>
             <p><a href="/admin/field-records/<%= record.current_revision %>/photos/<%= photo %>">View current photo <%= photo %></a></p>
           <% } %>

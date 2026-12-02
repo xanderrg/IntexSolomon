@@ -21,19 +21,23 @@ function validate(value) {
       (value.entryType === 'story') !== Boolean(value.story.trim()) ||
       !Array.isArray(value.consents) || value.consents.length > 50) return false;
 
-  const { people, employees, hours, revenue } = value;
+  const { people, employees, hours, revenue, schoolRegistrations = null } = value;
   const number = (amount, integer) => amount === null ||
     (Number.isFinite(amount) && amount >= 0 && amount <= 1e10 && (!integer || Number.isInteger(amount)));
   if (!number(people, true) || !number(employees, true) || !number(hours, false) || !number(revenue, false) ||
-      (value.entryType === 'people_served' && people === null) ||
+      !number(schoolRegistrations, true) || (schoolRegistrations !== null && people !== null) ||
+      (value.entryType === 'people_served' && people === null && schoolRegistrations === null) ||
       (value.entryType === 'business_metrics' && employees === null && hours === null && revenue === null) ||
-      (value.entryType !== 'business_metrics' && (employees !== null || revenue !== null))) return false;
+      (value.entryType === 'story' && [people, schoolRegistrations, employees, hours, revenue].some(metric => metric !== null))) return false;
   if (typeof value.noPeople !== 'boolean' || (value.noPeople && value.consents.length)) return false;
   const content = new Set([...value.photos, ...(value.story ? ['story'] : [])]);
   const covered = new Set();
   for (const consent of value.consents) {
-    if (!consent || !content.has(consent.content) ||
-        ![consent.subject, consent.grantedBy].every(name => typeof name === 'string' && name.trim() && name.length <= 150) ||
+    const hasName = name => typeof name === 'string' && name.trim() && name.length <= 150;
+    const splitNames = consent?.subject_first !== undefined || consent?.subject_last !== undefined;
+    if (!consent || !content.has(consent.content) || !hasName(consent.grantedBy) ||
+        (splitNames ? !hasName(consent.subject_first) || !hasName(consent.subject_last) : !hasName(consent.subject)) ||
+        (splitNames && consent.guardian && (!hasName(consent.guardian_first) || !hasName(consent.guardian_last))) ||
         typeof consent.guardian !== 'boolean' || typeof consent.minor !== 'boolean' ||
         consent.granted !== true || typeof consent.grantedAt !== 'string' || !Number.isFinite(Date.parse(consent.grantedAt)) || (consent.minor && consent.content !== 'story' && !consent.guardian)) return false;
     covered.add(consent.content);
@@ -116,11 +120,15 @@ module.exports = function createRoutes(db, auth) {
       if (existing.rowCount) return existing.rows[0].recorded_by === req.staff.subject &&
         existing.rows[0].record_id === record.id && existing.rows[0].identical ? 200 : 409;
       const assigned = await client.query(
-        `SELECT w.kind FROM field_app.work w JOIN field_app.assignment a ON a.work_id = w.id
+        `SELECT w.kind, w.name FROM field_app.work w JOIN field_app.assignment a ON a.work_id = w.id
          WHERE w.id = $1 AND a.subject = $2 AND w.active`, [record.workId, req.staff.subject]
       );
       if (!assigned.rowCount) return 403;
-      if (record.entryType === 'business_metrics' && assigned.rows[0].kind !== 'business') return 422;
+      const { kind, name } = assigned.rows[0];
+      const schoolSupport = kind === 'project' && name.trim().toLowerCase() === 'school fee support';
+      if (kind !== 'business' && (record.entryType === 'business_metrics' || record.employees !== null || record.revenue !== null)) return 422;
+      if (!schoolSupport && record.schoolRegistrations != null) return 422;
+      if (schoolSupport && record.schoolRegistrations !== undefined && record.people !== null) return 422;
       if (!record.base) await client.query(
         'INSERT INTO field_app.record (id, work_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
         [record.id, record.workId, req.staff.subject]
