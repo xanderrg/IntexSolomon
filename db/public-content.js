@@ -126,6 +126,36 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
+async function getPublishedPageContent(db, pageName) {
+    const rows = await db('pages as p')
+        .join(
+            'page_revision as pr',
+            'p.published_revision_id',
+            'pr.revision_id'
+        )
+        .join(
+            'page_content as pc',
+            'pr.revision_id',
+            'pc.revision_id'
+        )
+        .where('p.page_name', pageName)
+        .where('pr.status', 'published')
+        .select(
+            'pc.field_key',
+            'pc.content_type',
+            'pc.content_value',
+            'pc.photo_id'
+        );
+
+    const content = {};
+
+    for (const row of rows) {
+        content[row.field_key] = row.content_value;
+    }
+
+    return content;
+}
+
 async function getHomeContent(db) {
     const { latestByProject, latestByBusiness } = await latestApprovedReports(db);
     const [projects, businesses, currentPartners] = await Promise.all([
@@ -151,7 +181,15 @@ async function getHomeContent(db) {
         }))
     ].sort((a, b) => dateValue(b.asOfDate) - dateValue(a.asOfDate));
 
-    return { featuredWork: featuredWork.slice(0, 3), currentPartners };
+    const content = await getPublishedPageContent(db, 'home');
+
+    console.log('HOMEPAGE CONTENT FROM AURORA:', content);
+
+return {
+    featuredWork: featuredWork.slice(0, 3),
+    currentPartners,
+    content
+};
 }
 
 async function getImpactContent(db) {

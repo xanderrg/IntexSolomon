@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const express = require('express');
 const app = express();
 const path = require("path");
@@ -6,6 +8,7 @@ const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
 const createKnex = require('knex');
+
 
 // this allows a connection to the db in aws
 const port = Number(process.env.PORT) || 3000;
@@ -575,6 +578,13 @@ app.get('/api/impact-locations', async (req, res) => {
         return res.status(500).json({ error: 'Unable to load impact locations' });
     }
 });
+
+console.log('DB_HOST exists:', Boolean(process.env.DB_HOST));
+console.log('DB_NAME exists:', Boolean(process.env.DB_NAME));
+console.log(
+    'DATABASE_URL exists:',
+    Boolean(process.env.DATABASE_URL)
+);
 
 // Public pages use database content when configured and retain static fallbacks otherwise.
 app.get('/', async (req, res) => {
