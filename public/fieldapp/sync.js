@@ -1,3 +1,5 @@
+//this file uploads the queue'd reports once you connect back to wifi
+
 import { getRecords, updateRecord } from './store.js';
 
 const api = '/fieldapp/api/';

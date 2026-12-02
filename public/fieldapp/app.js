@@ -1,3 +1,5 @@
+//this file hanldes the apps interactions and allows it to work offline
+
 import { getProfile, putProfile, getRecords, getRecord, putRecord, updateRecord } from './store.js';
 import { syncOutbox } from './sync.js';
 
