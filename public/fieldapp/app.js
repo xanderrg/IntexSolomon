@@ -1,0 +1,526 @@
+import { getProfile, putProfile, getRecords, getRecord, putRecord, updateRecord } from './store.js';
+import { syncOutbox } from './sync.js';
+
+const $ = selector => document.querySelector(selector);
+const status = $('#field-status');
+const login = $('#sign-in');
+const form = $('#field-form');
+const params = new URLSearchParams(location.search);
+let profile;
+let registration;
+let syncing;
+let flushDraft = async () => {};
+
+function offlineReady() {
+  return Boolean(profile && profile.readyUntil > Date.now());
+}
+
+function showReadiness() {
+  login.hidden = offlineReady();
+  status.textContent = offlineReady()
+    ? 'Ready offline through ' + new Date(profile.readyUntil).toLocaleDateString()
+    : 'Sign in online to prepare this phone for offline work.';
+  if (profile?.preview) status.textContent += ' Local preview. Records never leave this browser.';
+  if (offlineReady() && !registration?.active && !navigator.serviceWorker?.controller) {
+    status.textContent = 'Offline setup is incomplete. Open the app on Wi-Fi again.';
+  }
+}
+
+const panel = $('#saved-panel');
+const menu = $('#saved-toggle');
+
+async function renderSaved() {
+  const records = (await getRecords()).filter(record => record.owner === profile?.owner);
+  $('#sync').hidden = !profile || profile.preview;
+  $('#sign-out').hidden = !offlineReady() || profile.preview;
+  for (const [drafts, selector, emptyMessage] of [
+    [true, '#saved-drafts', 'No drafts.'],
+    [false, '#saved-submitted', 'No submitted reports.'],
+  ]) {
+    const list = $(selector);
+    list.replaceChildren();
+    const entries = records.filter(record => (record.state === 'draft') === drafts);
+    if (!entries.length) {
+      const empty = document.createElement('li');
+      empty.textContent = emptyMessage;
+      list.append(empty);
+    }
+    for (const record of entries) {
+      const row = document.createElement('li');
+      const uploading = record.lease > Date.now();
+      const states = {
+        draft: 'Draft', blocked: 'Needs staff help',
+        queued: uploading ? 'Syncing' : 'Waiting to sync',
+        received: record.reviewStatus ? 'Received · ' + record.reviewStatus : 'Received',
+      };
+      const label = states[record.state];
+      row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
+      if (offlineReady() && (drafts || record.state === 'queued') && !uploading) {
+        const link = document.createElement('a');
+        link.textContent = drafts ? 'Continue' : 'Edit';
+        link.href = '/fieldapp/?draft=' + encodeURIComponent(record.id);
+        link.addEventListener('click', async event => {
+          event.preventDefault();
+          try {
+            await flushDraft();
+            location.assign(link.href);
+          } catch {
+            $('#saved-status').textContent = 'Wait for photos to finish processing or resolve the draft save error.';
+          }
+        });
+        row.append(' · ', link);
+      }
+      list.append(row);
+    }
+  }
+}
+
+async function openSaved() {
+  // Open over the current form. Keep its fields and any in-progress photo processing intact.
+  if (!panel.open) panel.showModal();
+  menu.setAttribute('aria-expanded', 'true');
+  try {
+    await renderSaved();
+  } catch {
+    $('#saved-status').textContent = 'Could not read saved reports from this device.';
+  }
+}
+
+async function sync() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    const originalOwner = profile?.owner;
+    try {
+      const { setup, blocked } = await syncOutbox();
+      profile = setup;
+      await putProfile(setup);
+      showReadiness();
+      if (blocked) status.textContent += ' Some records need staff help and are still on this phone.';
+      if (form && originalOwner && originalOwner !== setup.owner) location.replace('/fieldapp/');
+    } catch (error) {
+      showReadiness();
+      if (error.status === 401 || error.status === 403) {
+        login.hidden = false;
+        status.textContent = 'Sign in online to sync. Any saved records are still on this device.';
+        if (error.status === 403 && profile) {
+          profile = { ...profile, readyUntil: 0, works: [] };
+          await putProfile(profile);
+          if (form) form.hidden = true;
+        }
+      } else if (profile) {
+        status.textContent += ' Sync will retry when a connection is available.';
+      }
+    }
+    if (panel.open) {
+      await renderSaved();
+      $('#saved-status').textContent = status.textContent;
+    }
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+
+// Resize photos on the phone and strip original metadata by re-encoding to JPEG.
+async function compress(file) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MB.');
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.8, 0.6, 0.4]) {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= 512 * 1024) return blob;
+    }
+    throw new Error('The photo could not be reduced enough. Try a smaller photo.');
+  } finally {
+    image.close();
+  }
+}
+
+// Use the calendar date in the worker's device timezone, including near midnight.
+function localDate() {
+  const now = new Date();
+  const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  return parts.map(part => String(part).padStart(2, '0')).join('-');
+}
+
+async function initializeForm() {
+  const editId = params.get('edit');
+  if (editId && offlineReady()) {
+    // Keep the original revision ID even if another device edits the report during download.
+    try {
+      const response = await fetch('/fieldapp/api/edit/' + encodeURIComponent(editId), { cache: 'no-store' });
+      if (!response.ok) throw new Error('Download requires an active connection and field access.');
+      const { payload, name } = await response.json();
+      const attachments = [];
+      for (const [index, id] of payload.photos.entries()) {
+        const photo = await fetch('/fieldapp/api/edit/' + editId + '/photos/' + payload.revision + '/' + id, { cache: 'no-store' });
+        if (!photo.ok) throw new Error('Could not download the complete report. Try again on Wi-Fi.');
+        attachments.push({ id, label: 'Saved photo ' + (index + 1), blob: await photo.blob() });
+      }
+      const revision = crypto.randomUUID();
+      const draft = { id: revision, owner: profile.owner, workName: name, state: 'draft', attachments,
+        payload: { ...payload, base: payload.revision, revision } };
+      await putRecord(draft);
+      history.replaceState(null, '', '/fieldapp/?draft=' + revision);
+      params.delete('edit');
+      params.set('draft', revision);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+  }
+  const draftId = params.get('draft');
+  if (!offlineReady()) return;
+  let existing = draftId ? await getRecord(draftId) : null;
+  if (draftId && (!existing || existing.owner !== profile.owner ||
+      !['draft', 'queued'].includes(existing.state))) {
+    status.textContent = 'This record is no longer editable from the offline queue.';
+    return;
+  }
+  if (existing?.state === 'queued') {
+    // Pause upload before editing. An already attempted payload gets a fresh revision ID.
+    existing = await updateRecord(draftId, item => {
+      if (item?.owner !== profile.owner || item.state !== 'queued' || item.lease > Date.now()) return;
+      const payload = { ...item.payload };
+      if (item.attempted) {
+        payload.supersedes = [...(payload.supersedes || []), payload.revision];
+        payload.revision = crypto.randomUUID();
+      }
+      return { ...item, state: 'draft', attempted: false, lease: 0, payload };
+    });
+    if (!existing) {
+      status.textContent = 'This record is syncing or has already been received. Check Saved records.';
+      return;
+    }
+  }
+
+  // A second tab opening a draft takes over its writes. An older tab cannot put it
+  // back into the queue or overwrite it once another screen has opened it.
+  const draftToken = crypto.randomUUID();
+  if (existing) {
+    existing = await updateRecord(draftId, item =>
+      item?.state === 'draft' && item.owner === profile.owner
+        ? { ...item, draftToken } : undefined);
+    if (!existing) {
+      status.textContent = 'This draft is no longer available. Check Saved records.';
+      return;
+    }
+  }
+
+  const owner = profile.owner;
+  const controls = form.elements;
+  const message = $('#save-status');
+  const id = existing?.id || crypto.randomUUID();
+  const record = existing?.payload || {
+    id, revision: crypto.randomUUID(), base: null, workId: params.get('work') || '',
+    date: localDate(), lat: null, lon: null, consents: [],
+  };
+  // Older drafts can still be recovered after switching to the new form.
+  if (!record.date) record.date = localDate();
+  let attachments = existing?.attachments || [];
+  let writes = Promise.resolve();
+  let addingPhoto = false;
+  let submitting = false;
+  let queued = false;
+  // Switching records waits for disk writes. Opening the drawer itself stays instant.
+  flushDraft = async () => {
+    if (addingPhoto || submitting) throw new Error('The current draft is still saving.');
+    await writes;
+  };
+  const workOptions = new Map(profile.works.map(work => [String(work.id), work]));
+  const workLocked = Boolean(record.base || record.supersedes?.length);
+  for (const [kind, label] of [['project', 'Projects'], ['business', 'Businesses']]) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const [id, work] of workOptions) {
+      if (work.kind === kind && (!workLocked || id === record.workId)) group.append(new Option(work.name, id));
+    }
+    if (group.children.length) controls.workId.append(group);
+  }
+  controls.workId.value = workOptions.has(record.workId) ? record.workId : '';
+  if (!workOptions.size) status.textContent = 'No projects or businesses are assigned to this account.';
+  $('#worker').textContent = profile.name;
+  const businessMetrics = controls.entryType.querySelector('[value=business_metrics]');
+  for (const name of ['entryType', 'people', 'employees', 'hours', 'revenue', 'note', 'story']) {
+    controls[name].value = record[name] ?? '';
+  }
+  controls.noPeople.checked = Boolean(record.noPeople);
+  if (record.lat !== null) $('#gps-status').textContent = 'Location recorded.';
+
+  function contentChoices() {
+    const options = attachments.map(photo => [photo.id, photo.label]);
+    if (controls.entryType.value === 'story') options.unshift(['story', 'Story']);
+    return options;
+  }
+  function showContent() {
+    const canUseBusinessMetrics = workOptions.get(controls.workId.value)?.kind === 'business';
+    businessMetrics.hidden = !canUseBusinessMetrics;
+    businessMetrics.disabled = !canUseBusinessMetrics;
+    if (!canUseBusinessMetrics && controls.entryType.value === 'business_metrics') controls.entryType.value = '';
+    const type = controls.entryType.value;
+    const metrics = { visit: ['hours'], people_served: ['people','hours'], business_metrics: ['employees','hours','revenue'] };
+    $('#metrics').hidden = !metrics[type];
+    $('#story-field').hidden = type !== 'story';
+    controls.story.disabled = type !== 'story';
+    controls.story.required = type === 'story';
+    for (const row of form.querySelectorAll('[data-metric]')) {
+      row.hidden = !(metrics[type] || []).includes(row.dataset.metric);
+      const input = controls[row.dataset.metric];
+      input.disabled = row.hidden;
+      input.required = !row.hidden && row.dataset.metric === 'people';
+    }
+    const options = contentChoices();
+    $('#consent').hidden = options.length === 0;
+    for (const input of $('#people').querySelectorAll('[data-key]')) {
+      input.disabled = !options.length || controls.noPeople.checked;
+      if (input.dataset.key !== 'content') continue;
+      const previous = input.value;
+      input.replaceChildren(new Option('Choose content', ''));
+      for (const [id, label] of options) input.add(new Option(label, id));
+      input.value = options.some(([id]) => id === previous) ? previous : '';
+    }
+    $('#add-person').disabled = controls.noPeople.checked;
+  }
+  function addConsent(data = {}) {
+    const row = $('#person').content.firstElementChild.cloneNode(true);
+    $('#people').append(row);
+    showContent();
+    for (const input of row.querySelectorAll('[data-key]')) {
+      if (input.type === 'checkbox') input.checked = Boolean(data[input.dataset.key]);
+      else input.value = data[input.dataset.key] || '';
+    }
+    if (data.grantedAt) row.dataset.grantedAt = data.grantedAt;
+    row.querySelector('[data-key=granted]').addEventListener('input', event => {
+      row.dataset.grantedAt = event.target.checked ? new Date().toISOString() : '';
+    });
+    row.querySelector('button').onclick = () => { row.remove(); saveDraft(); };
+  }
+  function showPhotos() {
+    const list = $('#photo-list');
+    list.replaceChildren();
+    for (const photo of attachments) {
+      const li = document.createElement('li');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.onclick = () => {
+        attachments = attachments.filter(item => item.id !== photo.id);
+        for (const row of $('#people').children) {
+          if (row.querySelector('select').value === photo.id) row.remove();
+        }
+        showPhotos();
+        showContent();
+        saveDraft();
+      };
+      li.append(photo.label, ' ', remove);
+      list.append(li);
+    }
+  }
+  function snapshot() {
+    const data = { ...record, workId: controls.workId.value };
+    for (const name of ['entryType', 'note', 'story']) data[name] = controls[name].disabled ? '' : controls[name].value;
+    for (const name of ['people','employees','hours','revenue']) {
+      data[name] = controls[name].disabled || controls[name].value === '' ? null : Number(controls[name].value);
+    }
+    data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
+    data.consents = Array.from($('#people').children, row => ({
+      ...Object.fromEntries([...row.querySelectorAll('[data-key]')].map(input =>
+        [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value])),
+      grantedAt: row.dataset.grantedAt || null,
+    }));
+    if (!contentChoices().length || data.noPeople) data.consents = [];
+    return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };
+  }
+  async function writeDraft(item) {
+    const saved = await updateRecord(id, current =>
+      !current || (current.state === 'draft' && current.draftToken === draftToken)
+        ? { ...item, draftToken } : undefined);
+    if (!saved) throw new Error('Draft is open somewhere else.');
+  }
+  function saveDraft() {
+    if (submitting || queued) return;
+    const draft = snapshot();
+    if (!draftId && !params.has('draft')) {
+      // Add a local ID only after work begins, so opening a blank form creates no draft.
+      history.replaceState(null, '', '/fieldapp/?draft=' + id);
+      params.set('draft', id);
+    }
+    // Serialize writes so an older input event cannot overwrite a newer draft.
+    writes = writes.catch(() => {}).then(() => writeDraft(draft));
+    writes.then(() => {
+      if (!submitting) message.textContent = 'Draft saved on this device.';
+    }, () => { message.textContent = 'Could not save the draft. Check storage or whether it is open in another tab.'; });
+  }
+
+  showPhotos();
+  showContent();
+  for (const consent of record.consents || []) addConsent(consent);
+  form.hidden = false;
+  form.addEventListener('input', event => {
+    if (event.target.type !== 'file') { showContent(); saveDraft(); }
+  });
+  $('#add-person').onclick = () => { addConsent(); $('#people').lastElementChild.querySelector('select').focus(); };
+  $('#photos').onchange = async event => {
+    addingPhoto = true;
+    try {
+      if (attachments.length + event.target.files.length > 8) throw new Error('Choose up to eight photos.');
+      const photos = [];
+      for (const file of event.target.files) {
+        photos.push({ id: crypto.randomUUID(), label: file.name, blob: await compress(file) });
+      }
+      attachments = [...attachments, ...photos];
+      if (photos.length) controls.noPeople.checked = false;
+      showPhotos();
+      showContent();
+      saveDraft();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      addingPhoto = false;
+      event.target.value = '';
+    }
+  };
+
+  // Capture coordinates once per entry and persist them with the draft.
+  // The browser may ask for permission. Reopened drafts keep a prior location fix.
+  let locating = false;
+  function captureLocation() {
+    if (locating || record.lat !== null || queued) return;
+    const output = $('#gps-status');
+    if (!navigator.geolocation) { output.textContent = 'Location is unavailable in this browser.'; return; }
+    locating = true;
+    output.textContent = 'Capturing location…';
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      locating = false;
+      record.lat = coords.latitude;
+      record.lon = coords.longitude;
+      output.textContent = 'Location recorded.';
+      if (params.has('draft')) saveDraft();
+    }, error => {
+      locating = false;
+      output.textContent = error.code === 1
+        ? 'Allow location access in your browser to finish this record. You can keep working in the draft.'
+        : 'Location is unavailable. Try moving outdoors. You can keep working in the draft.';
+    }, { enableHighAccuracy: true, timeout: 30000 });
+  }
+  captureLocation();
+
+  // Drafts can be incomplete. Wait for existing autosaves and any selected photos
+  // before committing the latest form values and opening a fresh form.
+  $('#save-as-draft').addEventListener('click', async () => {
+    if (submitting || queued) return;
+    if (profile?.owner !== owner) {
+      message.textContent = 'Sign in as the original worker to save this draft.';
+      return;
+    }
+    if (addingPhoto) {
+      message.textContent = 'Wait while the photos are prepared.';
+      return;
+    }
+    submitting = true;
+    try {
+      await writes.catch(() => {});
+      await writeDraft(snapshot());
+      queued = true;
+      location.assign('/fieldapp/');
+    } catch {
+      message.textContent = 'Could not save the draft. Check storage or whether it is open in another tab.';
+    } finally {
+      submitting = false;
+    }
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submitting || queued) return;
+    if (!offlineReady() || profile.owner !== owner) {
+      message.textContent = 'Reconnect to renew offline access. Your draft is still saved.';
+      return;
+    }
+    if (addingPhoto || record.lat === null) {
+      message.textContent = addingPhoto
+        ? 'Wait while the photos are prepared.'
+        : 'Waiting for location. Your draft can be reopened until a location is available.';
+      if (!addingPhoto) captureLocation();
+      return;
+    }
+    const item = snapshot();
+    if (item.payload.entryType === 'business_metrics' && [item.payload.employees, item.payload.hours, item.payload.revenue].every(value => value === null)) {
+      message.textContent = 'Enter at least one business metric.';
+      return;
+    }
+    if (!item.payload.noPeople && (contentChoices().some(([id]) => !item.payload.consents.some(consent => consent.content === id)) ||
+      item.payload.consents.some(consent => consent.minor && consent.content !== 'story' && !consent.guardian))) {
+      message.textContent = 'Record consent for every photo or story, including guardian consent for a child’s photo.';
+      return;
+    }
+    submitting = true;
+    try {
+      await writes.catch(() => {});
+      // Commit to the outbox before attempting the network or leaving this form.
+      await writeDraft({ ...item, state: 'queued' });
+      queued = true;
+      const worker = registration || await navigator.serviceWorker.getRegistration('/fieldapp/');
+      try { if (!profile.preview) await worker?.sync?.register('srca-field-outbox'); } catch { /* Reopening the app also triggers sync. */ }
+      location.assign('/fieldapp/#saved');
+    } catch {
+      message.textContent = queued ? 'Record queued. Open Saved records to sync.' : 'Could not queue the record. Check storage or whether it is open in another tab.';
+    } finally {
+      submitting = false;
+    }
+  });
+}
+
+async function start() {
+  profile = await getProfile();
+  if ('serviceWorker' in navigator) {
+    try {
+      registration = await navigator.serviceWorker.register('/fieldapp/sw.js', { type: 'module' });
+      // Only claim readiness once the cached shell is actually available on the device.
+      if (navigator.onLine) await Promise.race([navigator.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 6000))]);
+    } catch { /* Staff can still retry setup while online. */ }
+  }
+  showReadiness();
+  if (profile && !registration?.active && !navigator.serviceWorker?.controller) {
+    status.textContent = 'Offline setup is incomplete. Open the app on Wi-Fi again.';
+  }
+  // Cached assignments can render immediately. A queued edit claims the record
+  // before foreground sync starts, so it stays on this device while being edited.
+  const bootstrap = !profile && navigator.onLine;
+  if (bootstrap) await sync();
+  await initializeForm();
+  menu.addEventListener('click', openSaved);
+  $('#saved-close').addEventListener('click', () => panel.close());
+  panel.addEventListener('close', () => {
+    menu.setAttribute('aria-expanded', 'false');
+    if (location.hash === '#saved' || params.get('view') === 'saved') history.replaceState(null, '', '/fieldapp/');
+    menu.focus();
+  });
+  $('#sync').onclick = sync;
+  $('#sign-out').onclick = async () => {
+    try {
+      if (syncing) await syncing;
+      const response = await fetch('/fieldapp/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('Sign-out failed');
+      // Lock the local view and retain unsynced reports for their original account.
+      profile = { ...profile, readyUntil: 0, works: [], recent: [] };
+      await putProfile(profile);
+      location.replace('/fieldapp/');
+    } catch {
+      $('#saved-status').textContent = 'Connect to the internet to sign out. Saved records remain on this phone.';
+    }
+  };
+  if (location.hash === '#saved' || params.get('view') === 'saved') await openSaved();
+  if (navigator.onLine && !bootstrap && !profile?.preview) void sync().catch(() => {});
+  window.addEventListener('online', sync);
+  window.addEventListener('pageshow', event => { if (event.persisted && navigator.onLine) sync(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) sync(); });
+  if (navigator.storage?.persist && profile) {
+    navigator.storage.persist().catch(() => { /* Offline storage still works when persistence is unavailable. */ });
+  }
+}
+start().catch(() => { status.textContent = 'The field app could not open its local storage. Reopen it in your usual browser.'; });

@@ -1,0 +1,16 @@
+<!-- The report drawer shares the form page and reads both lists from IndexedDB. -->
+<dialog id="saved-panel" aria-labelledby="saved-heading">
+  <button id="saved-close" type="button" autofocus>Close</button>
+  <h2 id="saved-heading">Saved reports</h2>
+  <p id="saved-status" role="status"></p>
+  <section aria-labelledby="draft-heading">
+    <h3 id="draft-heading">Drafts</h3>
+    <ul id="saved-drafts"></ul>
+  </section>
+  <section aria-labelledby="submitted-heading">
+    <h3 id="submitted-heading">Submitted reports</h3>
+    <ul id="saved-submitted"></ul>
+  </section>
+  <button id="sync" type="button" hidden>Sync now</button>
+  <button id="sign-out" type="button" hidden>Sign out</button>
+</dialog>

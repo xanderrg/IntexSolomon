@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Field review | SR&amp;C Admin</title></head>
+<body>
+<main>
+  <h1>Field review</h1>
+  <% if (!records.length) { %><p>No records are waiting for review.</p><% } %>
+  <% for (const record of records) { %>
+    <article>
+      <h2><%= record.name %> · <%= record.status %></h2>
+      <p><%= record.pillar %> · <%= record.display_name %> · <%= record.payload.date %></p>
+      <p>Type: <%= record.payload.entryType %> · GPS: <%= record.payload.lat %>, <%= record.payload.lon %></p>
+      <dl>
+        <% for (const [key, label] of [['people','People served'],['employees','Employees'],['hours','Hours contributed'],['revenue','Monthly revenue (SBD)'],['note','Note'],['story','Story']]) { %>
+          <% if (record.payload[key] != null && record.payload[key] !== '') { %><dt><%= label %></dt><dd><%= record.payload[key] %></dd><% } %>
+        <% } %>
+      </dl>
+      <% for (const photo of record.expected_photos) { %>
+        <p><a href="/admin/field-records/<%= record.id %>/photos/<%= photo %>">View photo <%= photo %></a></p>
+      <% } %>
+      <details><summary>Consent details</summary>
+        <% if (record.payload.noPeople) { %><p>No identifiable people reported.</p><% } %>
+        <ul><% for (const consent of record.payload.consents) { %>
+          <li><%= consent.subject %> · <%= consent.content %> · Granted by <%= consent.grantedBy %><%= consent.guardian ? ' (guardian)' : '' %></li>
+        <% } %></ul>
+      </details>
+      <% if (record.status === 'conflict' && record.current_payload) { %>
+        <details><summary>Compare with current version</summary>
+          <p>Current entry: <%= record.current_payload.entryType %> · <%= record.current_payload.date %></p>
+          <p>Current note: <%= record.current_payload.note %></p>
+          <p>Current story: <%= record.current_payload.story %></p>
+          <p>Current metrics: <%= ['people','employees','hours','revenue'].map(key => key + ': ' + (record.current_payload[key] ?? '—')).join(' · ') %></p>
+          <% for (const photo of record.current_payload.photos) { %>
+            <p><a href="/admin/field-records/<%= record.current_revision %>/photos/<%= photo %>">View current photo <%= photo %></a></p>
+          <% } %>
+        </details>
+      <% } %>
+      <form action="/admin/field-records/<%= record.id %>" method="post">
+        <% if (record.status === 'conflict') { %>
+          <button name="action" value="use_revision">Use conflicting version for review</button>
+          <button name="action" value="reject">Keep current version</button>
+        <% } else { %>
+          <button name="action" value="approve">Approve</button>
+          <button name="action" value="reject">Reject</button>
+        <% } %>
+      </form>
+    </article>
+  <% } %>
+</main>
+</body>
+</html>

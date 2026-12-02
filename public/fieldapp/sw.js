@@ -1,0 +1,39 @@
+import { syncOutbox } from './sync.js';
+
+const cacheName = 'srca-field-shell-v6';
+const scope = '/fieldapp/';
+const files = ['', 'app.js', 'store.js', 'sync.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const allowed = new Set(files.map(file => scope + file));
+
+// Only cache the explicit generic shell and scripts. API responses and login are always online.
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([...allowed])));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith('srca-field-shell-') && name !== cacheName) await caches.delete(name);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname === scope + 'records/new') {
+    event.respondWith(Promise.resolve(Response.redirect(new URL(scope + url.search, url.origin))));
+    return;
+  }
+  if (!allowed.has(url.pathname)) return;
+  event.respondWith(caches.open(cacheName).then(async cache => {
+    return await cache.match(url.pathname) || fetch(event.request);
+  }));
+});
+self.addEventListener('sync', event => {
+  if (event.tag === 'srca-field-outbox') {
+    event.waitUntil(syncOutbox().catch(error => {
+      // The page can ask for sign-in when the worker next opens it.
+      if (error.status !== 401 && error.status !== 403) throw error;
+    }));
+  }
+});
