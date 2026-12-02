@@ -223,6 +223,7 @@ async function initializeForm() {
   };
   // Older drafts can still be recovered after switching to the new form.
   if (!record.date) record.date = localDate();
+  record.storyContentId ||= crypto.randomUUID();
   let attachments = existing?.attachments || [];
   let writes = Promise.resolve();
   let addingPhoto = false;
@@ -246,10 +247,16 @@ async function initializeForm() {
   controls.workId.value = workOptions.has(record.workId) ? record.workId : '';
   if (!workOptions.size) status.textContent = 'No projects or businesses are assigned to this account.';
   $('#worker').textContent = profile.name;
+  // Keep existing offline drafts and sync payloads readable while naming the form
+  // controls after the team's database columns.
+  const metricInputs = {
+    people: controls.people_served, schoolRegistrations: controls.school_registrations,
+    employees: controls.employee_count, hours: controls.hours_contributed, revenue: controls.monthly_revenue,
+  };
+  const textInputs = { entryType: controls.entryType, note: controls.field_note, story: controls.story_text };
   const businessMetrics = controls.entryType.querySelector('[value=business_metrics]');
-  for (const name of ['entryType', 'people', 'employees', 'hours', 'revenue', 'note', 'story']) {
-    controls[name].value = record[name] ?? '';
-  }
+  const peopleEntry = controls.entryType.querySelector('[value=people_served]');
+  for (const [key, input] of Object.entries({ ...textInputs, ...metricInputs })) input.value = record[key] ?? '';
   controls.noPeople.checked = Boolean(record.noPeople);
   if (record.lat !== null) $('#gps-status').textContent = 'Location recorded.';
 
@@ -259,21 +266,28 @@ async function initializeForm() {
     return options;
   }
   function showContent() {
-    const canUseBusinessMetrics = workOptions.get(controls.workId.value)?.kind === 'business';
+    const selected = workOptions.get(controls.workId.value);
+    const canUseBusinessMetrics = selected?.kind === 'business';
+    const schoolSupport = selected?.kind === 'project' && selected.name.trim().toLowerCase() === 'school fee support';
+    peopleEntry.textContent = schoolSupport ? 'School registrations' : 'People served';
     businessMetrics.hidden = !canUseBusinessMetrics;
     businessMetrics.disabled = !canUseBusinessMetrics;
     if (!canUseBusinessMetrics && controls.entryType.value === 'business_metrics') controls.entryType.value = '';
     const type = controls.entryType.value;
-    const metrics = { visit: ['hours'], people_served: ['people','hours'], business_metrics: ['employees','hours','revenue'] };
-    $('#metrics').hidden = !metrics[type];
+    const metrics = selected && type && type !== 'story' ? ['hours'] : [];
+    if (metrics.length && canUseBusinessMetrics) metrics.push('employees', 'revenue');
+    if (metrics.length && schoolSupport) metrics.push('schoolRegistrations');
+    if (metrics.length && !schoolSupport && type === 'people_served') metrics.push('people');
+    $('#metrics').hidden = metrics.length === 0;
     $('#story-field').hidden = type !== 'story';
-    controls.story.disabled = type !== 'story';
-    controls.story.required = type === 'story';
+    textInputs.story.disabled = type !== 'story';
+    textInputs.story.required = type === 'story';
     for (const row of form.querySelectorAll('[data-metric]')) {
-      row.hidden = !(metrics[type] || []).includes(row.dataset.metric);
-      const input = controls[row.dataset.metric];
+      const key = row.dataset.metric;
+      row.hidden = !metrics.includes(key);
+      const input = metricInputs[key];
       input.disabled = row.hidden;
-      input.required = !row.hidden && row.dataset.metric === 'people';
+      input.required = !row.hidden && type === 'people_served' && ['people', 'schoolRegistrations'].includes(key);
     }
     const options = contentChoices();
     $('#consent').hidden = options.length === 0;
@@ -285,10 +299,22 @@ async function initializeForm() {
       for (const [id, label] of options) input.add(new Option(label, id));
       input.value = options.some(([id]) => id === previous) ? previous : '';
     }
+    for (const row of $('#people').children) {
+      const guardian = row.querySelector('[data-guardian-fields]');
+      const show = row.querySelector('[data-key=guardian]').checked && !controls.noPeople.checked && options.length > 0;
+      guardian.hidden = !show;
+      for (const input of guardian.querySelectorAll('input')) {
+        input.disabled = !show;
+        input.required = show;
+      }
+    }
     $('#add-person').disabled = controls.noPeople.checked;
   }
   function addConsent(data = {}) {
     const row = $('#person').content.firstElementChild.cloneNode(true);
+    row.dataset.consentId = data.id || crypto.randomUUID();
+    const [legacyFirst = '', ...legacyLast] = (data.subject || '').trim().split(/\s+/);
+    data = { subject_first: legacyFirst, subject_last: legacyLast.join(' '), ...data };
     $('#people').append(row);
     showContent();
     for (const input of row.querySelectorAll('[data-key]')) {
@@ -296,6 +322,8 @@ async function initializeForm() {
       else input.value = data[input.dataset.key] || '';
     }
     if (data.grantedAt) row.dataset.grantedAt = data.grantedAt;
+    if (data.withdrawnAt) row.dataset.withdrawnAt = data.withdrawnAt;
+    showContent();
     row.querySelector('[data-key=granted]').addEventListener('input', event => {
       row.dataset.grantedAt = event.target.checked ? new Date().toISOString() : '';
     });
@@ -324,15 +352,15 @@ async function initializeForm() {
   }
   function snapshot() {
     const data = { ...record, workId: controls.workId.value };
-    for (const name of ['entryType', 'note', 'story']) data[name] = controls[name].disabled ? '' : controls[name].value;
-    for (const name of ['people','employees','hours','revenue']) {
-      data[name] = controls[name].disabled || controls[name].value === '' ? null : Number(controls[name].value);
-    }
+    for (const [key, input] of Object.entries(textInputs)) data[key] = input.disabled ? '' : input.value;
+    for (const [key, input] of Object.entries(metricInputs)) data[key] = input.disabled || input.value === '' ? null : Number(input.value);
     data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
     data.consents = Array.from($('#people').children, row => ({
-      ...Object.fromEntries([...row.querySelectorAll('[data-key]')].map(input =>
+      id: row.dataset.consentId,
+      ...Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
         [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value])),
       grantedAt: row.dataset.grantedAt || null,
+      withdrawnAt: row.dataset.withdrawnAt || null,
     }));
     if (!contentChoices().length || data.noPeople) data.consents = [];
     return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };

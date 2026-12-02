@@ -1,4 +1,5 @@
 const session = require('express-session');
+const query = require('./query');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 
 const DAY = 86_400_000;
@@ -10,18 +11,18 @@ class PostgresSessions extends session.Store {
     this.db = db;
   }
   get(id, done) {
-    this.db.query('SELECT data FROM field_app.session WHERE sid = $1 AND expires_at > now()', [id])
+    query(this.db, 'SELECT data FROM field_app.session WHERE sid = $1 AND expires_at > now()', [id])
       .then(result => done(null, result.rows[0]?.data), done);
   }
   set(id, data, done) {
-    this.db.query(
+    query(this.db,
       `INSERT INTO field_app.session (sid, data, expires_at) VALUES ($1, $2, $3)
        ON CONFLICT (sid) DO UPDATE SET data = EXCLUDED.data, expires_at = EXCLUDED.expires_at`,
       [id, data, data.cookie.expires || new Date(Date.now() + 15 * 60_000)]
     ).then(() => done?.(), done);
   }
   destroy(id, done) {
-    this.db.query('DELETE FROM field_app.session WHERE sid = $1', [id]).then(() => done?.(), done);
+    query(this.db, 'DELETE FROM field_app.session WHERE sid = $1', [id]).then(() => done?.(), done);
   }
 }
 
@@ -73,7 +74,7 @@ module.exports = function createAuth(db, env) {
   }
 
   async function staffMember(subject, kind) {
-    const { rows } = await db.query(
+    const { rows } = await query(db,
       'SELECT subject, display_name, field_access, admin_access FROM field_app.staff WHERE subject = $1 AND active',
       [subject]
     );
@@ -83,37 +84,26 @@ module.exports = function createAuth(db, env) {
 
   // Keep foreground and background sync from rotating the same refresh token concurrently.
   async function refreshSession(req) {
-    const client = await db.connect();
     const sid = req.sessionID;
-    try {
-      await client.query('BEGIN');
-      const { rows } = await client.query('SELECT data FROM field_app.session WHERE sid = $1 AND expires_at > now() FOR UPDATE', [sid]);
+    const refreshed = await db.transaction(async client => {
+      const { rows } = await query(client, 'SELECT data FROM field_app.session WHERE sid = $1 AND expires_at > now() FOR UPDATE', [sid]);
       const data = rows[0]?.data;
-      if (!data?.identity) {
-        await client.query('COMMIT');
-        return false;
-      }
+      if (!data?.identity) return false;
       if (data.identity.accessUntil <= Date.now()) {
         const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: data.identity.refreshToken });
         if (!tokens) {
-          await client.query('DELETE FROM field_app.session WHERE sid = $1', [sid]);
-          await client.query('COMMIT');
+          await query(client, 'DELETE FROM field_app.session WHERE sid = $1', [sid]);
           return false;
         }
         data.identity.accessUntil = Date.now() + Math.max(1, tokens.expires_in - 30) * 1000;
         data.identity.refreshToken = tokens.refresh_token || data.identity.refreshToken;
-        await client.query('UPDATE field_app.session SET data = $2 WHERE sid = $1', [sid, data]);
+        await query(client, 'UPDATE field_app.session SET data = $2 WHERE sid = $1', [sid, data]);
       }
-      await client.query('COMMIT');
-      // Prevent express-session from overwriting a freshly rotated token with stale request state.
-      req.session = null;
       return true;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
+    // Prevent express-session from overwriting a freshly rotated token with stale request state.
+    if (refreshed) req.session = null;
+    return refreshed;
   }
 
   function attach(router, kind, prefix) {

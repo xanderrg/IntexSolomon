@@ -1,0 +1,144 @@
+/* Match the public site's palette with a small, self-contained offline stylesheet. */
+:root {
+  --ink: #183b35;
+  --green: #176b52;
+  --dark: #10513f;
+  --sand: #f5f2e9;
+  --paper: #fffefa;
+  --muted: #53645e;
+  --line: #dce5df;
+  --radius: 18px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+a { color: var(--dark); }
+:focus-visible { outline: 3px solid #d89228; outline-offset: 3px; }
+
+.field-header { background: var(--ink); color: white; }
+.field-header__inner {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  font-weight: 750;
+  padding-block: .65rem;
+}
+
+.field-main, .field-header__inner {
+  width: min(100% - 2rem, 42rem);
+  margin-inline: auto;
+}
+
+.field-main { padding-block: 1rem 2rem; }
+.field-intro {
+  padding: clamp(1rem, 4vw, 1.6rem);
+  margin-bottom: 1rem;
+  border-radius: var(--radius);
+  background: linear-gradient(120deg, #e8f1eb, var(--sand));
+}
+
+.field-eyebrow {
+  color: var(--dark);
+  font-size: .875rem;
+  font-weight: 750;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.2; }
+h1 { font-size: clamp(1.85rem, 6vw, 2.75rem); letter-spacing: -.04em; }
+#field-status { margin-top: .5rem; }
+#sign-in { margin-top: .75rem; }
+#field-status, #gps-status, #save-status, #saved-status, .field-meta { color: var(--muted); }
+[role="status"]:empty, #photo-list:empty { display: none; }
+
+.field-form { display: grid; gap: 1rem; }
+fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .85rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+}
+
+legend { padding-inline: .4rem; font-weight: 750; }
+fieldset p + p, #consent, #people fieldset { margin-top: .75rem; }
+label { display: block; font-weight: 650; }
+label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2.75rem;
+}
+
+input, select, textarea, button { font: inherit; color: inherit; }
+input:not([type="checkbox"]), select, textarea {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: .3rem;
+  padding: .55rem .65rem;
+  border: 1px solid #8ba49a;
+  border-radius: .65rem;
+  background: var(--paper);
+}
+
+input[type="checkbox"] { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--green); }
+textarea { min-height: 5rem; resize: vertical; }
+button, .field-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: .45rem .9rem;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--dark);
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover, .field-button:hover { background: #e8f1eb; }
+.field-menu { min-width: 2.75rem; padding-inline: .5rem; font-size: 1.25rem; }
+.field-button--primary { background: var(--green); color: white; }
+.field-button--primary:hover { background: var(--dark); }
+button:disabled { opacity: .55; cursor: default; }
+.field-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.field-form .field-actions button { flex: 1 1 10rem; }
+#add-person, #people fieldset button { margin-top: .6rem; }
+
+#saved-panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(23rem, 92vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 1rem;
+  overflow: auto;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+#saved-panel::backdrop { background: rgb(24 59 53 / 55%); }
+.field-panel__heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#saved-panel section {
+  margin-block: .85rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+}
+#saved-panel ul { margin: .45rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+#saved-panel li + li { margin-top: .45rem; }
+#saved-panel li a { display: inline-block; padding: .35rem .25rem; font-weight: 700; }
