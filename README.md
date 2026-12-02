@@ -30,6 +30,11 @@ require the configuration below.
 4. Set these environment variables and run `npm ci` and `npm start`. Use HTTPS in
    production and supply secrets via your deployment's secret configuration.
 
+Open `/fieldapp/` on the configured origin and sign in. Submit a report to queue
+it, then select **Sync** under **Saved records**. Sync saves the report and its
+photos in Aurora under `field_app` and marks the upload received after the server
+confirms completion. Review pending reports at `/admin/field-records`.
+
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string for the app role |
@@ -66,11 +71,16 @@ The schema file is a reference; the application does not run it automatically.
 2. Fill in `DATABASE_URL` with the Aurora PostgreSQL writer endpoint, database
    name, and a least-privilege application database user. URL-encode reserved
    characters in the username or password. The example requests TLS.
-3. In macOS Terminal, from the project root, load the values and start the app:
-   `set -a; source .env; set +a; npm start`
+3. In macOS Terminal, from the project root, load the values, check the
+   connection, and start the app:
+   `set -a; source .env; set +a; npm run db:check && npm start`
    This loads `.env` into that Terminal session; repeat it in a new session.
 4. Do not commit or share `.env`. Git ignores it. For a deployed app, configure
    `DATABASE_URL` in the hosting environment's secret configuration instead.
+
+The app uses the shared Knex instance from `db/connection.js`. Pass that
+instance into query helpers, as the inquiry and public content routes do.
+The connection check runs `SELECT 1` to verify connectivity and authentication.
 
 The Aurora security group must allow PostgreSQL traffic from the app's security
 group. For local development, use an approved VPN or tunnel, or a narrowly

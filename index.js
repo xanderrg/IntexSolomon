@@ -6,15 +6,59 @@ const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
 const createKnex = require('knex');
+
+// this allows a connection to the db in aws
+const port = Number(process.env.PORT) || 3000;
+
+const sessionSecret =
+    process.env.SESSION_SECRET ||
+    (process.env.NODE_ENV === 'production'
+        ? null
+        : 'local-development-only-secret');
+
+if (!sessionSecret) {
+    throw new Error('SESSION_SECRET must be set in production');
+}
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
-const port = 3000 // NEEDS TO CHANGE FOR AWS USE this is for Localhost use ONLY
+const port = Number(process.env.PORT || 3000);
 
-// The database stays optional until its connection string and schema are ready.
-// Set DATABASE_URL for the Aurora/PostgreSQL connection.
-const db = process.env.DATABASE_URL
-    ? createKnex({ client: 'pg', connection: process.env.DATABASE_URL })
-    : null;
+// Preview the field app on its own loopback port so its offline cache and
+// sample records stay separate from the main site.
+const fieldPreview = process.argv.includes('--field-preview');
+if (fieldPreview && process.env.NODE_ENV === 'production') {
+    throw new Error('Field preview is for local use only.');
+}
+
+if (fieldPreview) {
+    const preview = express();
+    preview.set('views', path.join(__dirname, 'views'));
+    preview.use('/fieldapp', express.static(path.join(__dirname, 'public/fieldapp'), { index: false }));
+    preview.get('/fieldapp/', (req, res) => {
+        if (!req.path.endsWith('/')) return res.redirect('/fieldapp/');
+        res.render('fieldapp/fieldform.ejs');
+    });
+    preview.get('/fieldapp/api/setup', (req, res) => res.set('Cache-Control', 'no-store').json({
+        owner: 'local-preview',
+        name: 'Sample field worker',
+        preview: true,
+        readyUntil: Date.now() + 45 * 86400000,
+        works: [
+            { id: '1', kind: 'project', name: 'Water and sanitation' },
+            { id: '2', kind: 'project', name: 'School fee support' },
+            { id: '3', kind: 'business', name: 'Café pilot' },
+        ],
+    }));
+    preview.listen(3001, '127.0.0.1', error => {
+        if (error) throw error;
+        console.log('Field preview: http://localhost:3001/fieldapp/');
+    });
+    return;
+}
+
+
+
+const db = require('./db/connection');
 
 class KnexAdminSessionStore extends session.Store {
     constructor(knex) {
@@ -1024,7 +1068,4 @@ app.get('/our_impact', async (req, res) => {
 //});
 
 // listener
-app.listen(port, () =>
-{
-    console.log("Server is listening to the client!")
-});
+app.listen(port, () => console.log("Server is listening to the client!"));

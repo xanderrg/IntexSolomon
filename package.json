@@ -17,6 +17,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
+    "db:check": "node db/check-connection.js",
     "preview:field": "node index.js --field-preview"
   },
   "dependencies": {

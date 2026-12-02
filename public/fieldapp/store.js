@@ -1,3 +1,5 @@
+//this file 
+
 // User data belongs in IndexedDB. The service worker cache is only for app files.
 const opened = new Promise((resolve, reject) => {
   const request = indexedDB.open('srca-field', 1);
