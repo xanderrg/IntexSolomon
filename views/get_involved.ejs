@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+    <title>Get Involved | Solomon Rise &amp; Care</title>
+    <meta name="description" content="Explore ways to support Solomon Rise & Care through giving, partnership, university projects, and expertise.">
+</head>
+<body>
+    <%- include('partials/header.ejs') %>
+
+    <main id="get_involved_main">
+        <section id="get_involved_hero_section" class="get-involved-hero" aria-labelledby="get_involved_main_heading">
+            <p class="section-eyebrow">Take the next step</p>
+            <h1 id="get_involved_main_heading" class="dynamic-data" data-dynamic-field="get_involved.heading">Get involved with Solomon Rise &amp; Care</h1>
+            <p id="get_involved_intro_text" class="dynamic-data" data-dynamic-field="get_involved.introduction">Whether you are interested in giving, a university project, sharing expertise, or exploring a partnership, there are many ways to support SR&amp;C’s work alongside communities in Solomon Islands.</p>
+            <a id="get_involved_start_button" class="button button--primary" href="#inquiry_form_section">Start a conversation</a>
+        </section>
+
+        <section id="ways_to_get_involved_section" aria-labelledby="ways_to_get_involved_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Ways to contribute</p>
+                <h2 id="ways_to_get_involved_heading" class="dynamic-data" data-dynamic-field="get_involved.ways_heading">Find a way to take part</h2>
+                <p id="ways_to_get_involved_intro" class="dynamic-data" data-dynamic-field="get_involved.ways_introduction">Tell us what you are interested in, and we can start a conversation about how it may fit SR&amp;C’s priorities.</p>
+            </div>
+
+            <div id="involvement_options" class="involvement-card-grid">
+                <article id="giving_option" class="involvement-card">
+                    <p class="involvement-card__number">01</p>
+                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.giving.heading">Give or provide support</h3>
+                    <p class="dynamic-data" data-dynamic-field="get_involved.options.giving.description">Financial and in-kind support can help SR&amp;C continue work in education, essential needs, and local job creation. Get in touch to discuss giving options and current priorities.</p>
+                    <a href="/get_involved?type=donor#inquiry_form_section">Ask about giving <span aria-hidden="true">→</span></a>
+                </article>
+                <article id="partnership_option" class="involvement-card">
+                    <p class="involvement-card__number">02</p>
+                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.partnership.heading">Explore a partnership</h3>
+                    <p class="dynamic-data" data-dynamic-field="get_involved.options.partnership.description">Organizations and community groups can explore a partnership that supports SR&amp;C’s mission and responds to local priorities.</p>
+                    <a href="/get_involved?type=business#inquiry_form_section">Explore a partnership <span aria-hidden="true">→</span></a>
+                </article>
+                <article id="university_option" class="involvement-card">
+                    <p class="involvement-card__number">03</p>
+                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.university.heading">Work on a university project</h3>
+                    <p class="dynamic-data" data-dynamic-field="get_involved.options.university.description">Students and faculty can discuss scoped projects that contribute useful research, planning, or practical work for SR&amp;C.</p>
+                    <a href="/get_involved?type=university#inquiry_form_section">Discuss a student project <span aria-hidden="true">→</span></a>
+                </article>
+                <article id="expertise_option" class="involvement-card">
+                    <p class="involvement-card__number">04</p>
+                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.expertise.heading">Share your skills</h3>
+                    <p class="dynamic-data" data-dynamic-field="get_involved.options.expertise.description">Offer relevant experience, mentoring, or professional expertise to support SR&amp;C’s programs and emerging initiatives.</p>
+                    <a href="/get_involved?type=volunteer%2Fmentor#inquiry_form_section">Offer your expertise <span aria-hidden="true">→</span></a>
+                </article>
+            </div>
+        </section>
+
+        <section id="university_projects_section" aria-labelledby="university_projects_heading">
+            <div class="university-project-panel">
+                <p class="section-eyebrow">For students and educators</p>
+                <h2 id="university_projects_heading" class="dynamic-data" data-dynamic-field="get_involved.university_projects.heading">University and student projects</h2>
+                <p id="university_projects_description" class="dynamic-data" data-dynamic-field="get_involved.university_projects.description">SR&amp;C welcomes conversations about projects that align with community needs and the organization’s priorities. A project’s scope, timeline, data access, and expected deliverables should be agreed with SR&amp;C before work begins.</p>
+                <div class="university-project-areas">
+                    <article>
+                        <h3 class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_education">Education</h3>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_education_description">Explore ways to strengthen access to learning and student support.</p>
+                    </article>
+                    <article>
+                        <h3 class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_community">Essential needs</h3>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_community_description">Consider practical work related to safe homes, water, sanitation, and household support.</p>
+                    </article>
+                    <article>
+                        <h3 class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_enterprise">Jobs and enterprise</h3>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_enterprise_description">Discuss planning and skills that may support local employment and potential pilots.</p>
+                    </article>
+                </div>
+                <a id="university_projects_impact_link" class="university-project-link" href="/our_impact">Learn about SR&amp;C’s work <span aria-hidden="true">→</span></a>
+            </div>
+        </section>
+
+        <section id="inquiry_form_section" aria-labelledby="inquiry_form_heading">
+            <div class="inquiry-placeholder">
+                <p class="section-eyebrow">Start a conversation</p>
+                <h2 id="inquiry_form_heading" class="dynamic-data" data-dynamic-field="get_involved.inquiry_heading">Tell us how you would like to get involved</h2>
+                <p id="inquiry_form_intro">Choose the inquiry type that best describes you. We’ll show the fields for that type.</p>
+
+                <div class="inquiry-type-step">
+                    <label for="inquiryType">Inquiry type <span aria-hidden="true">*</span>
+                        <select id="inquiryType" name="inquiryType" required aria-describedby="inquiry_type_help">
+                            <option value="" selected disabled>Choose an inquiry type</option>
+                            <option value="donor">Individual donor</option>
+                            <option value="funder">Institutional funder</option>
+                            <option value="university">University or student team</option>
+                            <option value="business">Business</option>
+                            <option value="volunteer/mentor">Volunteer or mentor</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </label>
+                    <p id="inquiry_type_help" class="content-note">The inquiry fields will appear after you make a selection.</p>
+                </div>
+
+                <form id="inquiryForm" hidden>
+                    <p class="form-preview-note" role="status">Form preview: submission is not connected yet, so your information will not be sent or saved.</p>
+                    <input id="inquiryTypeValue" type="hidden" name="inquiryType">
+                    <input id="sourcePage" type="hidden" name="sourcePage" value="">
+
+                    <div class="form-grid">
+                        <label for="inquiryName">Name <span aria-hidden="true">*</span>
+                            <input id="inquiryName" name="name" type="text" autocomplete="name" required>
+                        </label>
+                        <label for="inquiryEmail">Email <span aria-hidden="true">*</span>
+                            <input id="inquiryEmail" name="email" type="email" autocomplete="email" required>
+                        </label>
+                        <label for="inquiryPhone">Phone (optional)
+                            <input id="inquiryPhone" name="phone" type="tel" autocomplete="tel">
+                        </label>
+                        <label for="inquiryOrganization">Organization and role (if applicable; required for funders, universities, and businesses)
+                            <input id="inquiryOrganization" name="organizationRole" type="text" autocomplete="organization-title">
+                        </label>
+                        <label for="inquiryCountry">Country / state <span aria-hidden="true">*</span>
+                            <select id="inquiryCountry" name="countryState" required>
+                                <option value="" selected disabled>Choose a location</option>
+                                <option>United States</option>
+                                <option>Solomon Islands</option>
+                                <option>Australia</option>
+                                <option>Canada</option>
+                                <option>New Zealand</option>
+                                <option>United Kingdom</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </label>
+                        <label id="otherCountryField" for="otherCountry" hidden>Country or state (please specify)
+                            <input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name">
+                        </label>
+                    </div>
+
+                    <fieldset class="form-choice-group" id="pillarChoices" aria-required="true">
+                        <legend>Pillars of interest <span aria-hidden="true">*</span></legend>
+                        <p class="form-help">Select all that apply.</p>
+                        <div class="form-checkbox-grid">
+                            <label><input type="checkbox" name="pillars" value="education"> Education</label>
+                            <label><input type="checkbox" name="pillars" value="basic_needs"> Basic human needs</label>
+                            <label><input type="checkbox" name="pillars" value="job_creation"> Job creation</label>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="form-choice-group" id="supportChoices" aria-required="true">
+                        <legend>Type of support <span aria-hidden="true">*</span></legend>
+                        <p class="form-help">Select all that apply.</p>
+                        <div class="form-checkbox-grid">
+                            <label><input type="checkbox" name="supportTypes" value="funding"> Funding</label>
+                            <label><input type="checkbox" name="supportTypes" value="student_projects"> Student projects</label>
+                            <label><input type="checkbox" name="supportTypes" value="mentoring"> Mentoring</label>
+                            <label><input type="checkbox" name="supportTypes" value="expertise"> Expertise</label>
+                            <label><input type="checkbox" name="supportTypes" value="in_kind"> In-kind support</label>
+                        </div>
+                    </fieldset>
+
+                    <div class="form-grid form-grid--conditional">
+                        <label id="givingRangeField" for="givingRange" hidden>Approximate giving range (USD) <span aria-hidden="true">*</span>
+                            <select id="givingRange" name="givingRange">
+                                <option value="" selected disabled>Choose a range</option>
+                                <option>Under $100</option>
+                                <option>$100–$499</option>
+                                <option>$500–$999</option>
+                                <option>$1,000–$4,999</option>
+                                <option>$5,000–$9,999</option>
+                                <option>$10,000 or more</option>
+                                <option>Prefer not to say</option>
+                            </select>
+                        </label>
+                        <label id="universityProgramField" for="universityProgram" hidden>University and program <span aria-hidden="true">*</span>
+                            <input id="universityProgram" name="universityProgram" type="text" autocomplete="organization">
+                        </label>
+                    </div>
+
+                    <label for="inquiryMessage">Message <span aria-hidden="true">*</span>
+                        <textarea id="inquiryMessage" name="message" required></textarea>
+                    </label>
+
+                    <div class="form-optional-consent">
+                        <label class="form-checkbox-label"><input id="newsletterOptIn" type="checkbox" name="newsletterOptIn" value="yes"> I’d like to receive occasional updates from SR&amp;C.</label>
+                        <label class="form-checkbox-label"><input id="contactConsent" type="checkbox" name="contactConsent" value="yes" required> SR&amp;C may contact me about this inquiry. <span aria-hidden="true">*</span></label>
+                    </div>
+
+                    <button id="inquirySubmitButton" class="button button--primary" type="submit" disabled>Submit inquiry (coming soon)</button>
+                </form>
+            </div>
+        </section>
+    </main>
+    <script src="/get-involved.js"></script>
+    <%- include('partials/footer.ejs') %>
+</body>
+</html>

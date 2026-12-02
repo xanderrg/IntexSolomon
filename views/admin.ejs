@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+    <title>Admin Page</title>
+</head>
+<body>
+    <%- include('partials/header.ejs') %>
+   <!--
+    Step 1 -> REQUIRE LOGIN
+    - maybe popup dialogue window that opens the second the screen loads (so like onload?
+    unless that is annoying with refreshing the screen).
+    Step 2 -> USERS Table (tab?)
+        - database of partners, donors, and anyone who submits an inquiry form (so inquirer table)
+            - needs a notes section for the staff to fill in
+            - has the following statuses: New, Contacted, In Conversation, Partner/Doner, Closed
+    Step 3 -> inquiry backend functionality
+        - send AI auto email when new inquiry is submitted (on the get involved form)
+            - needs to notify assigned staff member (need to figure that out) also by email that a new inquiry was made
+        - spam protection: logs by email and matches if over a certain amount (like idk 5 or something) we want it to not log the inquiry and not send any emails
+            - basically use knex right after submit button is used to check if inquiry hit email existing limit and if so don't log the new inquiry
+                - basically only trigger emails after the inquiry is actually added to the database
+        - If inquiry hasn't been handled after 5 business days (no reply after 5 business days) then the inquiry gets flagged (or marked visually) so that the staff member can see it needs attention
+    Step 4 -> CRUD Operations on ALL tables
+        - tables include:
+            - donors/partners table (basically from the inquiries table filtered for support type (specifically donors and partner types))
+            - employees table (as is)
+            - field record table (may need to be joined with field_content and possibly (maybe not) content_consent?)
+            - Inquiries table (going to want to join to employee to get employee name instead of id on table, which means
+                we will want to connect to inquiry activity, also need to connect to inquiry pillar, and pillars tables to
+                show actual pillar names not IDs, same with inquiry support type table for the name)
+            - Projects (connect to pillars for names instead of just IDs, may want to connect to field record andfield content and
+                content_consent so any content linked to project (when project expanded) is pulled and displayed but only if granted
+                (granted_at exists and withdrawn_at is null))
+            - businesses (connect to pillars for names instead of just IDs)
+        - connect with knex to allow access to these tables both directions (make routes in index.js (post AND get))
+    Step 5 -> allow them to edit options
+   -->
+    <%- include('partials/footer.ejs') %>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <title>Our Impact | Solomon Rise &amp; Care</title>
+    <meta name="description" content="Explore Solomon Rise & Care projects, community businesses, and accountability information.">
+</head>
+<body>
+    <%- include('partials/header.ejs') %>
+
+    <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
+    <main id="our_impact_main">
+        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading">
+            <p class="section-eyebrow">Our work and results</p>
+            <h1 id="impact_intro_main_heading">Our Impact</h1>
+            <p id="impact_intro_text" class="dynamic-data" data-dynamic-field="impact.introduction">Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.</p>
+        </section>
+
+        <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Reported program results</p>
+                <h2 id="headline_results_main_heading">A snapshot of SR&amp;C’s reach</h2>
+                <p id="headline_results_as_of" class="content-note dynamic-data" data-dynamic-field="approved_results.as_of_date">Source: SR&amp;C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.</p>
+            </div>
+            <div id="headline_results_cards" class="facts-grid facts-grid--programs">
+                <article id="result_children_in_school" class="fact-card">
+                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.children_in_school">977</p>
+                    <p class="fact-card__label">Children and youth in school this year</p>
+                </article>
+                <article id="result_wash_stations" class="fact-card">
+                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.wash_stations_built">105</p>
+                    <p class="fact-card__label">WASH stations built, serving 450+ people</p>
+                </article>
+                <article id="result_food_support" class="fact-card">
+                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.households_receiving_food_support">65</p>
+                    <p class="fact-card__label">Widows and single mothers receiving food support</p>
+                </article>
+                <article id="result_local_employees" class="fact-card">
+                    <p class="fact-card__value dynamic-data" data-dynamic-field="organization.employee_count">110</p>
+                    <p class="fact-card__label">Local SR&amp;C employees</p>
+                </article>
+            </div>
+        </section>
+
+        <section id="accountability_section" aria-labelledby="accountability_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Transparency</p>
+                <h2 id="accountability_main_heading">Accountability</h2>
+                <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
+            </div>
+            <div id="accountability_cards" class="impact-grid">
+                <article id="funds_use_card" class="impact-card">
+                    <h3 id="funds_use_heading" class="dynamic-data" data-dynamic-field="accountability.funds_use.heading">Where the money goes</h3>
+                    <p id="funds_use_description" class="dynamic-data" data-dynamic-field="accountability.funds_use.description">SR&amp;C’s programs address education, clean water and shelter, food support, and job creation. [PLACEHOLDER: Add an approved breakdown of how funds are allocated across this work.]</p>
+                    <a id="funds_use_link" class="dynamic-data" data-dynamic-field="accountability.funds_use.url" href="#">[PLACEHOLDER: Link to a financial overview]</a>
+                </article>
+                <article id="annual_reports_card" class="impact-card">
+                    <h3 id="annual_reports_heading" class="dynamic-data" data-dynamic-field="accountability.annual_reports.heading">Annual reports</h3>
+                    <p id="annual_reports_description" class="dynamic-data" data-dynamic-field="accountability.annual_reports.description">[PLACEHOLDER: Add the latest approved annual report and prior reports.]</p>
+                    <a id="annual_reports_link" class="dynamic-data" data-dynamic-field="accountability.annual_reports.url" href="#">[PLACEHOLDER: Link to annual reports]</a>
+                </article>
+                <article id="governance_documents_card" class="impact-card">
+                    <h3 id="governance_documents_heading" class="dynamic-data" data-dynamic-field="accountability.governance.heading">Governance</h3>
+                    <p id="governance_documents_description" class="dynamic-data" data-dynamic-field="accountability.governance.description">[PLACEHOLDER: Add approved governance documents for institutional funders and partners.]</p>
+                    <a id="governance_documents_link" class="dynamic-data" data-dynamic-field="accountability.governance.url" href="#">[PLACEHOLDER: Link to governance documents]</a>
+                </article>
+            </div>
+        </section>
+
+        <section id="impact_map_section" aria-labelledby="impact_map_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Across Solomon Islands</p>
+                <h2 id="impact_map_main_heading">Impact map</h2>
+                <p id="impact_map_intro_text" class="dynamic-data" data-dynamic-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses by location. Select a map point to see the related work, photos, and approved results.</p>
+            </div>
+            <div class="map-controls">
+                <p class="map-country-name">Country: Solomon Islands</p>
+                <button id="mapBtn" class="button button--secondary" type="button">Reload map</button>
+            </div>
+            <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations…</p>
+            <p id="countryName" class="map-country-name" aria-live="polite"></p>
+            <div id="map" class="map-canvas dynamic-data" data-dynamic-field="approved_field_entries.locations" aria-label="Map centered on Solomon Islands"></div>
+            <p id="impact_map_data_note" class="content-note dynamic-data" data-dynamic-field="impact_map.data_note">This map currently locates Solomon Islands. Project and business pins will be added from approved field entries when GPS records are connected.</p>
+        </section>
+
+        <section id="projects_section" aria-labelledby="projects_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Education, essential needs, and job creation</p>
+                <h2 id="projects_main_heading">Projects</h2>
+                <p id="projects_intro_text" class="dynamic-data" data-dynamic-field="projects.introduction">SR&amp;C supports school access, clean water and sanitation, and safe homes. Summaries and future live results will be connected to approved field records.</p>
+            </div>
+            <div id="project_cards" class="project-grid">
+                <% if (typeof approvedProjects !== 'undefined' && approvedProjects.length) { %>
+                    <% approvedProjects.forEach(function(project, index) { %>
+                        <article id="project_card_<%= index + 1 %>" class="project-card">
+                            <% if (project.imageUrl) { %>
+                                <img src="<%= project.imageUrl %>" alt="<%= project.imageAlt || '' %>" loading="lazy">
+                            <% } %>
+                            <p class="content-tag"><%= project.pillar %></p>
+                            <h3><%= project.name %></h3>
+                            <p><%= project.summary %></p>
+                            <% if (project.result) { %><p class="result-highlight"><%= project.result %></p><% } %>
+                            <% if (project.asOfDate) { %><p class="content-note">Results as of <time><%= project.asOfDate %></time></p><% } %>
+                        </article>
+                    <% }); %>
+                <% } else { %>
+                    <article id="education_project_summary" class="project-card">
+                        <p class="content-tag">Education</p>
+                        <h3 class="dynamic-data" data-dynamic-field="projects.education.name">School fee and student support</h3>
+                        <p class="dynamic-data" data-dynamic-field="projects.education.summary">Support can include school fees, uniforms, books, and supplies for families with no income, along with mentoring and encouragement for academic and spiritual growth.</p>
+                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.children_in_school">977 children and youth in school this year</p>
+                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
+                    </article>
+                    <article id="wash_project_summary" class="project-card">
+                        <p class="content-tag">Clean water and sanitation</p>
+                        <h3 class="dynamic-data" data-dynamic-field="projects.wash.name">Household WASH stations</h3>
+                        <p class="dynamic-data" data-dynamic-field="projects.wash.summary">Local SR&amp;C crews build stations with a water tank, toilet, shower, and sink at members’ homes.</p>
+                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.wash_stations_built">105 stations serving 450+ people</p>
+                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
+                    </article>
+                    <article id="safe_homes_project_summary" class="project-card">
+                        <p class="content-tag">Safe homes and food support</p>
+                        <h3 class="dynamic-data" data-dynamic-field="projects.household_support.name">Support for vulnerable households</h3>
+                        <p class="dynamic-data" data-dynamic-field="projects.household_support.summary">SR&amp;C repairs and reinforces homes for widows, older adults, and single parents, and provides food support to widows and single mothers without other support.</p>
+                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.households_receiving_food_support">65 widows and single mothers receiving food support</p>
+                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
+                    </article>
+                <% } %>
+            </div>
+        </section>
+
+        <section id="businesses_section" aria-labelledby="business_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Local enterprise and jobs</p>
+                <h2 id="business_main_heading" class="dynamic-data" data-dynamic-field="potential_pilots.heading">Potential pilots</h2>
+                <p id="businesses_intro_text" class="dynamic-data" data-dynamic-field="potential_pilots.introduction">Potential pilots may include projects or businesses that support SR&amp;C’s mission. The business ideas below are in planning and are not yet established businesses.</p>
+            </div>
+            <div id="business_cards" class="business-grid">
+                <% if (typeof approvedBusinesses !== 'undefined' && approvedBusinesses.length) { %>
+                    <% approvedBusinesses.forEach(function(business, index) { %>
+                        <article id="business_card_<%= index + 1 %>" class="business-card">
+                            <% if (business.imageUrl) { %>
+                                <img src="<%= business.imageUrl %>" alt="<%= business.imageAlt || '' %>" loading="lazy">
+                            <% } %>
+                            <h3><%= business.name %></h3>
+                            <p><%= business.description %></p>
+                            <dl class="business-facts">
+                                <% if (business.startDate) { %><div><dt>Started</dt><dd><%= business.startDate %></dd></div><% } %>
+                                <% if (business.employeeCount !== undefined) { %><div><dt>People employed</dt><dd><%= business.employeeCount %></dd></div><% } %>
+                                <% if (business.progress) { %><div><dt>Progress toward self-sustaining</dt><dd><%= business.progress %></dd></div><% } %>
+                            </dl>
+                            <% if (business.asOfDate) { %><p class="content-note">Business information as of <time><%= business.asOfDate %></time></p><% } %>
+                        </article>
+                    <% }); %>
+                <% } else { %>
+                    <article id="cafe_business_pilot" class="business-card">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.cafe.status">Pilot 1 · In planning</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.cafe.name">Café and shave ice shop</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.cafe.description">Led by SR&amp;C’s women’s team. Potential locations outside the hotels are being considered; rent quotes and a forecast are in progress.</p>
+                    </article>
+                    <article id="farming_business_pilot" class="business-card">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.farming.status">Pilot 2 · In planning</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.farming.name">Farming and gardens</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.farming.description">A proposed operation raising chickens, pigs, and crops for local markets. The supplied materials note high demand for poultry.</p>
+                    </article>
+                    <article id="her_project_concept" class="business-card content-placeholder">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.her_project.status">Possible collaboration · Concept</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.her_project.name">HER Project</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.her_project.description">A possible World Vision collaboration in Makira Province: women make and sell reusable sanitary pads alongside menstrual health education for girls.</p>
+                    </article>
+                <% } %>
+            </div>
+        </section>
+    </main>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="/impact-map.js"></script>
+    <%- include('partials/footer.ejs') %>
+</body>
+</html>
