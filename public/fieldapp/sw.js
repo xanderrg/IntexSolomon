@@ -1,8 +1,5 @@
-<<<<<<< Updated upstream
 
-=======
 //this file acts as a 'service worker' to cache the files needed to open the files offline
->>>>>>> Stashed changes
 
 import { syncOutbox } from './sync.js';
 
