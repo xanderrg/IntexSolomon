@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/fieldapp/manifest.webmanifest">
+  <title>Add field record | SR&amp;C Field App</title>
+  <style>
+    #saved-panel {
+      position: fixed;
+      inset: 0 auto 0 0;
+      margin: 0;
+      box-sizing: border-box;
+      width: min(23rem, 90vw);
+      max-width: none;
+      height: 100%;
+      max-height: none;
+      overflow: auto;
+    }
+    #saved-panel::backdrop { background: rgb(0 0 0 / 35%); }
+  </style>
+  <script type="module" src="/fieldapp/app.js"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="Field app">
+      <button id="saved-toggle" type="button" aria-label="Open saved reports" aria-controls="saved-panel" aria-expanded="false">☰</button>
+    </nav>
+    <h1>Field record</h1>
+    <p id="field-status" role="status">Loading saved assignment…</p>
+    <p><a id="sign-in" href="/fieldapp/login" hidden>Staff sign-in</a></p>
+    
+    
+    <%- include('projects') %>
+    <!-- The form only becomes available after an assignment loads from local storage. -->
+    <form id="field-form" hidden>
+      <fieldset>
+        <legend>Entry details</legend>
+        <p><label>Project or business
+          <select name="workId" required><option value="">Choose one</option></select>
+        </label></p>
+        <p><label>Entry type
+          <select name="entryType" required>
+            <option value="">Choose an entry type</option>
+            <option value="visit">Visit</option>
+            <option value="people_served">People served</option>
+            <option value="business_metrics">Business metrics</option>
+            <option value="story">Story</option>
+          </select>
+        </label></p>
+        <p id="gps-status" role="status"></p>
+      </fieldset>
+      <fieldset id="metrics" hidden>
+        <legend>Metrics</legend>
+        <p data-metric="people"><label>People served <input name="people" type="number" min="0" step="1"></label></p>
+        <p data-metric="employees"><label>Employees <input name="employees" type="number" min="0" step="1"></label></p>
+        <p data-metric="hours"><label>Hours contributed <input name="hours" type="number" min="0" step="any"></label></p>
+        <p data-metric="revenue"><label>Monthly revenue (SBD) <input name="revenue" type="number" min="0" step="0.01"></label></p>
+      </fieldset>
+      <fieldset>
+        <legend>Notes, photos, and consent</legend>
+        <p><label>Note (optional) <textarea name="note" maxlength="5000"></textarea></label></p>
+        <p id="story-field" hidden><label>Story <textarea name="story" maxlength="10000"></textarea></label></p>
+        <p><label>Photos (optional, up to 8) <input id="photos" type="file" accept="image/*" multiple></label></p>
+        <ul id="photo-list"></ul>
+        <div id="consent" hidden>
+          <p>Record consent for each person shown in a photo or identified in a story.</p>
+          <label><input name="noPeople" type="checkbox"> No identifiable people are shown or named</label>
+          <div id="people"></div>
+          <button id="add-person" type="button">Add consent</button>
+        </div>
+      </fieldset>
+      <p>Recorded by <span id="worker"></span>. Review status after upload: Pending.</p>
+      <button id="save-as-draft" type="button">Save as draft</button>
+      <button type="submit">Save to sync queue</button>
+      <p id="save-status" role="status"></p>
+    </form>
+    
+    
+    <!-- Each consent row references a specific photo or the story. -->
+    <template id="person">
+      <fieldset>
+        <legend>Consent</legend>
+        <label>Photo or story <select data-key="content" required></select></label>
+        <label>Person shown or named <input data-key="subject" maxlength="150" required></label>
+        <label>Consent given by <input data-key="grantedBy" maxlength="150" required></label>
+        <label><input data-key="minor" type="checkbox"> Child</label>
+        <label><input data-key="guardian" type="checkbox"> Guardian gave consent</label>
+        <label><input data-key="granted" type="checkbox" required> Consent recorded</label>
+        <button type="button">Remove consent</button>
+      </fieldset>
+    </template>
+  </main>
+</body>
+</html>
