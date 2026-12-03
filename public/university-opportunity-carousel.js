@@ -1,0 +1,55 @@
+(() => {
+    const track = document.getElementById('university_opportunity_track');
+    if (!track) return;
+
+    const slides = Array.from(track.querySelectorAll('.university-opportunity-slide'));
+    const previousButton = document.querySelector('[data-opportunity-previous]');
+    const nextButton = document.querySelector('[data-opportunity-next]');
+    const status = document.getElementById('university_opportunity_status');
+
+    if (slides.length < 2 || !previousButton || !nextButton) return;
+
+    let currentIndex = 0;
+    let scrollTimer;
+
+    function indexAtCurrentPosition() {
+        return slides.reduce((nearest, slide, index) => {
+            const slideOffset = slide.offsetLeft - slides[0].offsetLeft;
+            const nearestOffset = slides[nearest].offsetLeft - slides[0].offsetLeft;
+            return Math.abs(slideOffset - track.scrollLeft) < Math.abs(nearestOffset - track.scrollLeft)
+                ? index
+                : nearest;
+        }, 0);
+    }
+
+    function updateCarouselState(announce = false) {
+        const nextIndex = indexAtCurrentPosition();
+        const changed = nextIndex !== currentIndex;
+        currentIndex = nextIndex;
+
+        previousButton.setAttribute('aria-disabled', String(currentIndex === 0));
+        nextButton.setAttribute('aria-disabled', String(currentIndex === slides.length - 1));
+
+        if (status && (changed || announce)) {
+            const title = slides[currentIndex].querySelector('h4')?.textContent.trim();
+            status.textContent = `Opportunity ${currentIndex + 1} of ${slides.length}${title ? `: ${title}` : ''}`;
+        }
+    }
+
+    function showOpportunity(index) {
+        if (index < 0 || index >= slides.length) return;
+        const slideOffset = slides[index].offsetLeft - slides[0].offsetLeft;
+        track.scrollTo({ left: slideOffset, behavior: 'smooth' });
+        updateCarouselState(true);
+    }
+
+    previousButton.addEventListener('click', () => showOpportunity(currentIndex - 1));
+    nextButton.addEventListener('click', () => showOpportunity(currentIndex + 1));
+    track.addEventListener('scroll', () => {
+        window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(() => updateCarouselState(), 100);
+    }, { passive: true });
+    window.addEventListener('resize', () => updateCarouselState());
+
+    updateCarouselState(true);
+})();

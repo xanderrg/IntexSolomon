@@ -13,14 +13,12 @@
     <%- include('../partials/header.ejs') %>
     <main id="main-content" class="reports-main" tabindex="-1">
         <section class="report-view-intro" aria-labelledby="report-title">
-            <p class="section-eyebrow"><a href="/reports/<%= report.report_type %>"><%= typeConfig.title %></a> / <%= report.report_year %></p>
             <h1 id="report-title"><%= report.title %></h1>
             <p><a class="report-back-link" href="/reports/<%= report.report_type %>">← Back to <%= typeConfig.title.toLowerCase() %></a></p>
         </section>
         <section class="report-viewer-section" aria-labelledby="report-viewer-heading">
             <div class="report-viewer-heading">
                 <div>
-                    <p class="section-eyebrow">Document viewer</p>
                     <h2 id="report-viewer-heading">Read the report</h2>
                 </div>
                 <a class="button button--secondary" href="<%= fileUrl %>" target="_blank" rel="noopener">Open PDF in a new tab</a>

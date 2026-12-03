@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { logDatabaseError } =
     require("./db/databaseLogger");
+const { fieldRequest } = require('./db/databaseLogger');
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
 
@@ -18,6 +19,74 @@ const REPORT_TYPES = {
     financial: { title: 'Financial reports', intro: 'Financial statements and summaries shared for transparency.', pageName: 'reports/financial' },
     governance: { title: 'Governance reports', intro: 'Governance policies and organizational documents available to the public.', pageName: 'reports/governance' }
 };
+
+const GET_INVOLVED_HERO_FIELD_KEY = 'get_involved.hero_image';
+const GET_INVOLVED_HERO_S3_KEY = 'IMG_8956.HEIC';
+const GET_INVOLVED_HERO_S3_BUCKET = 'solomon-website-photos-842422316576-ap-southeast-2-an';
+const GET_INVOLVED_SKILLS_S3_KEY = 'Small business classes.JPG';
+const GET_INVOLVED_GIVING_S3_KEY = 'Home Construction.JPG';
+const GET_INVOLVED_PARTNERSHIP_S3_KEY = 'IMG_3438.JPG';
+const GET_INVOLVED_UNIVERSITY_S3_KEY = 'Education - 2.JPG';
+const GET_INVOLVED_CARD_IMAGE_FIELDS = [
+    {
+        content_id: 'get-involved-giving-image',
+        field_key: 'get_involved.options.giving.image',
+        label: 'Giving and support card image',
+        s3_key: GET_INVOLVED_GIVING_S3_KEY
+    },
+    {
+        content_id: 'get-involved-partnership-image',
+        field_key: 'get_involved.options.partnership.image',
+        label: 'Partnership card image',
+        s3_key: GET_INVOLVED_PARTNERSHIP_S3_KEY
+    },
+    {
+        content_id: 'get-involved-skills-image',
+        field_key: 'get_involved.options.expertise.image',
+        label: 'Share your skills card image',
+        s3_key: GET_INVOLVED_SKILLS_S3_KEY
+    },
+    {
+        content_id: 'get-involved-university-image',
+        field_key: 'get_involved.options.university.image',
+        label: 'University projects card image',
+        s3_key: GET_INVOLVED_UNIVERSITY_S3_KEY
+    }
+];
+const HOME_LOGO_FIELD_KEY = 'site.logo_image';
+const HOME_LOGO_S3_KEY = 'solomon-logo-images/logo-png/7.png';
+const HOME_LOGO_S3_BUCKET = 'solomon-website-photos-842422316576-ap-southeast-2-an';
+const HEADER_LOGO_FALLBACK_PHOTO_ID = '1e83bd75-0f37-486e-9ad4-b9142f247dec';
+
+async function findPhotoIdForS3Key(database, s3Key) {
+    const exactMatch = await database('photo_library')
+        .where({ s3_file_key: s3Key })
+        .first('photo_id');
+    if (exactMatch) return exactMatch.photo_id;
+
+    const pathMatch = await database('photo_library')
+        .where('s3_file_key', 'like', `%/${s3Key}`)
+        .first('photo_id');
+    return pathMatch?.photo_id || null;
+}
+
+async function getPublishedPageImageUrl(database, { pageName, fieldKey, fallbackS3Key, bucket }) {
+    const publishedField = await database('pages as p')
+        .join('page_revision as pr', 'p.published_revision_id', 'pr.revision_id')
+        .join('page_content as pc', 'pr.revision_id', 'pc.revision_id')
+        .where('p.page_name', pageName)
+        .where('pr.status', 'published')
+        .where('pc.field_key', fieldKey)
+        .first('pc.photo_id', 'pc.content_value');
+
+    if (publishedField?.photo_id) {
+        return getPhotoUrl(database, publishedField.photo_id, { bucket });
+    }
+    if (publishedField?.content_value) return publishedField.content_value;
+
+    const fallbackPhotoId = await findPhotoIdForS3Key(database, fallbackS3Key);
+    return fallbackPhotoId ? getPhotoUrl(database, fallbackPhotoId, { bucket }) : null;
+}
 
 let reportsS3Client;
 function getReportsS3Client() {
@@ -96,7 +165,7 @@ if (fieldPreview) {
         readyUntil: Date.now() + 45 * 86400000,
         types: [
             { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
-            { id: '2', name: 'School Fee Support', metrics: [] },
+            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer' }, { id: '2', name: 'School Registrations', type: 'integer' }] },
             { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
         ],
         works: [
@@ -141,15 +210,26 @@ class KnexAdminSessionStore extends session.Store {
     }
 }
 
-// Serve shared CSS, uploaded media, and other browser assets from /public.
-const headerLogoPhotoId = '1e83bd75-0f37-486e-9ad4-b9142f247dec';
-
+// Serve the shared logo from the published Home & About page revision.
 app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
     if (db && req.query.fallback !== '1') {
         try {
-            const url = await getPhotoUrl(db, headerLogoPhotoId, { allowSvg: true });
+            const logoField = await db('pages as p')
+                .join('page_revision as pr', 'p.published_revision_id', 'pr.revision_id')
+                .join('page_content as pc', 'pr.revision_id', 'pc.revision_id')
+                .where('p.page_name', 'home')
+                .where('pr.status', 'published')
+                .where('pc.field_key', HOME_LOGO_FIELD_KEY)
+                .first('pc.photo_id');
+            const photoId = logoField?.photo_id ||
+                await findPhotoIdForS3Key(db, HOME_LOGO_S3_KEY) ||
+                HEADER_LOGO_FALLBACK_PHOTO_ID;
+            const url = await getPhotoUrl(db, photoId, {
+                allowSvg: true,
+                bucket: HOME_LOGO_S3_BUCKET
+            });
             if (url) {
-                res.set('Cache-Control', 'private, max-age=120');
+                res.set('Cache-Control', 'private, max-age=60');
                 return res.redirect(url);
             }
         } catch (error) {
@@ -629,6 +709,7 @@ if (!missingFieldSettings.length) {
     // Elastic Beanstalk terminates HTTPS at the proxy. Field cookies follow the
     // public origin even when NODE_ENV has not been set to production.
     if (new URL(process.env.APP_ORIGIN).protocol === 'https:') app.set('trust proxy', 1);
+    app.use(['/fieldapp', '/admin/field-records'], fieldRequest);
     const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
     app.use('/admin/field-records', fieldReview);
@@ -1586,6 +1667,11 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
 // Public inquiry page; visitors need to reach it without a staff login.
 app.get('/get_involved', async (req, res) => {
     let universityProjects = [];
+    let heroPhotoUrl = null;
+    let skillsPhotoUrl = null;
+    let givingPhotoUrl = null;
+    let partnershipPhotoUrl = null;
+    let universityPhotoUrl = null;
     if (db) {
         try {
             universityProjects = await db('university_projects')
@@ -1595,10 +1681,36 @@ app.get('/get_involved', async (req, res) => {
         } catch (error) {
             console.error('Unable to load university project opportunities:', error.code || error.name);
         }
+
+        const loadPageImage = async (fieldKey, fallbackS3Key, label) => {
+            try {
+                return await getPublishedPageImageUrl(db, {
+                    pageName: 'get_involved',
+                    fieldKey,
+                    fallbackS3Key,
+                    bucket: GET_INVOLVED_HERO_S3_BUCKET
+                });
+            } catch (error) {
+                console.error(`Unable to load Get Involved ${label} image:`, error.message);
+                return null;
+            }
+        };
+        [heroPhotoUrl, givingPhotoUrl, partnershipPhotoUrl, skillsPhotoUrl, universityPhotoUrl] = await Promise.all([
+            loadPageImage(GET_INVOLVED_HERO_FIELD_KEY, GET_INVOLVED_HERO_S3_KEY, 'hero'),
+            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[0].field_key, GET_INVOLVED_GIVING_S3_KEY, 'giving'),
+            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[1].field_key, GET_INVOLVED_PARTNERSHIP_S3_KEY, 'partnership'),
+            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[2].field_key, GET_INVOLVED_SKILLS_S3_KEY, 'skills'),
+            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[3].field_key, GET_INVOLVED_UNIVERSITY_S3_KEY, 'university')
+        ]);
     }
     return res.render('get_involved.ejs', {
         universityProjects,
-        universityProjectPillars: Object.values(PILLAR_OPTIONS)
+        universityProjectPillars: Object.values(PILLAR_OPTIONS),
+        heroPhotoUrl,
+        skillsPhotoUrl,
+        givingPhotoUrl,
+        partnershipPhotoUrl,
+        universityPhotoUrl
     });
 });
 
@@ -2001,12 +2113,29 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
             return res.status(404).send('Page not found.');
         }
 
-        // Retrieve the published content fields.
+        // Editors continue from their latest draft. Viewers only see published content.
+        const editable = ['admin', 'editor'].includes(role);
+        const publishedRevision = page.published_revision_id
+            ? await db('page_revision')
+                .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                .first('version_num')
+            : null;
+        const draftRevision = editable
+            ? await db('page_revision')
+                .where({ page_id: page.page_id, status: 'draft' })
+                .modify(query => {
+                    if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                })
+                .orderBy('version_num', 'desc')
+                .first('revision_id', 'version_num', 'created_at', 'edited_by')
+            : null;
+        const sourceRevisionId = draftRevision?.revision_id || page.published_revision_id;
+
         let fields = [];
 
-        if (page.published_revision_id) {
+        if (sourceRevisionId) {
             fields = await db('page_content')
-                .where('revision_id', page.published_revision_id)
+                .where('revision_id', sourceRevisionId)
                 .select(
                     'content_id',
                     'field_key',
@@ -2017,27 +2146,137 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 .orderBy('field_key');
         }
 
+        // Offer the Get Involved hero as an image CMS field even before its
+        // first revision has been saved. The selected photo will be written
+        // into the next normal page revision when an editor saves a draft.
+        if (pageName === 'get_involved' && !fields.some(field =>
+            field.field_key === GET_INVOLVED_HERO_FIELD_KEY
+        )) {
+            fields.push({
+                content_id: 'get-involved-hero-image',
+                field_key: GET_INVOLVED_HERO_FIELD_KEY,
+                content_type: 'image',
+                content_value: '',
+                photo_id: await findPhotoIdForS3Key(db, GET_INVOLVED_HERO_S3_KEY)
+            });
+        }
+        if (pageName === 'get_involved') {
+            for (const imageField of GET_INVOLVED_CARD_IMAGE_FIELDS) {
+                const existingField = fields.find(field => field.field_key === imageField.field_key);
+                if (existingField) {
+                    existingField.label = imageField.label;
+                    continue;
+                }
+                fields.push({
+                    content_id: imageField.content_id,
+                    field_key: imageField.field_key,
+                    label: imageField.label,
+                    content_type: 'image',
+                    content_value: '',
+                    photo_id: await findPhotoIdForS3Key(db, imageField.s3_key)
+                });
+            }
+        }
+
+        // Keep the shared site logo editable from the Home & About CMS page.
+        if (pageName === 'home' && !fields.some(field =>
+            field.field_key === HOME_LOGO_FIELD_KEY
+        )) {
+            fields.push({
+                content_id: 'home-site-logo-image',
+                field_key: HOME_LOGO_FIELD_KEY,
+                content_type: 'image',
+                content_value: '',
+                photo_id: await findPhotoIdForS3Key(db, HOME_LOGO_S3_KEY) ||
+                    HEADER_LOGO_FALLBACK_PHOTO_ID
+            });
+        }
+
+        for (const field of fields) {
+            if (field.content_type === 'image' && field.photo_id) {
+                try {
+                    field.previewUrl = await getPhotoUrl(db, field.photo_id, {
+                        ...(field.field_key === HOME_LOGO_FIELD_KEY
+                            ? { allowSvg: true, bucket: HOME_LOGO_S3_BUCKET }
+                            : {}),
+                        ...(pageName === 'get_involved'
+                            ? { bucket: GET_INVOLVED_HERO_S3_BUCKET }
+                            : {})
+                    });
+                } catch (error) {
+                    console.error(`Unable to preview CMS image ${field.field_key}:`, error.message);
+                }
+            }
+        }
+
         // Load gallery independently so S3 errors do not
         // prevent the page editor from loading.
         let gallery = [];
         let galleryError = null;
 
         try {
-            gallery = await getPhotoGallery(db);
+            gallery = await getPhotoGallery(
+                db,
+                pageName === 'get_involved'
+                    ? { bucket: GET_INVOLVED_HERO_S3_BUCKET }
+                    : pageName === 'home'
+                        ? { bucket: HOME_LOGO_S3_BUCKET }
+                    : {}
+            );
         } catch (error) {
             console.error('Unable to load photo gallery:', error.message);
             galleryError = 'The photo library is temporarily unavailable.';
         }
 
+        if (pageName === 'get_involved') {
+            for (const field of fields.filter(item => item.content_type === 'image' && item.photo_id)) {
+                if (gallery.some(photo => String(photo.photoId) === String(field.photo_id))) continue;
+                const storedPhoto = await db('photo_library')
+                    .where({ photo_id: field.photo_id })
+                    .first('s3_file_key');
+                gallery.push({
+                    photoId: field.photo_id,
+                    fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
+                    previewUrl: field.previewUrl || null,
+                    selectable: true
+                });
+            }
+        }
+
+        const logoField = fields.find(field =>
+            field.field_key === HOME_LOGO_FIELD_KEY
+        );
+        if (logoField?.photo_id && !gallery.some(photo =>
+            String(photo.photoId) === String(logoField.photo_id)
+        )) {
+            const storedLogo = await db('photo_library')
+                .where({ photo_id: logoField.photo_id })
+                .first('s3_file_key');
+            gallery.push({
+                photoId: logoField.photo_id,
+                fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
+                previewUrl: logoField.previewUrl || null,
+                selectable: true
+            });
+        }
+
         return res.render('admin-page-edit.ejs', {
             page,
+            draftRevision,
+            sourceRevisionId,
+            sourceVersion: draftRevision?.version_num || null,
             fields,
             gallery,
             galleryError,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
-            csrfToken: ensureAdminCsrfToken(req)
+            csrfToken: ensureAdminCsrfToken(req),
+            notice: req.query.notice === 'draft-saved'
+                ? 'Draft saved.'
+                : req.query.notice === 'published'
+                    ? 'Draft published.'
+                    : ''
         });
 
     } catch (error) {
@@ -2045,6 +2284,146 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
         return res.status(503).send('Unable to load page editor.');
     }
 });
+
+
+app.get(
+    '/admin/pages/:pageName/preview/:revisionId',
+    requireLogin,
+    async (req, res) => {
+        const { pageName, revisionId } = req.params;
+        if (!validRecordId(revisionId) || pageName !== 'home') return res.sendStatus(404);
+        const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
+        const editorMode = req.query.mode === 'edit';
+        if (editorMode && !canEdit) return res.sendStatus(403);
+
+        try {
+            const revision = await db('pages as p')
+                .join('page_revision as pr', 'p.page_id', 'pr.page_id')
+                .where('p.page_name', pageName)
+                .where('pr.revision_id', revisionId)
+                .select('p.page_id', 'p.published_revision_id', 'pr.revision_id', 'pr.version_num', 'pr.status', 'pr.created_at')
+                .first();
+            if (!revision) return res.sendStatus(404);
+
+            if (revision.status === 'draft') {
+                const publishedRevision = revision.published_revision_id
+                    ? await db('page_revision')
+                        .where({ page_id: revision.page_id, revision_id: revision.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const activeDraft = await db('page_revision')
+                    .where({ page_id: revision.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id');
+                if (!canEdit || String(activeDraft?.revision_id) !== String(revision.revision_id)) {
+                    return res.sendStatus(404);
+                }
+            } else if (
+                revision.status !== 'published' ||
+                String(revision.published_revision_id) !== String(revision.revision_id)
+            ) {
+                return res.sendStatus(404);
+            }
+
+            res.set('Cache-Control', 'no-store');
+            const content = await getHomeContent(db, { revisionId: revision.revision_id });
+            return res.render('index.ejs', {
+                ...content,
+                isDraftPreview: revision.status === 'draft',
+                isCmsEditorFrame: editorMode && canEdit,
+                cmsEditableKeys: Object.keys(content.content || {}),
+                previewRevision: revision,
+                previewPageName: pageName
+            });
+        } catch (error) {
+            console.error('Unable to preview CMS draft:', error.message);
+            return res.status(503).send('Unable to preview this draft.');
+        }
+    }
+);
+
+
+app.post(
+    '/admin/pages/:pageName/publish/:revisionId',
+    requireLogin,
+    requirePageEditor,
+    requireAdminCsrf,
+    async (req, res) => {
+        const { pageName, revisionId } = req.params;
+        if (!validRecordId(revisionId)) return res.sendStatus(404);
+
+        try {
+            await db.transaction(async trx => {
+                const page = await trx('pages')
+                    .where('page_name', pageName)
+                    .forUpdate()
+                    .first();
+                if (!page) {
+                    const error = new Error('Page not found.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                const draft = await trx('page_revision')
+                    .where({ page_id: page.page_id, revision_id: revisionId, status: 'draft' })
+                    .forUpdate()
+                    .first('revision_id', 'version_num');
+                if (!draft) {
+                    const error = new Error('That draft is no longer available to publish.');
+                    error.status = 409;
+                    throw error;
+                }
+
+                const publishedRevision = page.published_revision_id
+                    ? await trx('page_revision')
+                        .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const latestDraft = await trx('page_revision')
+                    .where({ page_id: page.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id');
+                if (String(latestDraft?.revision_id) !== String(draft.revision_id)) {
+                    const error = new Error('A newer draft exists. Open the page editor and publish the latest draft.');
+                    error.status = 409;
+                    throw error;
+                }
+
+                if (page.published_revision_id) {
+                    await trx('page_revision')
+                        .where({
+                            page_id: page.page_id,
+                            revision_id: page.published_revision_id,
+                            status: 'published'
+                        })
+                        .update({ status: 'archived' });
+                }
+
+                await trx('page_revision')
+                    .where({ page_id: page.page_id, revision_id: draft.revision_id })
+                    .update({ status: 'published', published_at: trx.fn.now() });
+
+                await trx('pages')
+                    .where({ page_id: page.page_id })
+                    .update({ published_revision_id: draft.revision_id });
+            });
+
+            return res.redirect(303, `/admin/pages/${encodeURIComponent(pageName)}?notice=published`);
+        } catch (error) {
+            console.error('Unable to publish CMS draft:', error.message);
+            const status = error.status || 500;
+            return res.status(status).send(status === 500
+                ? 'Unable to publish draft. Please try again.'
+                : error.message);
+        }
+    }
+);
 
 
 
@@ -2058,6 +2437,15 @@ app.post(
 
         try {
             const result = await db.transaction(async (trx) => {
+                const unexpectedBodyKeys = Object.keys(req.body || {}).filter(
+                    key => !['_csrf', 'fields', 'photos'].includes(key)
+                );
+                if (unexpectedBodyKeys.length) {
+                    const error = new Error('Unexpected form fields.');
+                    error.status = 400;
+                    throw error;
+                }
+
                 // Lock the page to serialize revision creation.
                 const page = await trx('pages')
                     .where('page_name', pageName)
@@ -2070,7 +2458,21 @@ app.post(
                     throw error;
                 }
 
-                if (!page.published_revision_id) {
+                const publishedRevision = page.published_revision_id
+                    ? await trx('page_revision')
+                        .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const latestDraft = await trx('page_revision')
+                    .where({ page_id: page.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id', 'version_num');
+                const sourceRevisionId = latestDraft?.revision_id || page.published_revision_id;
+
+                if (!sourceRevisionId) {
                     const error = new Error(
                         'This page has no published content to edit.'
                     );
@@ -2078,9 +2480,10 @@ app.post(
                     throw error;
                 }
 
-                // Retrieve the authoritative published fields.
+                // Retrieve the authoritative latest draft, or the published version
+                // when no draft exists. Never trust a revision ID from the browser.
                 const publishedFields = await trx('page_content')
-                    .where('revision_id', page.published_revision_id)
+                    .where('revision_id', sourceRevisionId)
                     .select(
                         'field_key',
                         'content_type',
@@ -2088,19 +2491,66 @@ app.post(
                         'photo_id'
                     );
 
+                const editableFields = [...publishedFields];
+                if (pageName === 'get_involved' && !editableFields.some(field =>
+                    field.field_key === GET_INVOLVED_HERO_FIELD_KEY
+                )) {
+                    editableFields.push({
+                        field_key: GET_INVOLVED_HERO_FIELD_KEY,
+                        content_type: 'image',
+                        content_value: '',
+                        photo_id: await findPhotoIdForS3Key(trx, GET_INVOLVED_HERO_S3_KEY)
+                    });
+                }
+                if (pageName === 'get_involved') {
+                    for (const imageField of GET_INVOLVED_CARD_IMAGE_FIELDS) {
+                        if (editableFields.some(field => field.field_key === imageField.field_key)) continue;
+                        editableFields.push({
+                            field_key: imageField.field_key,
+                            content_type: 'image',
+                            content_value: '',
+                            photo_id: await findPhotoIdForS3Key(trx, imageField.s3_key)
+                        });
+                    }
+                }
+                if (pageName === 'home' && !editableFields.some(field =>
+                    field.field_key === HOME_LOGO_FIELD_KEY
+                )) {
+                    editableFields.push({
+                        field_key: HOME_LOGO_FIELD_KEY,
+                        content_type: 'image',
+                        content_value: '',
+                        photo_id: await findPhotoIdForS3Key(trx, HOME_LOGO_S3_KEY) ||
+                            HEADER_LOGO_FALLBACK_PHOTO_ID
+                    });
+                }
+
                 const submitted = req.body?.fields;
+                const submittedPhotos = req.body?.photos ?? {};
 
                 if (
                     !submitted ||
                     typeof submitted !== 'object' ||
-                    Array.isArray(submitted)
+                    Array.isArray(submitted) ||
+                    Object.getPrototypeOf(submitted) !== Object.prototype
                 ) {
                     const error = new Error('Invalid form submission.');
                     error.status = 400;
                     throw error;
                 }
 
-                const expectedKeys = publishedFields.map(
+                if (
+                    !submittedPhotos ||
+                    typeof submittedPhotos !== 'object' ||
+                    Array.isArray(submittedPhotos) ||
+                    Object.getPrototypeOf(submittedPhotos) !== Object.prototype
+                ) {
+                    const error = new Error('Invalid photo selection.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const expectedKeys = editableFields.map(
                     field => field.field_key
                 );
 
@@ -2115,10 +2565,54 @@ app.post(
                     throw error;
                 }
 
+                const imageFields = new Map(editableFields
+                    .filter(field => field.content_type === 'image')
+                    .map(field => [field.field_key, field]));
+                const photoKeys = Object.keys(submittedPhotos);
+                if (photoKeys.some(key => !imageFields.has(key))) {
+                    const error = new Error('Photo selections must match image fields on this page.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const photoIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                const selectedPhotoIds = [];
+                for (const [fieldKey, photoId] of Object.entries(submittedPhotos)) {
+                    if (typeof photoId !== 'string' || (photoId !== '' && !photoIdPattern.test(photoId))) {
+                        const error = new Error(`Invalid photo selection: ${fieldKey}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                    if (photoId) selectedPhotoIds.push(photoId);
+                }
+
+                // Image content_value is legacy fallback metadata. It is not an
+                // editor-controlled URL; image replacements are stored by photo_id.
+                for (const field of imageFields.values()) {
+                    if (submitted[field.field_key] !== String(field.content_value ?? '')) {
+                        const error = new Error(`Image URLs cannot be entered manually: ${field.field_key}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                }
+
+                let selectedPhotoIdSet = new Set();
+                if (selectedPhotoIds.length) {
+                    const photos = await trx('photo_library')
+                        .whereIn('photo_id', [...new Set(selectedPhotoIds)])
+                        .select('photo_id');
+                    selectedPhotoIdSet = new Set(photos.map(photo => String(photo.photo_id).toLowerCase()));
+                    if (selectedPhotoIds.some(photoId => !selectedPhotoIdSet.has(photoId.toLowerCase()))) {
+                        const error = new Error('One or more selected photos are no longer available. Reload the photo library and try again.');
+                        error.status = 400;
+                        throw error;
+                    }
+                }
+
                 // Require every field to be present.
                 if (
                     Object.keys(submitted).length !== expectedKeys.length ||
-                    publishedFields.some(
+                    editableFields.some(
                         field => typeof submitted[field.field_key] !== 'string'
                     )
                 ) {
@@ -2147,53 +2641,27 @@ app.post(
                     })
                     .returning('revision_id');
 
-// Validate submitted content before saving.
-for (const field of publishedFields) {
-    const value = submitted[field.field_key];
-
-    if (value.length > 10000) {
-        const error = new Error(
-            `Content is too long: ${field.field_key}`
-        );
-        error.status = 400;
-        throw error;
-    }
-
-    if (field.content_type === 'image' && value.trim()) {
-        let imageUrl;
-
-        try {
-            imageUrl = new URL(value);
-        } catch {
-            const error = new Error(
-                `Invalid image URL: ${field.field_key}`
-            );
-            error.status = 400;
-            throw error;
-        }
-
-        if (
-            imageUrl.protocol !== 'https:' ||
-            !imageUrl.hostname ||
-            imageUrl.username ||
-            imageUrl.password
-        ) {
-            const error = new Error(
-                `Images must use valid HTTPS URLs: ${field.field_key}`
-            );
-            error.status = 400;
-            throw error;
-        }
-    }
-};
+                // Validate submitted content before saving.
+                for (const field of editableFields) {
+                    const value = submitted[field.field_key];
+                    if (value.length > 10000) {
+                        const error = new Error(`Content is too long: ${field.field_key}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                }
 
                 // Preserve the field metadata and image references.
-                const newFields = publishedFields.map(field => ({
+                const newFields = editableFields.map(field => ({
                     revision_id: revision.revision_id,
                     field_key: field.field_key,
                     content_type: field.content_type,
-                    content_value: submitted[field.field_key],
-                    photo_id: field.photo_id
+                    content_value: field.content_type === 'image'
+                        ? field.content_value
+                        : submitted[field.field_key],
+                    photo_id: field.content_type === 'image'
+                        ? (submittedPhotos[field.field_key] || field.photo_id)
+                        : field.photo_id
                 }));
 
                 await trx('page_content').insert(newFields);

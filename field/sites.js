@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const query = require('./query');
+const monitoredTransaction = require('./monitoredTransaction');
 
 const siteDetails = `
   SELECT w.id::text, w.kind, COALESCE(p.project_name, b.business_name, w.name) AS name,
@@ -68,32 +69,44 @@ async function getSetup(db, staff, sessionUntil) {
 }
 
 async function createBusiness(db, staff, { id, name, lat, lon }) {
-  return db.transaction(async trx => {
+  return monitoredTransaction(db, async trx => {
     // Existing business IDs are entered manually. Serialize allocation with other inserts.
     await trx.raw('LOCK TABLE public.businesses IN SHARE ROW EXCLUSIVE MODE');
-    const existing = await trx.withSchema('public').table('businesses')
-      .where('field_creation_id', id).first('business_id');
+    const businesses = () => trx.withSchema('public').table('businesses');
+    const existing = await businesses().where('field_creation_id', id).first('business_id');
     if (existing) {
       const { rows } = await query(trx, siteDetails + ' AND w.business_id = $2',
         [staff.subject, existing.business_id]);
       return rows[0] || null;
     }
-    const { rows } = await query(trx, `
-      INSERT INTO public.businesses (business_id, business_name, is_published, gps_location, field_creation_id)
-      SELECT COALESCE(MAX(business_id), 0) + 1, $1, false, point($2, $3), $4 FROM public.businesses
-      RETURNING business_id
-    `, [name, lon, lat, id]);
-    const businessId = rows[0].business_id;
+    // Businesses created in the field use the same required pillar as the admin catalog.
+    const pillar = await trx.withSchema('public').table('pillars')
+      .whereRaw('lower(trim(pillar_name)) = ?', ['job creation']).first('pillar_id');
+    if (!pillar) throw Object.assign(new Error('Job Creation pillar missing'), { code: 'field_business_pillar_missing' });
+
+    const values = {
+      business_name: name, pillar_id: pillar.pillar_id, is_published: false,
+      gps_location: trx.raw('point(?, ?)', [lon, lat]), field_creation_id: id,
+    };
+    const { rows } = await trx.raw(`
+      SELECT column_default, is_identity FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'businesses' AND column_name = 'business_id'
+    `);
+    if (!rows[0]?.column_default && rows[0]?.is_identity !== 'YES') {
+      const next = await trx.raw('SELECT COALESCE(MAX(business_id), 0) + 1 AS id FROM public.businesses');
+      values.business_id = next.rows[0].id;
+    }
+    const [{ business_id: businessId }] = await businesses().insert(values).returning('business_id');
     const [work] = await trx.withSchema('field_app').table('work').insert({
       kind: 'business', name, pillar: 'Job Creation', business_id: businessId,
     }).returning('id');
     const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
     return result.rows[0];
-  });
+  }, 'create_field_business');
 }
 
 async function createProject(db, staff, { id, name, description, projectType, lat, lon }) {
-  return db.transaction(async trx => {
+  return monitoredTransaction(db, async trx => {
     const types = () => trx.withSchema('public').table('project_type');
     const type = await types().where('project_type_id', projectType).first('project_type_name');
     if (!type || type.project_type_name === 'Business') return null;
@@ -127,7 +140,7 @@ async function createProject(db, staff, { id, name, description, projectType, la
     }).returning('id');
     const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
     return result.rows[0];
-  });
+  }, 'create_field_project');
 }
 
 const legacyKeys = new Map([

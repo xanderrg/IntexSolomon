@@ -19,15 +19,15 @@
     <main id="main-content" class="admin-main" tabindex="-1">
 
         <header class="admin-intro">
-            <p class="section-eyebrow">Content management</p>
-
             <h1>
                 Page Details:
                 <%= page.page_name.replace(/_/g, ' ') %>
             </h1>
 
             <p>
-                Review the content currently published on this page. Inline editing and draft publication controls are still being built.
+                <%= draftRevision
+                    ? `You are editing draft version ${draftRevision.version_num}.`
+                    : 'Edit the published page content and save a draft for review before publication.' %>
             </p>
 
             <p class="admin-role-note">
@@ -44,12 +44,56 @@
             </a>
         </header>
 
-        <section class="admin-panel"
+        <div class="cms-editor-shell">
+        <div class="cms-editor-toolbar">
+            <div class="cms-editor-toolbar__status">
+                <% if (notice) { %><p class="admin-notice" role="status"><%= notice %></p><% } %>
+                <% if (draftRevision) { %>
+                    <p class="admin-role-note">Editing draft version <strong><%= draftRevision.version_num %></strong>. Changes in the preview are not saved until you choose Save Draft.</p>
+                <% } else { %>
+                    <p class="admin-role-note"><%= canEditPages ? 'Editing the published version. Save a draft before publishing changes.' : 'Viewing the published version.' %></p>
+                <% } %>
+            </div>
+            <div class="cms-editor-toolbar__actions">
+                <% if (canEditPages) { %>
+                    <button class="button button--primary" type="submit" form="cms-edit-form">Save Draft</button>
+                <% } %>
+                <% if (page.page_name === 'home' && sourceRevisionId) { %>
+                    <a class="button button--secondary"
+                       href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %>"
+                       target="_blank" rel="noopener"><%= draftRevision ? 'Preview Draft' : 'Open Full Preview' %></a>
+                <% } %>
+                <% if (draftRevision && canEditPages) { %>
+                    <form method="post" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <button class="button button--primary" type="submit">Publish Draft</button>
+                    </form>
+                <% } %>
+            </div>
+        </div>
+
+        <% if (page.page_name === 'home' && sourceRevisionId) { %>
+            <section class="admin-panel cms-preview-panel" aria-labelledby="cms-preview-heading">
+                <div class="admin-panel__heading">
+                    <div>
+                        <p class="section-eyebrow">Page preview</p>
+                        <h2 id="cms-preview-heading">Edit directly in the preview</h2>
+                        <p>Choose a pencil on a highlighted field to edit text or replace a photo.</p>
+                    </div>
+                </div>
+                <iframe id="cms-live-preview" class="cms-preview-frame"
+                        title="Homepage preview"
+                        src="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %><%= canEditPages ? '?mode=edit' : '' %>"></iframe>
+            </section>
+        <% } %>
+
+        <% if (page.page_name !== 'home') { %>
+        <section class="admin-panel cms-field-panel"
                  aria-labelledby="page-content-heading">
 
             <div class="admin-panel__heading">
                 <div>
-                    <p class="section-eyebrow">Published content</p>
+                    <p class="section-eyebrow"><%= draftRevision ? 'Draft content' : 'Published content' %></p>
                     <h2 id="page-content-heading">
                         Page Content
                     </h2>
@@ -79,16 +123,20 @@
         <!-- LOOP THROUGH PAGE CONTENT FIELDS -->
         <% fields.forEach(function(field) { %>
 
-            <div class="cms-field" style="margin-bottom: 1.5rem;">
+            <div id="cms-field-<%= field.content_id %>"
+                 class="cms-field"
+                 data-field-key="<%= field.field_key %>"
+                 style="margin-bottom: 1.5rem;">
 
                 <!-- Field Label -->
+                <% const fieldLabel = field.label || field.field_key.replace(/\./g, ' → ').replace(/_/g, ' '); %>
+                <% if (field.content_type === 'image') { %>
+                <h3 id="field-label-<%= field.content_id %>"><%= fieldLabel %></h3>
+                <% } else { %>
                 <label for="field-<%= field.content_id %>">
-                    <strong>
-                        <%= field.field_key
-                            .replace(/\./g, ' → ')
-                            .replace(/_/g, ' ') %>
-                    </strong>
+                    <strong><%= fieldLabel %></strong>
                 </label>
+                <% } %>
 
                 <!-- Field Type -->
                 <p class="admin-role-note">
@@ -102,11 +150,11 @@
                 <!-- Current Image Preview -->
                 <img
                     id="preview-<%= field.content_id %>"
-                    src="<%= field.content_value || '' %>"
+                    src="<%= field.previewUrl || field.content_value || '' %>"
                     alt="Current page image"
                     loading="lazy"
                     class="cms-image-preview"
-                    <% if (!field.content_value) { %>hidden<% } %>
+                    <% if (!field.previewUrl && !field.content_value) { %>hidden<% } %>
                 >
 
                     <!-- S3 photo selection -->
@@ -116,13 +164,16 @@
                         type="hidden"
                         name="photos[<%= field.field_key %>]"
                         id="photo-<%= field.content_id %>"
-                        value="<%= field.photo_id || '' %>"
+                        data-field-key="<%= field.field_key %>"
+                        value=""
                     >
 
                     <!-- Preserve the existing image URL until replaced -->
                     <input
                         type="hidden"
                         name="fields[<%= field.field_key %>]"
+                        data-cms-value
+                        data-field-key="<%= field.field_key %>"
                         value="<%= field.content_value || '' %>"
                     >
 
@@ -131,6 +182,7 @@
                         <button
                             type="button"
                             class="button button--secondary cms-choose-photo"
+                            aria-label="Choose image for <%= fieldLabel %>"
                             data-photo-input="photo-<%= field.content_id %>"
                             data-preview-id="preview-<%= field.content_id %>"
                         >
@@ -145,6 +197,8 @@
                     <textarea
                         id="field-<%= field.content_id %>"
                         name="fields[<%= field.field_key %>]"
+                        data-cms-value
+                        data-field-key="<%= field.field_key %>"
                         rows="3"
                         <% if (!canEditPages) { %>readonly<% } %>
                         style="width:100%;padding:0.75rem;"
@@ -155,18 +209,6 @@
             </div>
 
         <% }); %>
-
-        <!-- SAVE DRAFT BUTTON: ADMIN AND EDITOR ONLY -->
-        <% if (canEditPages) { %>
-            <div class="cms-form-actions">
-                <button
-                    class="button button--primary"
-                    type="submit"
-                >
-                    Save Draft
-                </button>
-            </div>
-        <% } %>
 
     </form>
 
@@ -183,53 +225,22 @@
 <% } %>
 
 </section>
-
-
-<!-- PHOTO LIBRARY -->
-<section class="admin-panel" aria-labelledby="photo-gallery-heading">
-    <div class="admin-panel__heading">
-        <div>
-            <p class="section-eyebrow">Media library</p>
-            <h2 id="photo-gallery-heading">Available Photos</h2>
-            <p>
-                Photos available for use on the website.
-                Use Choose from Photo Library above to select an image.
-            </p>
-        </div>
-    </div>
-
-    <% if (galleryError) { %>
-        <p class="admin-notice admin-notice--error" role="alert">
-            <%= galleryError %>
-        </p>
-    <% } else if (gallery.length) { %>
-
-        <div class="cms-photo-grid">
-            <% gallery.forEach(function(photo) { %>
-                <article class="cms-photo-card">
-
-                    <% if (photo.previewUrl) { %>
-                        <img
-                            src="<%= photo.previewUrl %>"
-                            alt="<%= photo.fileName %>"
-                            loading="lazy"
-                            style="width:100%;height:160px;object-fit:cover;"
-                        >
-                    <% } else { %>
-                        <div class="cms-photo-placeholder">
-                            Preview unavailable
-                        </div>
+        <% } else { %>
+            <form id="cms-edit-form" class="cms-hidden-form"
+                  action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
+                  method="post" aria-label="Homepage draft content">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <% fields.forEach(function(field) { %>
+                    <% if (field.content_type === 'image') { %>
+                        <input type="hidden" name="photos[<%= field.field_key %>]"
+                               data-photo-field data-field-key="<%= field.field_key %>" value="">
                     <% } %>
-
-                    <p><%= photo.fileName %></p>
-                </article>
-            <% }); %>
+                    <textarea hidden name="fields[<%= field.field_key %>]"
+                              data-cms-value data-field-key="<%= field.field_key %>"><%= field.content_value || '' %></textarea>
+                <% }); %>
+            </form>
+        <% } %>
         </div>
-
-    <% } else { %>
-        <p>No photos are currently available.</p>
-    <% } %>
-</section>
 
 
 <!-- PHOTO SELECTION DIALOG -->
@@ -264,7 +275,7 @@
                     class="cms-photo-option"
                     data-photo-id="<%= photo.photoId %>"
                     data-photo-url="<%= photo.previewUrl || '' %>"
-                    <% if (!photo.previewUrl) { %>disabled<% } %>
+                    <% if (photo.selectable === false) { %>disabled<% } %>
                 >
 
                     <% if (photo.previewUrl) { %>
@@ -293,6 +304,7 @@
 </dialog>
 
 <script src="/cms-photo-gallery.js" defer></script>
+<script src="/cms-editor.js" defer></script>
 
 
     </main>

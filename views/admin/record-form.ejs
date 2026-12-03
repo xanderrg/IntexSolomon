@@ -13,7 +13,6 @@
     <%- include('../partials/header.ejs') %>
     <main id="main-content" class="admin-main" tabindex="-1">
         <section class="admin-form-panel" aria-labelledby="admin-form-heading">
-            <p class="section-eyebrow"><%= resourceTitle %></p>
             <h1 id="admin-form-heading"><%= pageTitle %></h1>
             <% if (formError) { %><p class="admin-notice admin-notice--error" role="alert"><%= formError %></p><% } %>
             <form class="admin-record-form" action="<%= formAction %>" method="post">

@@ -1,5 +1,6 @@
 const session = require('express-session');
 const query = require('./query');
+const monitoredTransaction = require('./monitoredTransaction');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 
 const DAY = 86_400_000;
@@ -103,7 +104,7 @@ module.exports = function createAuth(db, env) {
   // Keep foreground and background sync from rotating the same refresh token concurrently.
   async function refreshSession(req) {
     const sid = req.sessionID;
-    const refreshed = await db.transaction(async client => {
+    const refreshed = await monitoredTransaction(db, async client => {
       const { rows } = await query(client, 'SELECT data FROM field_app.session WHERE sid = $1 AND expires_at > now() FOR UPDATE', [sid]);
       const data = rows[0]?.data;
       if (!data?.identity) return false;
@@ -118,7 +119,7 @@ module.exports = function createAuth(db, env) {
         await query(client, 'UPDATE field_app.session SET data = $2 WHERE sid = $1', [sid, data]);
       }
       return true;
-    });
+    }, 'refresh_field_session');
     // Prevent express-session from overwriting a freshly rotated token with stale request state.
     if (refreshed) req.session = null;
     return refreshed;

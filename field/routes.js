@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const query = require('./query');
+const monitoredTransaction = require('./monitoredTransaction');
 const { savePhoto, readPhoto } = require('./photos');
 const { siteDetails, getTypes, getSetup, createBusiness, createProject, saveVisit } = require('./sites');
 
@@ -101,9 +102,15 @@ module.exports = function createRoutes(db, auth) {
         !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
       return res.sendStatus(422);
     }
-    const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
-    if (!site) return res.sendStatus(409);
-    res.status(201).json(site);
+    try {
+      const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
+      if (!site) return res.sendStatus(409);
+      return res.status(201).json(site);
+    } catch (error) {
+      if (error.code === 'field_business_pillar_missing') return res.status(503).json({ error: error.code });
+      if (error.code === '23505') return res.status(409).json({ error: 'field_business_conflict' });
+      throw error;
+    }
   });
 
   field.post('/api/projects', auth.sameOrigin, correctOwner, async (req, res) => {
@@ -151,7 +158,7 @@ module.exports = function createRoutes(db, auth) {
   field.post('/api/records', auth.sameOrigin, correctOwner, express.json({ limit: '80kb' }), async (req, res) => {
     const record = req.body;
     if (!validate(record)) return res.status(422).json({ error: 'Check the record fields and consent.' });
-    const result = await db.transaction(async client => {
+    const result = await monitoredTransaction(db, async client => {
       const existing = await query(client,
         'SELECT record_id, recorded_by, payload = $2::jsonb AS identical FROM field_app.revision WHERE id = $1',
         [record.revision, record]
@@ -200,7 +207,7 @@ module.exports = function createRoutes(db, auth) {
         [record.revision, record.id, req.staff.subject, record]
       );
       return concurrent.rowCount ? 200 : 409;
-    });
+    }, 'submit_field_record');
     if (result === 503) return res.status(503).json({ error: 'field_link_missing' });
     res.status(result).json({ ok: result === 200 });
   });
@@ -224,7 +231,7 @@ module.exports = function createRoutes(db, auth) {
   // Lock the parent before promoting a revision. Concurrent edits remain available for review.
   field.post('/api/revisions/:id/complete', auth.sameOrigin, correctOwner, async (req, res) => {
     if (!uuid(req.params.id)) return res.sendStatus(422);
-    const result = await db.transaction(async client => {
+    const result = await monitoredTransaction(db, async client => {
       const result = await query(client,
         `SELECT v.*, r.current_revision FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
          WHERE v.id = $1 AND v.recorded_by = $2 FOR UPDATE OF r, v`, [req.params.id, req.staff.subject]
@@ -253,7 +260,7 @@ module.exports = function createRoutes(db, auth) {
       }
       await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [revision.id, status]);
       return status;
-    });
+    }, 'upload_field_photo');
     if (result === 'field_link_missing') return res.status(503).json({ error: result });
     if (!result) return res.sendStatus(409);
     res.json({ status: result });
@@ -289,7 +296,7 @@ module.exports = function createRoutes(db, auth) {
   admin.post('/:id', adminGuard, auth.sameOrigin, express.urlencoded({ extended: false }), async (req, res) => {
     const { action } = req.body;
     if (!uuid(req.params.id) || !['approve', 'reject', 'use_revision'].includes(action)) return res.sendStatus(422);
-    const changed = await db.transaction(async client => {
+    const changed = await monitoredTransaction(db, async client => {
       const { rows } = await query(client,
         `SELECT v.*, r.current_revision FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
          WHERE v.id = $1 FOR UPDATE OF r, v`, [req.params.id]
@@ -313,7 +320,7 @@ module.exports = function createRoutes(db, auth) {
       }
       await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [version.id, status]);
       return true;
-    });
+    }, 'review_field_record');
     if (!changed) return res.sendStatus(409);
     res.redirect(303, '/admin/field-records');
   });

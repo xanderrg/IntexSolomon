@@ -245,7 +245,17 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
           editorStatus.textContent = 'Check the site details and location, then try again.';
           return;
         }
-        if (!response.ok) throw new Error('Creation failed');
+        if (!response.ok) {
+          const detail = await response.json().catch(() => null);
+          editorStatus.textContent = detail?.error === 'field_business_pillar_missing'
+            ? 'The Job Creation pillar is missing. Ask an administrator to add it.'
+            : response.status === 401 || response.status === 403
+              ? 'Your session or field access could not be verified. Sign in again before retrying.'
+              : response.status === 409
+                ? 'The site could not be created because it conflicts with an existing record. Check the site list.'
+                : 'The server could not create the site. Try again or ask an administrator to check the field database.';
+          return;
+        }
         site = await response.json();
         site.project_type_id = site.site_type_id;
       }

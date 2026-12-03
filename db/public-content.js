@@ -1,3 +1,5 @@
+const { getPhotoUrl } = require('./photo-gallery');
+
 const approvedReportMetrics = [
     'school_registrations',
     'people_served',
@@ -126,12 +128,12 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
-async function getPublishedPageContent(db, pageName) {
+async function getPageContent(db, pageName, revisionId = null) {
     const rows = await db('pages as p')
         .join(
             'page_revision as pr',
-            'p.published_revision_id',
-            'pr.revision_id'
+            'p.page_id',
+            'pr.page_id'
         )
         .join(
             'page_content as pc',
@@ -139,7 +141,10 @@ async function getPublishedPageContent(db, pageName) {
             'pc.revision_id'
         )
         .where('p.page_name', pageName)
-        .where('pr.status', 'published')
+        .modify(query => {
+            if (revisionId) query.where('pr.revision_id', revisionId);
+            else query.where('p.published_revision_id', db.ref('pr.revision_id')).where('pr.status', 'published');
+        })
         .select(
             'pc.field_key',
             'pc.content_type',
@@ -149,16 +154,47 @@ async function getPublishedPageContent(db, pageName) {
 
     const content = {};
 
-    for (const row of rows) {
-        content[row.field_key] = row.content_value;
-    }
+    await Promise.all(rows.map(async row => {
+        if (row.content_type === 'image') {
+            let resolvedPhotoUrl = null;
+            if (row.photo_id) {
+                try {
+                    resolvedPhotoUrl = await getPhotoUrl(db, row.photo_id);
+                } catch (error) {
+                    console.error(`Unable to resolve CMS image ${row.field_key}:`, error.message);
+                }
+            }
+            content[row.field_key] = resolvedPhotoUrl || safeLegacyImageUrl(row.content_value);
+        } else {
+            content[row.field_key] = row.content_value;
+        }
+    }));
 
     return content;
 }
 
-async function getHomeContent(db) {
+function safeLegacyImageUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return '';
+        return url.toString();
+    } catch {
+        return '';
+    }
+}
+
+async function getHomeContent(db, options = {}) {
     // Always retrieve published CMS content first.
-    const content = await getPublishedPageContent(db, 'home');
+    const content = await getPageContent(db, 'home', options.revisionId || null);
+    if (!content['home.hero_image']) {
+        try {
+            content['home.hero_image'] = await getPhotoUrl(db, '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc');
+        } catch (error) {
+            console.error('Unable to load the homepage hero photo:', error.message);
+        }
+    }
+   
 
     // Default to empty lists if other data is unavailable.
     let featuredWork = [];

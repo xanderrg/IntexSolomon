@@ -1,5 +1,6 @@
 const inquiryTypeSelect = document.getElementById('inquiryType');
 const inquiryForm = document.getElementById('inquiryForm');
+const inquiryTypeStatus = document.getElementById('inquiryTypeStatus');
 const inquiryTypeValue = document.getElementById('inquiryTypeValue');
 const inquiryOrganizationInput = document.getElementById('inquiryOrganization');
 const inquiryOrganizationField = document.getElementById('inquiryOrganizationField');
@@ -31,6 +32,12 @@ function updateInquiryFields() {
     const showsOrganization = needsOrganization || inquiryType === 'other';
 
     inquiryForm.hidden = !hasSelectedType;
+    if (inquiryTypeStatus) {
+        const selectedTypeLabel = inquiryTypeSelect.selectedOptions[0]?.textContent.trim();
+        inquiryTypeStatus.textContent = hasSelectedType
+            ? `The ${selectedTypeLabel} inquiry form is now available below.`
+            : '';
+    }
     inquiryTypeValue.value = inquiryType;
     inquiryOrganizationField.hidden = !showsOrganization;
     inquiryOrganizationInput.required = needsOrganization;

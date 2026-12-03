@@ -13,7 +13,6 @@
     <%- include('../partials/header.ejs') %>
     <main id="main-content" class="admin-main" tabindex="-1">
         <section class="admin-login-card" aria-labelledby="admin-login-heading">
-            <p class="section-eyebrow"><%= typeof workspace === 'undefined' ? 'Staff workspace' : workspace %></p>
             <h1 id="admin-login-heading">Sign in to continue</h1>
             <p>Sign in with your SR&amp;C staff account through AWS.</p>
             <% if (loginError) { %><p class="admin-notice admin-notice--error" role="alert"><%= loginError %></p><% } %>
