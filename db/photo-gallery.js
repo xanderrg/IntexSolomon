@@ -8,15 +8,15 @@ const s3 = new S3Client({
             'ap-southeast-2'
 });
 
-function signPhotoUrl(bucket, key) {
+function signPhotoUrl(bucket, key, responseContentType) {
     return getSignedUrl(
         s3,
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
+        new GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentType: responseContentType }),
         { expiresIn: 300 }
     );
 }
 
-async function getPhotoUrl(db, photoId) {
+async function getPhotoUrl(db, photoId, { allowSvg = false } = {}) {
     const bucket = process.env.PHOTOS_S3_BUCKET;
     if (!bucket || !photoId) return null;
 
@@ -25,6 +25,9 @@ async function getPhotoUrl(db, photoId) {
         .first('s3_file_key');
 
     const key = photo?.s3_file_key;
+    if (allowSvg && key && /\.svg$/i.test(key)) {
+        return signPhotoUrl(bucket, key, 'image/svg+xml');
+    }
     return key && /\.(jpg|jpeg|png|webp|gif)$/i.test(key)
         ? signPhotoUrl(bucket, key)
         : null;
