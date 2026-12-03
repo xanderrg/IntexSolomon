@@ -1,7 +1,11 @@
 const express = require('express');
+const multer = require('multer');
+const { randomUUID } = require('node:crypto');
 const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminDeleteUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const queryField = require('./field/query');
-const { siteDetails, saveVisit } = require('./field/sites');
+const { siteDetails, getTypes, saveVisit } = require('./field/sites');
+const { readPhoto, saveAdminPhoto, clonePhotoToRevision } = require('./field/photos');
+const reportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024, files: 8, fields: 40 } });
 
 const inquiryStatuses = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'];
 const validId = value => typeof value === 'string' && /^[1-9]\d*$/.test(value);
@@ -204,55 +208,306 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     catch (error) { console.error('Unable to update inquiry status:', error.message); return res.status(503).send('Unable to update the inquiry status.'); }
   });
 
+  const reportStatuses = ['pending', 'approved', 'rejected'];
+  const parseJson = (value, label) => {
+    try { return JSON.parse(String(value || '')); }
+    catch {
+      const error = new Error('The ' + label + ' values could not be read. Reload the form and try again.');
+      error.status = 422;
+      throw error;
+    }
+  };
+  const reportTypes = ['visit', 'people_served', 'business_metrics', 'story'];
+
   router.get('/field-reports', async (req, res) => {
+    const activeStatus = reportStatuses.includes(req.query.status) ? req.query.status : 'pending';
     try {
       const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar,
         COALESCE(NULLIF(e.field_display_name, ''), NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name,
-        r.current_revision, active_version.payload AS current_payload
+        r.current_revision
         FROM field_app.revision v
         JOIN field_app.record r ON r.id = v.record_id JOIN field_app.work w ON w.id = r.work_id
         JOIN public.employees e ON e.cognito_sub = v.recorded_by
-        LEFT JOIN field_app.revision active_version ON active_version.id = r.current_revision
-        WHERE v.status IN ('pending','conflict')
-           OR (v.status IN ('approved','rejected') AND r.current_revision = v.id)
-        ORDER BY v.submitted_at DESC LIMIT 200`);
-      return render(res, 'admin/field-reports.ejs', { ...base(req, 'field-reports'), reports: rows, canReview: ['admin', 'editor'].includes(role(req)), pageError: null });
+        WHERE (($1 = 'pending' AND v.status IN ('pending','conflict'))
+          OR ($1 = 'approved' AND v.status = 'approved' AND r.current_revision = v.id)
+          OR ($1 = 'rejected' AND v.status = 'rejected' AND r.current_revision = v.id))
+        ORDER BY v.submitted_at DESC LIMIT 200`, [activeStatus]);
+      const types = await getTypes(db);
+      const metricNames = Object.fromEntries(types.flatMap(type => type.metrics.map(metric => [metric.id, metric.name])));
+      return render(res, 'admin/field-reports.ejs', { ...base(req, 'field-reports'),
+        reports: rows, canReview: ['admin', 'editor'].includes(role(req)), activeStatus, reportStatuses,
+        metricNames, pageError: null });
     } catch (error) {
-      console.error('Unable to load field reports:', error.message);
-      return res.status(503).render('admin/field-reports.ejs', { ...base(req, 'field-reports'), reports: [], canReview: ['admin', 'editor'].includes(role(req)), pageError: 'The field review queue could not be loaded.' });
+      console.error('Unable to load admin field reports:', error.message);
+      return res.status(503).render('admin/field-reports.ejs', { ...base(req, 'field-reports'),
+        reports: [], canReview: ['admin', 'editor'].includes(role(req)), activeStatus, reportStatuses,
+        metricNames: {}, pageError: 'The field reports could not be loaded.' });
     }
   });
-  router.post('/field-reports/:id/review', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
-    const action = req.body?.action;
-    if (!validUuid(req.params.id) || !['approve', 'reject', 'use_revision'].includes(action)) return res.sendStatus(422);
+
+  router.get('/field-reports/:revision/photos/:photo', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    if (!validUuid(req.params.revision) || !validUuid(req.params.photo)) return res.sendStatus(404);
+    try {
+      const { rows } = await queryField(db, `SELECT p.jpeg, library.s3_file_key
+        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+        WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo]);
+      if (!rows.length) return res.sendStatus(404);
+      res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(await readPhoto(rows[0]));
+    } catch (error) {
+      console.error('Unable to load field report photo:', error.code || error.name);
+      return res.sendStatus(404);
+    }
+  });
+
+  router.get('/field-reports/:id/edit', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    if (!validUuid(req.params.id)) return res.sendStatus(404);
+    try {
+      const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar, r.current_revision,
+        COALESCE(NULLIF(e.field_display_name, ''), NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name
+        FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
+        JOIN field_app.work w ON w.id = r.work_id
+        JOIN public.employees e ON e.cognito_sub = v.recorded_by WHERE v.id = $1`, [req.params.id]);
+      const report = rows[0];
+      if (!report || !['pending', 'conflict', 'approved', 'rejected'].includes(report.status) ||
+          (report.status !== 'conflict' && report.current_revision !== report.id)) return res.sendStatus(404);
+      const photos = (await queryField(db, `SELECT p.id::text AS id, library.s3_file_key
+        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+        WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], p.id)`,
+        [report.id, Array.isArray(report.payload.photos) ? report.payload.photos : []])).rows;
+      const types = await getTypes(db);
+      const metricType = types.find(type => type.id === String(report.payload.projectType));
+      return render(res, 'admin/field-report-edit.ejs', { ...base(req, 'field-reports'),
+        report, photos, metricType: metricType || { name: 'Project type', metrics: [] },
+        returnStatus: report.status === 'conflict' ? 'pending' : report.status, pageError: null });
+    } catch (error) {
+      console.error('Unable to load field report for editing:', error.message);
+      return res.status(503).send('The field report could not be opened for editing.');
+    }
+  });
+
+  router.post('/field-reports/:id/edit', requireAdminRoles('admin', 'editor'),
+    reportUpload.array('newPhotos', 8), requireAdminCsrf, async (req, res) => {
+    if (!validUuid(req.params.id)) return res.sendStatus(404);
+    const invalid = message => Object.assign(new Error(message), { status: 422 });
+    const optionalNumber = (value, label, integer = false, signed = false) => {
+      const text = String(value ?? '').trim();
+      if (!text) return null;
+      const number = Number(text);
+      if (!Number.isFinite(number) || (!signed && number < 0) || Math.abs(number) > 1e10 ||
+          (integer && !Number.isInteger(number))) throw invalid('Enter a valid value for ' + label + '.');
+      return number;
+    };
     try {
       const changed = await db.transaction(async trx => {
-        const { rows } = await queryField(trx, `SELECT v.*, r.current_revision FROM field_app.revision v
-          JOIN field_app.record r ON r.id = v.record_id WHERE v.id = $1 FOR UPDATE OF r, v`, [req.params.id]);
+        const { rows } = await queryField(trx, `SELECT v.*, r.current_revision
+          FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
+          WHERE v.id = $1 FOR UPDATE OF r, v`, [req.params.id]);
         const version = rows[0];
-        if (!version) return false;
-        if (action === 'use_revision' && version.status === 'conflict') {
-          await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'", [version.current_revision]);
-          await queryField(trx, "UPDATE field_app.revision SET status = 'pending' WHERE id = $1", [version.id]);
-          await queryField(trx, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1', [version.record_id, version.id]);
-          return true;
+        if (!version || !['pending', 'conflict', 'approved', 'rejected'].includes(version.status) ||
+            (version.status !== 'conflict' && version.current_revision !== version.id)) return null;
+
+        const body = req.body || {};
+        const date = String(body.date || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) ||
+            new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw invalid('Enter a valid report date.');
+        const entryType = String(body.entryType || '');
+        if (!reportTypes.includes(entryType)) throw invalid('Choose a valid entry type.');
+        const note = String(body.note || '').trim();
+        let story = String(body.story || '').trim();
+        if (note.length > 5000 || story.length > 10000) throw invalid('The note or story is too long.');
+        if ((entryType === 'story') !== Boolean(story)) throw invalid('A story is required only for a Story entry.');
+        if (entryType !== 'story') story = '';
+
+        const lat = optionalNumber(body.lat, 'latitude', false, true);
+        const lon = optionalNumber(body.lon, 'longitude', false, true);
+        if ((lat != null && Math.abs(lat) > 90) || (lon != null && Math.abs(lon) > 180)) throw invalid('Enter valid coordinates.');
+        const hours = optionalNumber(body.hours, 'hours');
+        const people = optionalNumber(body.people, 'people served', true);
+        const schoolRegistrations = optionalNumber(body.schoolRegistrations, 'school registrations', true);
+        const employees = optionalNumber(body.employees, 'employees', true);
+        const revenue = optionalNumber(body.revenue, 'revenue');
+        if (schoolRegistrations != null && people != null) throw invalid('Use either people served or school registrations, not both.');
+
+        const types = await getTypes(trx);
+        const metricType = types.find(type => type.id === String(version.payload.projectType));
+        const allowedMetrics = new Set((metricType?.metrics || []).map(metric => metric.id));
+        const metrics = parseJson(body.metricsJson, 'configured metric');
+        if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics) ||
+            Object.entries(metrics).some(([id, value]) => !allowedMetrics.has(id) ||
+              !Number.isFinite(value) || value < 0 || value > 1e10)) {
+          throw invalid('Use only the configured metrics for this project type, with non-negative numbers.');
         }
-        if (action === 'approve' && (version.status !== 'pending' || version.current_revision !== version.id)) return false;
-        if (!['pending', 'conflict'].includes(version.status) || action === 'use_revision') return false;
-        const status = action === 'approve' ? 'approved' : 'rejected';
-        if (version.current_revision === version.id) {
-          const site = (await queryField(trx, siteDetails + ' AND w.id = $2', [version.recorded_by, version.payload.workId])).rows[0];
-          if ((site?.project_id || site?.business_id) && site.employee_id) {
-            await saveVisit(trx, site, version.payload, status);
-            await trx('field_record').where({ field_record_id: version.record_id }).update({ reviewed_by: actor(req), reviewed_at: trx.fn.now() });
-          } else if (version.payload.metrics !== undefined) return false;
+        if (entryType === 'people_served' && people == null && schoolRegistrations == null &&
+            !Object.keys(metrics).length) throw invalid('Enter the people-served or school-registration value.');
+        if (entryType === 'business_metrics' && employees == null && hours == null && revenue == null &&
+            !Object.keys(metrics).length) throw invalid('Enter at least one business metric.');
+
+        const oldPhotoIds = Array.isArray(version.payload.photos) ? version.payload.photos : [];
+        const keepPhotoIds = parseJson(body.keepPhotoIdsJson, 'photo');
+        const newPhotoIds = parseJson(body.newPhotoIdsJson, 'new photo');
+        const files = req.files || [];
+        if (!Array.isArray(keepPhotoIds) || !Array.isArray(newPhotoIds) ||
+            !keepPhotoIds.every(id => validUuid(id) && oldPhotoIds.includes(id)) ||
+            newPhotoIds.length !== files.length || !newPhotoIds.every(validUuid) ||
+            new Set([...keepPhotoIds, ...newPhotoIds]).size !== keepPhotoIds.length + newPhotoIds.length ||
+            keepPhotoIds.length + newPhotoIds.length > 8) throw invalid('Choose no more than eight valid report photos.');
+        if (new Set(oldPhotoIds).size !== oldPhotoIds.length) throw invalid('This report has duplicate photo records. Reload it before editing.');
+        const photosPresent = keepPhotoIds.length > 0 || newPhotoIds.length > 0;
+        const noPeople = body.noPeople === 'on' || body.noPeople === 'true';
+        const contentKeys = [...keepPhotoIds, ...newPhotoIds, ...(story ? ['story'] : [])];
+        let consents = parseJson(body.consentsJson, 'consent');
+        if (!Array.isArray(consents)) throw invalid('Consent details must be a list.');
+        if (noPeople) consents = [];
+        else {
+          const cleaned = [];
+          for (const consent of consents) {
+            if (!consent || !contentKeys.includes(consent.content)) throw invalid('Each consent entry must refer to an existing photo or story.');
+            const subjectFirst = String(consent.subject_first || '').trim();
+            const subjectLast = String(consent.subject_last || '').trim();
+            const minor = Boolean(consent.minor);
+            const guardian = Boolean(consent.guardian);
+            const guardianFirst = String(consent.guardian_first || '').trim();
+            const guardianLast = String(consent.guardian_last || '').trim();
+            if (!subjectFirst || !subjectLast || subjectFirst.length > 150 || subjectLast.length > 150 ||
+                (minor && (!guardianFirst || !guardianLast || guardianFirst.length > 150 || guardianLast.length > 150)) ||
+                (!minor && (guardian || guardianFirst || guardianLast)) ||
+                (minor && consent.content !== 'story' && !guardian)) {
+              throw invalid('Complete each person and consent giver name. Photos of children need guardian consent.');
+            }
+            const grantedBy = minor ? guardianFirst + ' ' + guardianLast : subjectFirst + ' ' + subjectLast;
+            const existingGrant = consent.grantedAt && Number.isFinite(Date.parse(consent.grantedAt))
+              ? new Date(consent.grantedAt).toISOString() : new Date().toISOString();
+            const withdrawnAt = consent.withdrawnAt && Number.isFinite(Date.parse(consent.withdrawnAt))
+              ? new Date(consent.withdrawnAt).toISOString() : null;
+            cleaned.push({
+              id: validUuid(consent.id) ? consent.id : randomUUID(), content: consent.content,
+              subject_first: subjectFirst, subject_last: subjectLast, minor, guardian,
+              guardian_first: guardian ? guardianFirst : '', guardian_last: guardian ? guardianLast : '',
+              granted: true, grantedBy, grantedAt: existingGrant, withdrawnAt,
+            });
+          }
+          const covered = new Set(cleaned.map(consent => consent.content));
+          if (!contentKeys.every(content => covered.has(content)) && contentKeys.length) {
+            throw invalid('Record consent for each photo or story, or mark that no identifiable people are shown or named.');
+          }
+          consents = cleaned;
         }
-        await queryField(trx, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [version.id, status]);
-        return true;
+        if (!photosPresent && !story) consents = [];
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const bytes = file.buffer;
+          if (file.mimetype !== 'image/jpeg' || !bytes || bytes.length < 4 ||
+              bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
+            throw invalid('Photos must be JPEG images. Choose the files again and retry.');
+          }
+        }
+        const newRevisionId = randomUUID();
+        const payload = {
+          ...version.payload, id: version.record_id, revision: newRevisionId, base: version.id,
+          date, entryType, lat, lon, hours, people, schoolRegistrations, employees, revenue,
+          note, story, photos: [...keepPhotoIds, ...newPhotoIds], metrics,
+          noPeople: photosPresent || story ? noPeople : false,
+          consentVersion: 2, consents,
+        };
+        if (story && !payload.storyContentId) payload.storyContentId = randomUUID();
+        const nextStatus = version.status === 'conflict' ? 'pending' : version.status;
+        const site = (await queryField(trx, siteDetails + ' AND w.id = $2',
+          [version.recorded_by, payload.workId])).rows[0];
+        if (!site?.employee_id || (!site.project_id && !site.business_id)) throw invalid('The report work assignment is no longer available.');
+        const keptRows = keepPhotoIds.length ? (await queryField(trx, `SELECT id FROM field_app.photo
+          WHERE revision_id = $1 AND id = ANY($2::uuid[])`, [version.id, keepPhotoIds])).rows : [];
+        if (keptRows.length !== keepPhotoIds.length) throw invalid('One of the selected photos is no longer available. Reload the report and try again.');
+        await queryField(trx, `INSERT INTO field_app.revision
+          (id, record_id, base_revision, recorded_by, payload, expected_photos, status)
+          VALUES ($1, $2, $3, $4, $5::jsonb, $6::uuid[], $7)`,
+          [newRevisionId, version.record_id, version.id, version.recorded_by, payload, payload.photos, nextStatus]);
+        for (const photoId of keepPhotoIds) {
+          await clonePhotoToRevision(trx, { fromRevision: version.id, toRevision: newRevisionId, photo: photoId });
+        }
+        for (let i = 0; i < files.length; i++) {
+          await saveAdminPhoto(trx, { revision: newRevisionId, photo: newPhotoIds[i], bytes: files[i].buffer });
+        }
+        const consentSignature = rows => (Array.isArray(rows) ? rows : []).map(consent => {
+          const [first, ...last] = String(consent.subject || '').trim().split(/\s+/);
+          return [consent.id || '', consent.content || '', consent.subject_first || first || '',
+            consent.subject_last || last.join(' '), Boolean(consent.minor), Boolean(consent.guardian),
+            consent.guardian_first || '', consent.guardian_last || '', consent.grantedBy || '',
+            consent.grantedAt || null, consent.withdrawnAt || null];
+        });
+        const contentChanged = story !== String(version.payload.story || '') ||
+          JSON.stringify(payload.photos) !== JSON.stringify(oldPhotoIds) ||
+          JSON.stringify(consentSignature(consents)) !== JSON.stringify(consentSignature(version.payload.consents)) ||
+          payload.noPeople !== Boolean(version.payload.noPeople);
+        if (version.status === 'conflict' && version.current_revision !== version.id) {
+          await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'",
+            [version.current_revision]);
+        }
+        await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1", [version.id]);
+        await queryField(trx, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1',
+          [version.record_id, newRevisionId]);
+        const publicRecord = await trx('field_record').where({ field_record_id: version.record_id }).first('review_status');
+        if (publicRecord && nextStatus !== 'approved' && publicRecord.review_status === 'approved') {
+          await trx('field_record').where({ field_record_id: version.record_id }).update({ review_status: nextStatus });
+        }
+        await saveVisit(trx, site, payload, nextStatus);
+        if (contentChanged) {
+          await trx('field_content').where({ field_record_id: version.record_id })
+            .update({ approval_status: 'pending', approved_by: null, approved_at: null });
+        }
+        if (version.status === 'conflict') {
+          await trx('field_record').where({ field_record_id: version.record_id })
+            .update({ reviewed_by: null, reviewed_at: null });
+        }
+        return nextStatus;
       });
-      if (!changed) return res.status(409).send('This report has already been reviewed or cannot be approved. Refresh the list.');
-      return res.redirect(303, '/admin/field-reports');
-    } catch (error) { console.error('Unable to review field report:', error.message); return res.status(503).send('Unable to review this report. Check the field database schema.'); }
+      if (!changed) return res.status(409).send('This report changed or is no longer editable. Return to the report list and reload.');
+      return res.redirect(303, '/admin/field-reports?status=' + encodeURIComponent(changed));
+    } catch (error) {
+      if (error.status === 422) return res.status(422).send(error.message);
+      console.error('Unable to save admin field report edits:', error.code || error.name);
+      return res.status(503).send('The field report changes could not be saved.');
+    }
+  });
+
+  router.post('/field-reports/:id/status', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
+    const nextStatus = String(req.body?.status || '');
+    if (!validUuid(req.params.id) || !reportStatuses.includes(nextStatus)) return res.sendStatus(422);
+    try {
+      const changed = await db.transaction(async trx => {
+        const { rows } = await queryField(trx, `SELECT v.*, r.current_revision
+          FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
+          WHERE v.id = $1 FOR UPDATE OF r, v`, [req.params.id]);
+        const version = rows[0];
+        if (!version || !['pending', 'conflict', 'approved', 'rejected'].includes(version.status) ||
+            (version.status !== 'conflict' && version.current_revision !== version.id)) return false;
+        if (version.status === 'conflict' && version.current_revision !== version.id) {
+          await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'",
+            [version.current_revision]);
+          await queryField(trx, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1',
+            [version.record_id, version.id]);
+        }
+        const site = (await queryField(trx, siteDetails + ' AND w.id = $2',
+          [version.recorded_by, version.payload.workId])).rows[0];
+        if (!site?.employee_id || (!site.project_id && !site.business_id)) return false;
+        const publicRecord = await trx('field_record').where({ field_record_id: version.record_id }).first('review_status');
+        if (publicRecord && nextStatus !== 'approved' && publicRecord.review_status === 'approved') {
+          await trx('field_record').where({ field_record_id: version.record_id }).update({ review_status: nextStatus });
+        }
+        await saveVisit(trx, site, version.payload, nextStatus);
+        await trx('field_record').where({ field_record_id: version.record_id }).update({
+          reviewed_by: nextStatus === 'pending' ? null : actor(req),
+          reviewed_at: nextStatus === 'pending' ? null : trx.fn.now(),
+        });
+        await queryField(trx, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [version.id, nextStatus]);
+        return nextStatus;
+      });
+      if (!changed) return res.status(409).send('This report changed or could not be updated. Refresh the list.');
+      return res.redirect(303, '/admin/field-reports?status=' + encodeURIComponent(changed));
+    } catch (error) {
+      console.error('Unable to update field report status:', error.code || error.name);
+      return res.status(503).send('The field report status could not be changed.');
+    }
   });
 
   router.get('/stories-photos', async (req, res) => {

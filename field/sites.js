@@ -165,8 +165,15 @@ async function saveFieldContent(trx, payload) {
     contentIds.set('story', storyId);
     contentRows.push({ content_id: storyId, field_record_id: payload.id, photo_id: null, story_text: payload.story });
   }
-  if (contentRows.length) {
-    await trx.withSchema('public').table('field_content').insert(contentRows).onConflict('content_id').merge();
+  const retainedContentIds = contentRows.map(content => content.content_id);
+  const staleContentQuery = trx.withSchema('public').table('field_content')
+    .select('content_id').where('field_record_id', payload.id);
+  if (retainedContentIds.length) staleContentQuery.whereNotIn('content_id', retainedContentIds);
+  const staleContentIds = (await staleContentQuery).map(content => content.content_id);
+  if (staleContentIds.length) {
+    await trx.withSchema('public').table('content_consent').whereIn('content_id', staleContentIds).del();
+    await trx.withSchema('public').table('field_content').where('field_record_id', payload.id)
+      .whereIn('content_id', staleContentIds).del();
   }
   const consentRows = (payload.consents || []).map(consent => {
     const contentId = contentIds.get(consent.content);
@@ -181,6 +188,16 @@ async function saveFieldContent(trx, payload) {
       granted_at: consent.grantedAt, withdrawn_at: consent.withdrawnAt ?? null,
     };
   });
+  if (retainedContentIds.length) {
+    const desiredConsentIds = consentRows.map(consent => consent.consent_id);
+    const staleConsentQuery = trx.withSchema('public').table('content_consent')
+      .whereIn('content_id', retainedContentIds);
+    if (desiredConsentIds.length) staleConsentQuery.whereNotIn('consent_id', desiredConsentIds);
+    await staleConsentQuery.del();
+  }
+  if (contentRows.length) {
+    await trx.withSchema('public').table('field_content').insert(contentRows).onConflict('content_id').merge();
+  }
   if (consentRows.length) {
     await trx.withSchema('public').table('content_consent').insert(consentRows).onConflict('consent_id').merge();
   }
