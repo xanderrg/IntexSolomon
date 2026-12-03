@@ -288,21 +288,38 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
         }
 
         #mission_section {
+            --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 94%), rgb(5 69 77 / 76%) 42%, rgb(5 69 77 / 22%));
             margin: 28px auto 36px !important;
             max-width: 1240px !important;
             padding: clamp(56px, 9vw, 112px) clamp(28px, 7vw, 88px) !important;
             background-color: #155d65;
-            background-image: linear-gradient(90deg, rgb(4 54 62 / 94%), rgb(5 69 77 / 76%) 42%, rgb(5 69 77 / 22%)), url('https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1800&q=85');
+            background-image: var(--mission-photo-shade), url('https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1800&q=85');
             background-position: center;
             background-size: cover;
             border-radius: 30px;
             color: #fff;
             min-height: 620px;
+            isolation: isolate;
             overflow: hidden;
             position: relative;
         }
 
         #mission_section > * { position: relative; }
+        #mission_section > .mission-hero__photo {
+            height: 100%;
+            inset: 0;
+            object-fit: cover;
+            position: absolute;
+            width: 100%;
+            z-index: -2;
+        }
+        #mission_section:has(> .mission-hero__photo)::before {
+            background: var(--mission-photo-shade);
+            content: "";
+            inset: 0;
+            position: absolute;
+            z-index: -1;
+        }
         #mission_section .section-eyebrow { color: #9fe3ca; }
         #mission_section h1 { color: #fff; }
         #mission_get_involved_button { background: #fff; color: var(--sr-green-dark); }
@@ -594,15 +611,19 @@ main p { line-height: 1.75; }
     padding: 100px max(24px, calc((100vw - 1180px) / 2));
     width: 100%;
 }
-#mission_main_heading { font-size: clamp(3rem, 6.1vw, 6rem); max-width: 790px; }
+#mission_main_heading {
+    font-size: clamp(3rem, 6.1vw, 6rem);
+    max-width: 790px;
+    /* Reserve the removed badge's line height, padding, border, and margin. */
+    padding-block-start: calc(32px + 1.365rem);
+}
 #mission_intro_text { font-size: 1.12rem; }
 
-#legal_status_section {
-    max-width: none !important;
-    padding-bottom: 54px;
-    padding-top: 88px;
+#home_about_section {
+    background: var(--sr-sand);
+    padding: clamp(56px, 7vw, 88px) max(24px, calc((100% - 1104px) / 2));
 }
-#legal_status_section > * { margin-left: auto; margin-right: auto; max-width: 900px; }
+#home_about_section > section { padding: 0; }
 #legal_status_section .section-heading { margin-bottom: 18px; }
 #legal_status_text { font-size: 1.08rem; max-width: 900px; }
 
@@ -612,10 +633,9 @@ main p { line-height: 1.75; }
     gap: 28px 65px;
     grid-template-columns: 1fr 1fr;
     max-width: none !important;
-    padding-bottom: 100px;
-    padding-top: 72px;
+    margin-top: clamp(32px, 4vw, 56px);
 }
-#our_story_section .our-story-copy { margin-left: auto; max-width: 540px; }
+#our_story_section .our-story-copy { max-width: 540px; }
 #our_story_section .section-heading { margin-bottom: 20px; }
 #our_story_text { font-size: 1.08rem; }
 .our-story-image {
@@ -624,6 +644,9 @@ main p { line-height: 1.75; }
     object-fit: cover;
     width: min(100%, 560px);
 }
+#home_founders_section { margin-top: clamp(32px, 4vw, 56px); max-width: 760px; }
+#home_founders_heading { font-size: clamp(1.5rem, 2.8vw, 2rem); margin: 0 0 16px; }
+#home_founders_section p:last-child { margin-bottom: 0; }
 
 #pillars_section { background: #eef7f3; }
 .pillar-card { overflow: hidden; padding: 0 0 26px; }

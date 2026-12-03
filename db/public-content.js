@@ -184,6 +184,13 @@ function safeLegacyImageUrl(value) {
 async function getHomeContent(db) {
     // Always retrieve published CMS content first.
     const content = await getPublishedPageContent(db, 'home');
+    if (!content['home.hero_image']) {
+        try {
+            content['home.hero_image'] = await getPhotoUrl(db, '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc');
+        } catch (error) {
+            console.error('Unable to load the homepage hero photo:', error.message);
+        }
+    }
 
     // Default to empty lists if other data is unavailable.
     let featuredWork = [];
