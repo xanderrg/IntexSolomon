@@ -148,6 +148,26 @@
                         style="width:100%;padding:0.75rem;"
                     ><%= field.content_value || '' %></textarea>
 
+                    <input
+                        id="field-<%= field.content_id %>"
+                        name="fields[<%= field.field_key %>]"
+                        type="text"
+                        value="<%= field.content_value || '' %>"
+                        <% if (!canEditPages) { %>readonly<% } %>
+                        style="width:100%;padding:0.75rem;"
+                    >
+
+                <!-- TEXT FIELD -->
+                <% } else { %>
+
+                    <textarea
+                        id="field-<%= field.content_id %>"
+                        name="fields[<%= field.field_key %>]"
+                        rows="3"
+                        <% if (!canEditPages) { %>readonly<% } %>
+                        style="width:100%;padding:0.75rem;"
+                    ><%= field.content_value || '' %></textarea>
+
                 <% } %>
 
             </div>
