@@ -35,9 +35,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             activeInput.value = photoId;
 
-           if (activePreview && photoUrl) {
+            if (activePreview && photoUrl) {
                 activePreview.src = photoUrl;
                 activePreview.hidden = false;
+            } else if (activePreview) {
+                // Keep the selected library ID even when this browser cannot
+                // preview the original format (for example, HEIC).
+                activePreview.removeAttribute('src');
+                activePreview.hidden = true;
             }
 
             const previewFrame = document.getElementById('cms-live-preview');

@@ -14,45 +14,106 @@
     <%- include('partials/header.ejs') %>
 
     <main id="main-content" class="get-involved-main" tabindex="-1">
-        <section id="get_involved_hero_section" aria-labelledby="get_involved_main_heading">
-            <p class="section-eyebrow">Take the next step</p>
-            <h1 id="get_involved_main_heading" class="dynamic-data" data-dynamic-field="get_involved.heading">Get involved with Solomon Rise &amp; Care</h1>
+        <% const hasHeroPhoto = typeof heroPhotoUrl === 'string' && heroPhotoUrl.length > 0; %>
+        <section id="get_involved_hero_section" aria-labelledby="get_involved_main_heading"<% if (hasHeroPhoto) { %> class="impact-hero--with-photo"<% } %>>
+            <% if (hasHeroPhoto) { %>
+                <img class="impact-hero__photo" src="<%= heroPhotoUrl %>" alt="" fetchpriority="high">
+            <% } %>
+            <h1 id="get_involved_main_heading" class="dynamic-data" data-dynamic-field="get_involved.heading">Take the next step</h1>
             <p id="get_involved_intro_text" class="dynamic-data" data-dynamic-field="get_involved.introduction">Whether you are interested in giving, a university project, sharing expertise, or exploring a partnership, there are many ways to support SR&amp;C’s work alongside communities in Solomon Islands.</p>
         </section>
 
+        <nav class="page-section-nav" aria-label="On this page">
+            <div class="page-section-nav__inner">
+                <a href="#ways_to_get_involved_section">Ways to take part</a>
+                <a href="#university_projects_section">Student projects</a>
+                <a href="#inquiry_form_section">Contact</a>
+            </div>
+        </nav>
+
         <section id="ways_to_get_involved_section" aria-labelledby="ways_to_get_involved_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Ways to contribute</p>
                 <h2 id="ways_to_get_involved_heading" class="dynamic-data" data-dynamic-field="get_involved.ways_heading">Find a way to take part</h2>
                 <p id="ways_to_get_involved_intro" class="dynamic-data" data-dynamic-field="get_involved.ways_introduction">Tell us what you are interested in, and we can start a conversation about how it may fit SR&amp;C’s priorities.</p>
             </div>
 
-            <div id="involvement_options" class="involvement-card-grid">
+            <div class="involvement-carousel">
+                <div class="involvement-carousel__toolbar">
+                    <p id="involvement_carousel_status" class="involvement-carousel__status" role="status" aria-live="polite" aria-atomic="true">Option 1 of 4: Give or provide support</p>
+                    <div class="involvement-carousel__controls" role="group" aria-label="Ways to take part carousel controls">
+                        <button class="button button--secondary" type="button" data-involvement-previous aria-label="Previous way to take part" aria-controls="involvement_options" aria-disabled="true">←</button>
+                        <button class="button button--secondary" type="button" data-involvement-next aria-label="Next way to take part" aria-controls="involvement_options">→</button>
+                    </div>
+                </div>
+                <div id="involvement_options" class="involvement-carousel__track" role="region" aria-label="Ways to take part" aria-describedby="involvement_carousel_help" tabindex="0">
+                <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="giving_option_heading">
                 <article id="giving_option" class="involvement-card">
-                    <p class="involvement-card__number">01</p>
-                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.giving.heading">Give or provide support</h3>
-                    <p class="dynamic-data" data-dynamic-field="get_involved.options.giving.description">Financial and in-kind support can help SR&amp;C continue work in education, essential needs, and local job creation. Get in touch to discuss giving options and current priorities.</p>
-                    <a href="/get_involved?type=donor#inquiry_form_section">Ask about giving <span aria-hidden="true">→</span></a>
+                    <!-- The Home Construction photo is resolved from photo_library and served from S3. -->
+                    <img class="involvement-card__image" src="<%= givingPhotoUrl || 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85' %>" alt="Home construction work supported by SR&amp;C" loading="lazy" decoding="async">
+                    <h3 id="giving_option_heading" class="dynamic-data" data-dynamic-field="get_involved.options.giving.heading">Give or provide support</h3>
+                    <p class="involvement-card__summary">Support work in education, essential needs, and local job creation.</p>
+                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle data-closed-label="Explore giving" data-open-label="Hide giving details" aria-expanded="false" aria-controls="giving_option_details">
+                        <span data-involvement-toggle-label>Explore giving</span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
+                    </button>
+                    <div id="giving_option_details" class="involvement-card__details" role="region" aria-labelledby="giving_option_heading" hidden>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.options.giving.description">Financial and in-kind support can help SR&amp;C continue work in education, essential needs, and local job creation. Get in touch to discuss giving options and current priorities.</p>
+                        <a class="button button--primary involvement-card__button" href="/get_involved?type=donor#inquiry_form_section" aria-label="Contact us about giving options">Contact us <span aria-hidden="true">→</span></a>
+                    </div>
                 </article>
+                </div>
+                <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="partnership_option_heading">
                 <article id="partnership_option" class="involvement-card">
-                    <p class="involvement-card__number">02</p>
-                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.partnership.heading">Explore a partnership</h3>
-                    <p class="dynamic-data" data-dynamic-field="get_involved.options.partnership.description">Organizations and community groups can explore a partnership that supports SR&amp;C’s mission and responds to local priorities.</p>
-                    <a href="/get_involved?type=business#inquiry_form_section">Explore a partnership <span aria-hidden="true">→</span></a>
+                    <!-- The IMG_3438 photo is resolved from photo_library and served from S3. -->
+                    <img class="involvement-card__image" src="<%= partnershipPhotoUrl || 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85' %>" alt="Community project supported by SR&amp;C" loading="lazy" decoding="async">
+                    <h3 id="partnership_option_heading" class="dynamic-data" data-dynamic-field="get_involved.options.partnership.heading">Explore a partnership</h3>
+                    <p class="involvement-card__summary">Partner with SR&amp;C to support community priorities.</p>
+                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle data-closed-label="Explore partnership" data-open-label="Hide partnership details" aria-expanded="false" aria-controls="partnership_option_details">
+                        <span data-involvement-toggle-label>Explore partnership</span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
+                    </button>
+                    <div id="partnership_option_details" class="involvement-card__details" role="region" aria-labelledby="partnership_option_heading" hidden>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.options.partnership.description">Organizations and community groups can explore a partnership that supports SR&amp;C’s mission and responds to local priorities.</p>
+                        <a class="button button--primary involvement-card__button" href="/get_involved?type=business#inquiry_form_section" aria-label="Contact us about a partnership">Contact us <span aria-hidden="true">→</span></a>
+                    </div>
                 </article>
+                </div>
+                <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="expertise_option_heading">
                 <article id="expertise_option" class="involvement-card">
-                    <p class="involvement-card__number">03</p>
-                    <h3 class="dynamic-data" data-dynamic-field="get_involved.options.expertise.heading">Share your skills</h3>
-                    <p class="dynamic-data" data-dynamic-field="get_involved.options.expertise.description">Offer relevant experience, mentoring, or professional expertise to support SR&amp;C’s programs and emerging initiatives.</p>
-                    <a href="/get_involved?type=volunteer%2Fmentor#inquiry_form_section">Offer your expertise <span aria-hidden="true">→</span></a>
+                    <!-- The small business class photo is resolved from photo_library and served from S3. -->
+                    <img class="involvement-card__image" src="<%= skillsPhotoUrl || 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85' %>" alt="Participants taking part in a small business class" loading="lazy" decoding="async">
+                    <h3 id="expertise_option_heading" class="dynamic-data" data-dynamic-field="get_involved.options.expertise.heading">Share your skills</h3>
+                    <p class="involvement-card__summary">Offer relevant experience, mentoring, or professional expertise.</p>
+                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle data-closed-label="Explore sharing skills" data-open-label="Hide skills details" aria-expanded="false" aria-controls="expertise_option_details">
+                        <span data-involvement-toggle-label>Explore sharing skills</span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
+                    </button>
+                    <div id="expertise_option_details" class="involvement-card__details" role="region" aria-labelledby="expertise_option_heading" hidden>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.options.expertise.description">Offer relevant experience, mentoring, or professional expertise to support SR&amp;C’s programs and emerging initiatives.</p>
+                        <a class="button button--primary involvement-card__button" href="/get_involved?type=volunteer%2Fmentor#inquiry_form_section" aria-label="Contact us about sharing your skills">Contact us <span aria-hidden="true">→</span></a>
+                    </div>
                 </article>
+                </div>
+                <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="university_option_heading">
+                <article id="university_option" class="involvement-card">
+                    <!-- Education - 2 is the default image; editors can replace it from the photo library. -->
+                    <img class="involvement-card__image" src="<%= universityPhotoUrl || 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85' %>" alt="Education activity for university project opportunities" loading="lazy" decoding="async">
+                    <h3 id="university_option_heading" class="dynamic-data" data-dynamic-field="get_involved.options.university.heading">University student projects</h3>
+                    <p class="involvement-card__summary">Explore projects aligned with community needs and student skills.</p>
+                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle data-closed-label="Explore student projects" data-open-label="Hide project details" aria-expanded="false" aria-controls="university_option_details">
+                        <span data-involvement-toggle-label>Explore student projects</span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
+                    </button>
+                    <div id="university_option_details" class="involvement-card__details" role="region" aria-labelledby="university_option_heading" hidden>
+                        <p class="dynamic-data" data-dynamic-field="get_involved.options.university.description">Review published university project opportunities and submit a proposal for one that fits your skills and interests.</p>
+                        <a class="button button--primary involvement-card__button" href="#university_projects_section">View university projects <span aria-hidden="true">→</span></a>
+                    </div>
+                </article>
+                </div>
+                </div>
+                <p id="involvement_carousel_help" class="visually-hidden">On smaller screens, use the previous and next buttons or scroll horizontally to view each option.</p>
             </div>
         </section>
 
         <!-- Leadership section moved from Home & About; uncomment when the team is ready to publish it here.
         <section id="leadership_section" aria-labelledby="leadership_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">The people behind the work</p>
                 <h2 id="leadership_main_heading">Leadership</h2>
                 <p id="leadership_intro_text" class="dynamic-data" data-dynamic-field="leadership.introduction">[PLACEHOLDER: Introduce SR&amp;C’s board and leadership team.]</p>
             </div>
@@ -74,8 +135,7 @@
 
         <section id="university_projects_section" aria-labelledby="university_projects_heading">
             <div class="university-project-panel">
-                <p class="section-eyebrow">For students and educators</p>
-                <h2 id="university_projects_heading" class="dynamic-data" data-dynamic-field="get_involved.university_projects.heading">University and student projects</h2>
+                <h2 id="university_projects_heading" class="dynamic-data" data-dynamic-field="get_involved.university_projects.heading">Explore university projects</h2>
                 <p id="university_projects_description" class="dynamic-data" data-dynamic-field="get_involved.university_projects.description">SR&amp;C welcomes conversations about projects that align with community needs and the organization’s priorities. A project’s scope, timeline, data access, and expected deliverables should be agreed with SR&amp;C before work begins.</p>
                 <div class="university-project-areas">
                     <article>
@@ -94,11 +154,19 @@
                 <div class="university-opportunity-list" aria-labelledby="university_opportunities_heading">
                     <h3 id="university_opportunities_heading">Current student opportunities</h3>
                     <% if (universityProjects && universityProjects.length) { %>
-                        <div class="university-opportunity-grid">
-                            <% universityProjects.forEach(function(project) { %>
+                        <% if (universityProjects.length > 1) { %>
+                            <div class="university-opportunity-controls" role="group" aria-label="University opportunity carousel controls">
+                                <button type="button" class="button button--secondary" data-opportunity-previous aria-label="Previous opportunity" aria-controls="university_opportunity_track" aria-disabled="true">←</button>
+                                <button type="button" class="button button--secondary" data-opportunity-next aria-label="Next opportunity" aria-controls="university_opportunity_track">→</button>
+                            </div>
+                            <p id="university_opportunity_status" class="university-opportunity-status" role="status" aria-live="polite" aria-atomic="true">Opportunity 1 of <%= universityProjects.length %></p>
+                        <% } %>
+                        <div id="university_opportunity_track" class="university-opportunity-track" role="region" aria-label="Published university project opportunities"<% if (universityProjects.length > 1) { %> aria-describedby="university_opportunities_help" tabindex="0"<% } %>>
+                            <% universityProjects.forEach(function(project, index) { %>
+                                <div class="university-opportunity-slide" role="group" aria-roledescription="slide" aria-labelledby="university_opportunity_title_<%= index %>">
                                 <article class="university-opportunity-card">
                                     <p class="content-tag"><%= project.univ_project_pillar %></p>
-                                    <h4><%= project.univ_project_title %></h4>
+                                    <h4 id="university_opportunity_title_<%= index %>"><%= project.univ_project_title %></h4>
                                     <p><%= project.univ_project_desc %></p>
                                     <button
                                         class="button university-opportunity-card__button"
@@ -111,16 +179,19 @@
                                         Submit a proposal
                                     </button>
                                 </article>
+                                </div>
                             <% }); %>
                         </div>
+                        <% if (universityProjects.length > 1) { %>
+                            <p id="university_opportunities_help" class="university-opportunity-help">Use the previous and next buttons, or focus the opportunities and scroll horizontally.</p>
+                        <% } %>
                     <% } else { %>
                         <p class="university-opportunity-empty">There are no published student opportunities right now. Please check back later.</p>
                     <% } %>
                 </div>
                 <form id="universityProposalForm" class="university-proposal-form" hidden enctype="multipart/form-data" novalidate>
                     <input id="proposalProjectId" type="hidden" name="univ_project_id">
-                    <p class="section-eyebrow">Student application</p>
-                    <h3 id="university_proposal_heading">Submit a project proposal</h3>
+                    <h3 id="university_proposal_heading" tabindex="-1">Submit a project proposal</h3>
                     <p class="content-note">[PLACEHOLDER: We will decide together what your proposal document should include.]</p>
                     <div class="university-proposal-project" aria-live="polite">
                         <p><strong>Opportunity:</strong> <span id="proposalProjectTitle"></span></p>
@@ -177,8 +248,7 @@
 
         <section id="inquiry_form_section" aria-labelledby="inquiry_form_heading">
             <div class="inquiry-placeholder">
-                <p class="section-eyebrow">Start a conversation</p>
-                <h2 id="inquiry_form_heading" class="dynamic-data" data-dynamic-field="get_involved.inquiry_heading">Tell us how you would like to get involved</h2>
+                <h2 id="inquiry_form_heading" class="dynamic-data" data-dynamic-field="get_involved.inquiry_heading">Contact SR&amp;C</h2>
                 <p id="inquiry_form_intro">Choose the inquiry type that best describes you. We’ll show the fields for that type.</p>
 
                 <div class="inquiry-type-step">
@@ -195,6 +265,7 @@
                     </label>
                     <p id="inquiry_type_help" class="content-note">The inquiry fields will appear after you make a selection.</p>
                 </div>
+                <p id="inquiryTypeStatus" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
 
                 <form id="inquiryForm" hidden>
                     <p id="formPreviewNote" class="form-preview-note" role="status">An asterisk marks a required field. Permission to contact SR&amp;C is also required to submit this form.</p>
@@ -297,6 +368,9 @@
         </section>
     </main>
     <script src="/get-involved.js"></script>
+    <script src="/involvement-cards.js"></script>
+    <script src="/involvement-carousel.js"></script>
+    <script src="/university-opportunity-carousel.js"></script>
     <script src="/university-proposal.js"></script>
     <%- include('partials/footer.ejs') %>
 </body>

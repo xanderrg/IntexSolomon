@@ -19,8 +19,6 @@
     <main id="main-content" class="admin-main" tabindex="-1">
 
         <header class="admin-intro">
-            <p class="section-eyebrow">Content management</p>
-
             <h1>
                 Page Details:
                 <%= page.page_name.replace(/_/g, ' ') %>
@@ -131,13 +129,14 @@
                  style="margin-bottom: 1.5rem;">
 
                 <!-- Field Label -->
+                <% const fieldLabel = field.label || field.field_key.replace(/\./g, ' → ').replace(/_/g, ' '); %>
+                <% if (field.content_type === 'image') { %>
+                <h3 id="field-label-<%= field.content_id %>"><%= fieldLabel %></h3>
+                <% } else { %>
                 <label for="field-<%= field.content_id %>">
-                    <strong>
-                        <%= field.field_key
-                            .replace(/\./g, ' → ')
-                            .replace(/_/g, ' ') %>
-                    </strong>
+                    <strong><%= fieldLabel %></strong>
                 </label>
+                <% } %>
 
                 <!-- Field Type -->
                 <p class="admin-role-note">
@@ -181,6 +180,7 @@
                         <button
                             type="button"
                             class="button button--secondary cms-choose-photo"
+                            aria-label="Choose image for <%= fieldLabel %>"
                             data-photo-input="photo-<%= field.content_id %>"
                             data-preview-id="preview-<%= field.content_id %>"
                         >
@@ -268,7 +268,7 @@
                     class="cms-photo-option"
                     data-photo-id="<%= photo.photoId %>"
                     data-photo-url="<%= photo.previewUrl || '' %>"
-                    <% if (!photo.previewUrl) { %>disabled<% } %>
+                    <% if (photo.selectable === false) { %>disabled<% } %>
                 >
 
                     <% if (photo.previewUrl) { %>

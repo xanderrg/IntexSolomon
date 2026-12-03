@@ -24,7 +24,7 @@ document.querySelectorAll('[data-apply-project]').forEach((button) => {
         showProposalStatus('');
         proposalForm.hidden = false;
         proposalForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        document.getElementById('proposalFirstName')?.focus({ preventScroll: true });
+        document.getElementById('university_proposal_heading')?.focus({ preventScroll: true });
     });
 });
 

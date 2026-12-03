@@ -14,14 +14,12 @@
     <%- include('../partials/header.ejs') %>
     <main id="main-content" class="reports-main" tabindex="-1">
         <section class="reports-intro" aria-labelledby="reports-heading">
-            <p class="section-eyebrow"><a href="/#accountability_section">Transparency</a> / Reports</p>
             <h1 id="reports-heading"><%= typeConfig.title %></h1>
             <p><%= typeConfig.intro %></p>
         </section>
 
         <section class="reports-list" aria-labelledby="reports-list-heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Reports library</p>
                 <h2 id="reports-list-heading">Available reports</h2>
             </div>
             <% if (!reportsAvailable) { %>
@@ -33,7 +31,6 @@
                         <div class="impact-grid reports-grid">
                             <% yearGroup.reports.forEach(function(report) { %>
                                 <article class="impact-card report-card" id="report_card_<%= report.report_id %>">
-                                    <p class="section-eyebrow"><%= typeConfig.title.replace(/ reports?$/i, '') %> report</p>
                                     <h4><%= report.title %></h4>
                                     <a class="button button--primary report-open-link"
                                        href="/reports/<%= type %>/<%= report.report_id %>"
