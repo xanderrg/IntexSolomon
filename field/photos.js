@@ -54,6 +54,38 @@ async function savePhoto(db, { revision, photo, bytes, subject }) {
   });
 }
 
+async function saveAdminPhoto(trx, { revision, photo, bytes }) {
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const key = 'field-photos/' + revision + '/' + photo + '.jpg';
+  if (!await putPhoto(key, bytes, digest)) throw new Error('Photo upload could not be confirmed.');
+  const [libraryPhoto] = await trx.withSchema('public').table('photo_library')
+    .insert({ s3_file_key: key }).returning('photo_id');
+  await trx.withSchema('field_app').table('photo').insert({
+    revision_id: revision, id: photo, jpeg: null, sha256: digest, photo_library_id: libraryPhoto.photo_id,
+  });
+  return photo;
+}
+
+async function clonePhotoToRevision(trx, { fromRevision, toRevision, photo }) {
+  const { rows } = await query(trx, `SELECT p.id, p.jpeg, p.sha256, p.photo_library_id, library.s3_file_key
+    FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+    WHERE p.revision_id = $1 AND p.id = $2 FOR SHARE OF p`, [fromRevision, photo]);
+  const existing = rows[0];
+  if (!existing) throw new Error('The report photo is no longer available.');
+  let photoLibraryId = null;
+  if (existing.photo_library_id != null) {
+    if (!existing.s3_file_key) throw new Error('The report photo is missing its storage key.');
+    const [libraryPhoto] = await trx.withSchema('public').table('photo_library')
+      .insert({ s3_file_key: existing.s3_file_key }).returning('photo_id');
+    photoLibraryId = libraryPhoto.photo_id;
+  }
+  await trx.withSchema('field_app').table('photo').insert({
+    revision_id: toRevision, id: existing.id, jpeg: existing.jpeg,
+    sha256: existing.sha256, photo_library_id: photoLibraryId,
+  });
+  return existing.id;
+}
+
 async function readPhoto(row) {
   if (row.jpeg) return row.jpeg;
   const { client, bucket, sdk } = storage();
@@ -63,4 +95,4 @@ async function readPhoto(row) {
   return Buffer.from(await object.Body.transformToByteArray());
 }
 
-module.exports = { savePhoto, readPhoto };
+module.exports = { savePhoto, saveAdminPhoto, clonePhotoToRevision, readPhoto };
