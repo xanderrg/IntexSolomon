@@ -1,4 +1,5 @@
 const query = require('./query');
+const monitoredTransaction = require('./monitoredTransaction');
 
 const siteDetails = `
   SELECT w.id::text, w.kind, COALESCE(p.project_name, b.business_name, w.name) AS name,
@@ -67,7 +68,7 @@ async function getSetup(db, staff, sessionUntil) {
 }
 
 async function createBusiness(db, staff, { id, name, lat, lon }) {
-  return db.transaction(async trx => {
+  return monitoredTransaction(db, async trx => {
     // Existing business IDs are entered manually. Serialize allocation with other inserts.
     await trx.raw('LOCK TABLE public.businesses IN SHARE ROW EXCLUSIVE MODE');
     const existing = await trx.withSchema('public').table('businesses')
@@ -88,11 +89,11 @@ async function createBusiness(db, staff, { id, name, lat, lon }) {
     }).returning('id');
     const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
     return result.rows[0];
-  });
+  }, 'create_field_business');
 }
 
 async function createProject(db, staff, { id, name, description, projectType, lat, lon }) {
-  return db.transaction(async trx => {
+  return monitoredTransaction(db, async trx => {
     const types = () => trx.withSchema('public').table('project_type');
     const type = await types().where('project_type_id', projectType).first('project_type_name');
     if (!type || type.project_type_name === 'Business') return null;
@@ -126,7 +127,7 @@ async function createProject(db, staff, { id, name, description, projectType, la
     }).returning('id');
     const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
     return result.rows[0];
-  });
+  }, 'create_field_project');
 }
 
 const legacyKeys = new Map([

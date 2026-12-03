@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { logDatabaseError } =
     require("./db/databaseLogger");
+const { fieldRequest } = require('./db/databaseLogger');
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
 
 const REPORT_TYPES = {
@@ -595,6 +596,7 @@ if (!missingFieldSettings.length) {
     // Elastic Beanstalk terminates HTTPS at the proxy. Field cookies follow the
     // public origin even when NODE_ENV has not been set to production.
     if (new URL(process.env.APP_ORIGIN).protocol === 'https:') app.set('trust proxy', 1);
+    app.use(['/fieldapp', '/admin/field-records'], fieldRequest);
     const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
     app.use('/admin/field-records', fieldReview);
