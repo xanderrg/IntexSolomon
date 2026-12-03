@@ -769,6 +769,17 @@ main p { line-height: 1.75; }
     width: 100%;
     z-index: -1;
 }
+.impact-hero__photo.cms-image-placeholder {
+    align-items: center;
+    background-color: var(--sr-green-dark);
+    background-position: center;
+    background-size: cover;
+    color: var(--sr-paper);
+    display: grid;
+    font-weight: 700;
+    justify-items: center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
+}
 .impact-hero--with-photo :is(h1, p) { color: var(--sr-paper); }
 
 .page-section-nav {
