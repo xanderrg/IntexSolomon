@@ -1055,3 +1055,15 @@ main:focus { outline: none; }
     .reports-main > section { padding-left: 20px; padding-right: 20px; }
     .report-pdf-viewer { min-height: 70vh; }
 }
+
+.cms-image-preview {
+    display: block;
+    max-width: 320px;
+    max-height: 240px;
+    object-fit: contain;
+    margin: 0.75rem 0;
+}
+
+.cms-image-preview[hidden] {
+    display: none;
+}
