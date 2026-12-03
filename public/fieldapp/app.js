@@ -124,6 +124,8 @@ async function sync() {
           await putProfile(profile);
           if (form) form.hidden = true;
         }
+      } else if (error.code === 'field_link_missing') {
+        status.textContent = 'Report kept on this device. Ask an administrator to link your staff account or site to the shared database, then retry sync.';
       } else if (profile) {
         status.textContent += ' Sync will retry when a connection is available.';
       }
