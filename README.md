@@ -170,7 +170,7 @@ cleanup of expired session rows and orphaned incomplete uploads.
   The field cookie lasts up to 90 days. The admin cookie lasts eight hours and
   has a separate sign-in. Use a device passcode. The app cannot revoke downloads
   on a device that stays offline or recover storage the browser or user clears.
-- On reconnect, the client checks the active account and uploads only its queued
+- After reconnecting, select **Sync now**. The client checks the active account and uploads only its queued
   entries. Open Saved records from the hamburger menu to continue a draft or edit a queued record. Editing moves it back to drafts until it is saved again. Metadata and individual photos use stable IDs. Review starts after
   all photos are received. A retry may resend a photo, but cannot create duplicates.
 - The field form shows sites by type on a map, with a list available when the map cannot load. New business creation requires a connection. For conflict testing,
@@ -184,7 +184,7 @@ cleanup of expired session rows and orphaned incomplete uploads.
 
 Sign in on Wi-Fi and check **Ready offline**. Enable airplane mode, reopen the
 bookmark, and save ten reports with photos. Close and reopen the app again.
-Reconnect, interrupt one upload, then retry. Confirm the administrator sees
+Reconnect, select **Sync now**, interrupt one upload, then retry. Confirm the administrator sees
 ten complete reports without duplicates. Separately, download the same report
 to two phones signed into the same field account, edit both offline, and
 confirm the later upload appears as a conflict. Expire a field session and

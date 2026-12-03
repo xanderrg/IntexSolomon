@@ -42,7 +42,7 @@ const syncButton = $('#sync');
 const savedStatus = $('#saved-status');
 
 async function renderSaved() {
-  const records = (await getRecords()).filter(record => record.owner === profile?.owner);
+  const records = (await getRecords()).filter(record => record.owner === profile?.owner && record.state !== 'received');
   syncButton.hidden = !profile || profile.preview;
   $('#sign-out').hidden = !offlineReady() || profile.preview;
   for (const [drafts, selector, emptyMessage] of [
@@ -68,7 +68,6 @@ async function renderSaved() {
           422: 'Report details need correction',
         })[record.errorStatus] || 'Needs staff help',
         queued: uploading ? 'Syncing' : 'Waiting to sync',
-        received: record.reviewStatus ? 'Received · ' + record.reviewStatus : 'Received',
       };
       const label = states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
@@ -103,7 +102,7 @@ async function openSaved() {
   }
 }
 
-async function sync({ loadOnly = false } = {}) {
+async function refreshWorkspace({ upload = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
     const originalOwner = profile?.owner;
@@ -121,8 +120,9 @@ async function sync({ loadOnly = false } = {}) {
         location.replace('/fieldapp/');
         return;
       }
-      if (!loadOnly) {
+      if (upload) {
         result = await syncOutbox(setup);
+        if (result.failure) throw result.failure;
         if (result.blocked) status.textContent += ' Some reports need attention and are still on this device.';
       }
     } catch (error) {
@@ -169,7 +169,10 @@ async function syncNow() {
   syncButton.textContent = 'Syncing…';
   savedStatus.textContent = 'Checking saved reports…';
   try {
-    const result = await sync();
+    // An automatic workspace refresh may already be running. Wait for it, then
+    // start a separate request that explicitly authorizes uploading the queue.
+    if (syncing) await syncing;
+    const result = await refreshWorkspace({ upload: true });
     if (!result) return;
     const records = (await getRecords()).filter(record => record.owner === profile?.owner);
     const messages = [];
@@ -180,6 +183,7 @@ async function syncNow() {
     if (records.some(record => record.state === 'queued')) {
       messages.push('Some reports are still waiting or syncing. Check again in a moment.');
     }
+    if (result.failure) messages.push(status.textContent);
     if (!messages.length) messages.push('No reports waiting to sync. Open a draft and use Save to Sync to queue it.');
     savedStatus.textContent = messages.join(' ');
   } catch {
@@ -628,11 +632,9 @@ async function initializeForm() {
     submitting = true;
     try {
       await writes.catch(() => {});
-      // Commit to the outbox before attempting the network or leaving this form.
+      // Save locally even on Wi-Fi. Only the drawer's Sync now button uploads.
       await writeDraft({ ...item, state: 'queued' });
       queued = true;
-      const worker = registration || await navigator.serviceWorker.getRegistration('/fieldapp/');
-      try { if (!profile.preview) await worker?.sync?.register('srca-field-outbox'); } catch { /* Reopening the app also triggers sync. */ }
       location.assign('/fieldapp/#saved');
     } catch {
       message.textContent = queued ? 'Record queued. Open Saved records to sync.' : 'Could not queue the record. Check storage or whether it is open in another tab.';
@@ -655,7 +657,7 @@ async function start() {
   if (bootstrap) {
     login.hidden = true;
     status.textContent = 'Loading the field form…';
-    await sync({ loadOnly: true });
+    await refreshWorkspace();
   } else {
     showReadiness();
   }
@@ -686,10 +688,14 @@ async function start() {
     }
   };
   if (location.hash === '#saved' || params.get('view') === 'saved') await openSaved();
-  if (navigator.onLine && offlineReady() && !profile.preview) void sync().catch(() => {});
-  window.addEventListener('online', sync);
-  window.addEventListener('pageshow', event => { if (event.persisted && navigator.onLine) sync(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) sync(); });
+  // Connectivity and page events refresh assignments and sign-in only.
+  const refreshIfOnline = () => {
+    if (navigator.onLine && !profile?.preview) void refreshWorkspace().catch(() => {});
+  };
+  if (!bootstrap && offlineReady()) refreshIfOnline();
+  window.addEventListener('online', refreshIfOnline);
+  window.addEventListener('pageshow', event => { if (event.persisted) refreshIfOnline(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfOnline(); });
   if (navigator.storage?.persist && profile) {
     navigator.storage.persist().catch(() => { /* Offline storage still works when persistence is unavailable. */ });
   }
