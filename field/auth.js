@@ -37,7 +37,6 @@ module.exports = function createAuth(db, env) {
   if ((!secure && (env.NODE_ENV === 'production' || new URL(origin).hostname !== 'localhost')) ||
       !provider.startsWith('https:')) throw new Error('HTTPS is required outside localhost.');
 
-  const store = new PostgresSessions(db);
   const wrap = (method, req) => new Promise((resolve, reject) => req.session[method](error => error ? reject(error) : resolve()));
   const stateMatches = (candidate, expected) => {
     if (typeof candidate !== 'string') return false;
@@ -59,8 +58,10 @@ module.exports = function createAuth(db, env) {
     }
   };
   const cookieSettings = { httpOnly: true, secure, sameSite: 'lax' };
+  // express-session sets a session generator on the store for each middleware.
+  // Use distinct store instances so each generator keeps its own cookie path.
   const sessions = (path, name) => session({
-    name, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
+    name, secret: SESSION_SECRET, store: new PostgresSessions(db), resave: false, saveUninitialized: false,
     cookie: { ...cookieSettings, path, maxAge: 15 * 60_000 }
   });
 
