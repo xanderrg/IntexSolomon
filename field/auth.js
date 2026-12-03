@@ -87,14 +87,15 @@ module.exports = function createAuth(db, env) {
 
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
-      `SELECT s.subject, s.display_name, s.field_access, LOWER(TRIM(e.admin_role)) AS admin_role
+      `SELECT s.subject, s.display_name, s.field_access, e.account_status, LOWER(TRIM(e.admin_role)) AS admin_role
        FROM field_app.staff s JOIN public.employees e
          ON e.employee_id = s.employee_id AND e.cognito_sub = $1
        WHERE s.subject = $1 AND s.active`,
       [subject]
     );
     const staff = rows[0];
-    return (kind === 'field' ? staff?.field_access : staff?.admin_role === 'admin') ? staff : null;
+    return staff?.account_status === 'approved' &&
+      (kind === 'field' ? staff.field_access : staff.admin_role === 'admin') ? staff : null;
   }
 
   // Keep foreground and background sync from rotating the same refresh token concurrently.

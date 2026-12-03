@@ -27,6 +27,7 @@ function getReportsS3Client() {
 
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
+const createAdminWorkspace = require('./admin-workspace-routes');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
 
@@ -127,11 +128,11 @@ async function requireLogin(req, res, next){
     }
     try {
         const employee = await db('employees')
-            .select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role')
+            .select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role', 'account_status')
             .where({ employee_id: employeeId })
             .first();
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.status(403).render('admin/forbidden.ejs');
         }
         req.employee = employee;
@@ -260,7 +261,6 @@ function projectTypeNotice(code) {
 
 const adminResources = {
     'project-types': { table: 'project_type', id: 'project_type_id', title: 'Project types', singular: 'project type', editRoles: ['admin', 'editor'] },
-    employees: { table: 'employees', id: 'employee_id', title: 'Employees', singular: 'employee', editRoles: ['admin'] },
     projects: { table: 'projects', id: 'project_id', title: 'Projects', singular: 'project', editRoles: ['admin', 'editor'] },
     businesses: { table: 'businesses', id: 'business_id', title: 'Businesses', singular: 'business', editRoles: ['admin', 'editor'] },
     partners: { table: 'partners', id: 'partner_id', title: 'Partners', singular: 'partner', editRoles: ['admin', 'editor'] },
@@ -881,10 +881,10 @@ app.get('/admin/auth/callback', async (req, res) => {
         if (!userInfoResponse.ok) throw new Error('The identity provider could not verify this account.');
         const userInfo = await userInfoResponse.json();
         const employee = db && userInfo.sub
-            ? await db('employees').select('employee_id', 'admin_role').where({ cognito_sub: userInfo.sub }).first()
+            ? await db('employees').select('employee_id', 'admin_role', 'account_status').where({ cognito_sub: userInfo.sub }).first()
             : null;
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.redirect('/admin/login?error=access');
         }
 
@@ -916,6 +916,16 @@ app.post('/admin/logout', requireLogin, requireAdminCsrf, async (req, res) => {
         return res.redirect('/admin/login');
     });
 });
+
+// Role-specific admin pages use the same Cognito-backed session, mounted after
+// the public login and logout endpoints so those remain reachable.
+app.use('/admin', createAdminWorkspace({
+    db,
+    requireLogin,
+    requireAdminRoles,
+    requireAdminCsrf,
+    csrfToken: ensureAdminCsrfToken
+}));
 
 async function formOptionsFor(resource) {
     const options = {};
@@ -1527,11 +1537,31 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
             )
             .orderBy('p.page_id');
 
+        let approvedGallery = [];
+        let galleryLoadError = false;
+        try {
+            approvedGallery = await db('field_content as fc')
+                .leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
+                .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
+                .where('fc.approval_status', 'approved')
+                .select('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
+                .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
+                .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
+                .havingRaw('count(cc.consent_id) > 0 AND count(cc.withdrawn_at) = 0')
+                .orderBy('fc.content_id', 'desc');
+        } catch (galleryError) {
+            galleryLoadError = true;
+            console.error('Unable to load approved content gallery:', galleryError.message);
+        }
+
         return res.render('admin-pages.ejs', {
             pages,
+            approvedGallery,
+            galleryLoadError,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
+            csrfToken: ensureAdminCsrfToken(req),
             adminError: null
         });
 
@@ -1540,9 +1570,12 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
 
         return res.status(503).render('admin-pages.ejs', {
             pages: [],
+            approvedGallery: [],
+            galleryLoadError: false,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
+            csrfToken: ensureAdminCsrfToken(req),
             adminError: 'Unable to load website pages.'
         });
     }

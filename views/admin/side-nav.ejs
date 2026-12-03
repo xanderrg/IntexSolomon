@@ -1,0 +1,24 @@
+<aside class="admin-side-nav" aria-label="Admin pages">
+  <div class="admin-side-nav__identity">
+    <span>SR&amp;C</span>
+    <strong>Workspace</strong>
+  </div>
+  <nav>
+    <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
+    <% if (String(currentRole).toLowerCase() === 'admin') { %>
+      <a class="<%= activePage === 'users' ? 'is-active' : '' %>" href="/admin/users">Users</a>
+    <% } %>
+    <a class="<%= activePage === 'inquiries' ? 'is-active' : '' %>" href="/admin/inquiries">Inquiries</a>
+    <a class="<%= activePage === 'field-reports' ? 'is-active' : '' %>" href="/admin/field-reports">Field Reports</a>
+    <a class="<%= activePage === 'stories-photos' ? 'is-active' : '' %>" href="/admin/stories-photos">Stories/Photos</a>
+    <a class="<%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
+  </nav>
+  <div class="admin-side-nav__footer">
+    <span><%= currentEmployee.emp_first_name %> <%= currentEmployee.emp_last_name %></span>
+    <span><%= currentRole %></span>
+    <form action="/admin/logout" method="post">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit">Sign out</button>
+    </form>
+  </div>
+</aside>

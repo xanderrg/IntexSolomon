@@ -5,10 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/admin-workspace.css">
     <title>Manage Website Pages | Solomon Rise &amp; Care</title>
 </head>
-<body>
+<body class="admin-site">
     <%- include('partials/header.ejs') %>
+    <div class="admin-workspace">
+    <%- include('admin/side-nav.ejs', { activePage: 'page-editor', currentRole, currentEmployee, csrfToken }) %>
 
     <main id="main-content" class="admin-main" tabindex="-1">
         <header class="admin-intro">
@@ -71,7 +74,7 @@
                                     <td>
                                         <a class="admin-action-link"
                                            href="/admin/pages/<%= encodeURIComponent(page.page_name) %>">
-                                            <%= canEditPages ? 'Edit Page' : 'View Page' %>
+                                            <%= canEditPages ? 'Open Page Editor' : 'View Page' %>
                                         </a>
                                     </td>
                                 </tr>
@@ -85,8 +88,23 @@
                 </div>
             <% } %>
         </section>
+        <section class="admin-panel" aria-labelledby="approved-gallery-heading">
+            <div class="admin-panel__heading">
+                <div><p class="section-eyebrow">Consent-cleared content</p><h2 id="approved-gallery-heading">Approved stories and photos</h2>
+                    <p>These items have review approval and current consent. They are ready for placement when the inline editor is connected.</p></div>
+            </div>
+            <% if (galleryLoadError) { %><p class="admin-notice">The approved gallery is unavailable until the admin workspace migration is applied.</p>
+            <% } else if (approvedGallery.length) { %>
+                <div class="admin-gallery-grid"><% approvedGallery.forEach(item => { %><article class="admin-gallery-card">
+                    <p class="section-eyebrow"><%= item.photo_id ? 'Photo' : 'Story' %></p>
+                    <% if (item.story_text) { %><p><%= item.story_text %></p><% } else { %><p>Photo file: <%= item.s3_file_key || 'not uploaded' %></p><% } %>
+                    <small>Field report <%= item.field_record_id %></small>
+                </article><% }); %></div>
+            <% } else { %><div class="admin-empty-state"><p>No consent-cleared content has been approved yet.</p></div><% } %>
+        </section>
     </main>
 
+    </div>
     <%- include('partials/footer.ejs') %>
 </body>
 </html>

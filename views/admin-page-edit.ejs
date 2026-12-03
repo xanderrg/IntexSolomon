@@ -8,10 +8,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/admin-workspace.css">
     <title>Page Editor | Solomon Rise &amp; Care</title>
 </head>
-<body>
+<body class="admin-site">
     <%- include('partials/header.ejs') %>
+    <div class="admin-workspace">
+    <%- include('admin/side-nav.ejs', { activePage: 'page-editor', currentRole, currentEmployee, csrfToken }) %>
 
     <main id="main-content" class="admin-main" tabindex="-1">
 
@@ -19,13 +22,12 @@
             <p class="section-eyebrow">Content management</p>
 
             <h1>
-                <%= canEditPages ? 'Edit Page' : 'View Page' %>:
+                Page Details:
                 <%= page.page_name.replace(/_/g, ' ') %>
             </h1>
 
             <p>
-                Review the content currently published on this page.
-                Changes will eventually be saved as new revisions.
+                Review the content currently published on this page. Inline editing and draft publication controls are still being built.
             </p>
 
             <p class="admin-role-note">
@@ -126,6 +128,7 @@
 
     </main>
 
+    </div>
     <%- include('partials/footer.ejs') %>
 </body>
 </html>
