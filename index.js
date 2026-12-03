@@ -26,6 +26,35 @@ function getReportsS3Client() {
     return reportsS3Client;
 }
 
+let universityProposalsS3Client;
+function getUniversityProposalsS3Client() {
+    if (!universityProposalsS3Client) {
+        const { S3Client } = require('@aws-sdk/client-s3');
+        universityProposalsS3Client = new S3Client({
+            region: process.env.UNIVERSITY_PROPOSALS_S3_REGION || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2'
+        });
+    }
+    return universityProposalsS3Client;
+}
+
+const universityProposalUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 12 }
+});
+
+function parseUniversityProposalUpload(req, res, next) {
+    universityProposalUpload.single('proposal_document')(req, res, (error) => {
+        if (!error) return next();
+        if (error instanceof multer.MulterError) {
+            const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+            return res.status(tooLarge ? 413 : 400).json({
+                error: tooLarge ? 'The proposal file must be 10 MB or smaller.' : 'Choose one proposal file and try again.'
+            });
+        }
+        return next(error);
+    });
+}
+
 const {
     createInquiry,
     ensureInquiryReferences,
@@ -258,6 +287,8 @@ function projectTypeNotice(code) {
         employee_deleted: 'Employee deleted.',
         employee_in_use: 'This employee is referenced by existing records and cannot be deleted. Keep the employee record for history.',
         employee_missing: 'That employee could not be found.',
+        proposal_status_updated: 'University proposal status updated.',
+        proposal_status_missing: 'That university proposal could not be found.',
         duplicate_username: 'That username or email is already assigned to an employee.',
         project_created: 'Project added.',
         project_updated: 'Project updated.',
@@ -1107,6 +1138,17 @@ app.get('/admin', requireLogin, async (req, res) => {
                 .select('r.report_id', 'r.page_id', 'r.category', 'r.report_title', 'r.report_year', 'r.is_published')
                 .orderBy('r.report_year', 'desc').orderBy('r.report_title'));
         const reportsTableAvailable = !tableLoadErrors.reports;
+        const universityProposals = await loadTableRows('university-proposals', () => db('university_project_proposal as upp')
+            .join('university_projects as up', 'up.univ_project_id', 'upp.univ_project_id')
+            .join('university_contact as uc', 'uc.univ_proposal_id', 'upp.univ_proposal_id')
+            .join('contact as c', 'c.contact_id', 'uc.contact_id')
+            .select(
+                'upp.univ_proposal_id', 'upp.proposal_title', 'upp.proposal_pillar',
+                'upp.proposal_description', 'upp.univ_project_proposal', 'upp.proposal_status',
+                'upp.contact_consent', 'up.univ_project_title', 'c.contact_first_name',
+                'c.contact_last_name', 'c.email', 'c.contact_note'
+            )
+            .orderBy('upp.univ_proposal_id', 'desc'));
         let donors = [];
         if (['admin', 'viewer'].includes(role)) {
             donors = await loadTableRows('donors', () => db('inquiries as i')
@@ -1172,6 +1214,19 @@ app.get('/admin', requireLogin, async (req, res) => {
                     : 'Apply db/migrations/20261202_reports.sql to create the reports table and enable report management.',
                 loadError: tableLoadErrors.reports, headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
                 rows: makeRows('reports', reports, 'report_id', (r) => r.report_title, (r) => [REPORT_TYPES[r.category]?.title || r.category, REPORT_TYPES[r.category]?.pageName || '—', r.report_year, r.report_title, r.is_published ? 'Yes' : 'No'])
+            },
+            {
+                id: 'university-proposals', title: 'University project proposals', singular: 'proposal',
+                description: 'Student submissions linked to published opportunities. Proposal status and contact permission are stored with each submission.',
+                loadError: tableLoadErrors['university-proposals'], headers: ['ID', 'Opportunity', 'Applicant', 'Email', 'Proposal title', 'Pillar', 'Description', 'Admin note', 'Document key', 'Contact consent', 'Status'], canManage: false,
+                statusEditable: ['admin', 'editor'].includes(role), statusColumnIndex: 10,
+                rows: universityProposals.map((r) => ({
+                    label: r.proposal_title || `Proposal ${r.univ_proposal_id}`,
+                    cells: [r.univ_proposal_id, r.univ_project_title, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.proposal_title, r.proposal_pillar, r.proposal_description, r.contact_note, r.univ_project_proposal, r.contact_consent ? 'Yes' : 'No', ({ open: 'Open', in_review: 'In review', accepted: 'Accepted', rejected: 'Rejected' })[r.proposal_status] || r.proposal_status],
+                    statusUrl: `/admin/university-proposals/${r.univ_proposal_id}/status`,
+                    statusValue: r.proposal_status,
+                    statusId: r.univ_proposal_id
+                }))
             }
         ];
         if (['admin', 'viewer'].includes(role)) {
@@ -1203,6 +1258,22 @@ app.get('/admin', requireLogin, async (req, res) => {
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             adminError: 'Unable to load admin records. Confirm the approved database migrations have been applied.'
         });
+    }
+});
+
+app.post('/admin/university-proposals/:id/status', requireLogin, requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
+    const id = req.params.id;
+    const status = typeof req.body?.proposal_status === 'string' ? req.body.proposal_status : '';
+    if (!validRecordId(id) || !['open', 'in_review', 'accepted', 'rejected'].includes(status)) return res.sendStatus(422);
+    try {
+        const updated = await db('university_project_proposal')
+            .where({ univ_proposal_id: id })
+            .update({ proposal_status: status });
+        if (!updated) return res.redirect(303, '/admin?error=proposal_status_missing#university-proposals-table');
+        return res.redirect(303, '/admin?notice=proposal_status_updated#university-proposals-table');
+    } catch (error) {
+        console.error('Unable to update university proposal status:', error.message);
+        return res.status(503).send('The proposal status could not be updated. Confirm the university proposal migration has been applied.');
     }
 });
 
@@ -1471,8 +1542,173 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
 });
 
 // Public inquiry page; visitors need to reach it without a staff login.
-app.get('/get_involved', (req, res) => {
-    res.render('get_involved.ejs');
+app.get('/get_involved', async (req, res) => {
+    let universityProjects = [];
+    if (db) {
+        try {
+            universityProjects = await db('university_projects')
+                .where({ univ_is_published: true })
+                .select('univ_project_id', 'univ_project_title', 'univ_project_pillar', 'univ_project_desc')
+                .orderBy('univ_project_id', 'desc');
+        } catch (error) {
+            console.error('Unable to load university project opportunities:', error.code || error.name);
+        }
+    }
+    return res.render('get_involved.ejs', {
+        universityProjects,
+        universityProjectPillars: Object.values(PILLAR_OPTIONS)
+    });
+});
+
+function validateUniversityProposalFile(file) {
+    if (!file?.buffer?.length) return null;
+    const originalName = path.basename(String(file.originalname || '').replace(/\\/g, '/'));
+    const extension = path.extname(originalName).toLowerCase();
+    const allowedTypes = {
+        '.pdf': { contentType: 'application/pdf', signature: file.buffer.subarray(0, 5).toString() === '%PDF-' },
+        '.docx': { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', signature: file.buffer.subarray(0, 2).toString('ascii') === 'PK' },
+        '.doc': { contentType: 'application/msword', signature: file.buffer.subarray(0, 8).equals(Buffer.from([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) }
+    };
+    const fileType = allowedTypes[extension];
+    if (!fileType || !fileType.signature) return null;
+
+    const safeName = originalName.normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(-120) || `proposal${extension}`;
+    return { contentType: fileType.contentType, safeName };
+}
+
+app.post('/api/university-proposals', parseUniversityProposalUpload, async (req, res) => {
+    if (!db) return res.status(503).json({ error: 'Proposal submissions are not available right now.' });
+
+    const projectId = typeof req.body?.univ_project_id === 'string' ? req.body.univ_project_id.trim() : '';
+    const firstName = typeof req.body?.contact_first_name === 'string' ? req.body.contact_first_name.trim() : '';
+    const lastName = typeof req.body?.contact_last_name === 'string' ? req.body.contact_last_name.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const phone = typeof req.body?.contact_phone_number === 'string' ? req.body.contact_phone_number.trim() : '';
+    const proposalTitle = typeof req.body?.proposal_title === 'string' ? req.body.proposal_title.trim() : '';
+    const proposalPillar = typeof req.body?.proposal_pillar === 'string' ? req.body.proposal_pillar.trim() : '';
+    const proposalDescription = typeof req.body?.proposal_description === 'string' ? req.body.proposal_description.trim() : '';
+    const contactConsent = req.body?.contact_consent === 'yes';
+    const file = req.file;
+
+    if (!validRecordId(projectId)) return res.status(400).json({ error: 'Choose an open university project before submitting.' });
+    if (!firstName || firstName.length > 150) return res.status(400).json({ error: 'Enter a first name (150 characters or fewer).' });
+    if (!lastName || lastName.length > 150) return res.status(400).json({ error: 'Enter a last name (150 characters or fewer).' });
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    if (!proposalTitle || proposalTitle.length > 200) return res.status(400).json({ error: 'Enter a project proposal title (200 characters or fewer).' });
+    if (!Object.values(PILLAR_OPTIONS).includes(proposalPillar)) return res.status(400).json({ error: 'Choose one of SR&C’s three pillars.' });
+    if (!proposalDescription || proposalDescription.length > 5000) return res.status(400).json({ error: 'Enter a project description (5,000 characters or fewer).' });
+    if (phone.length > 80) return res.status(400).json({ error: 'Phone must be 80 characters or fewer.' });
+    if (!contactConsent) return res.status(400).json({ error: 'Permission for SR&C to contact you about this proposal is required.' });
+    const validFile = validateUniversityProposalFile(file);
+    if (!validFile) return res.status(400).json({ error: 'Upload a PDF, DOC, or DOCX proposal document.' });
+
+    let project;
+    try {
+        project = await db('university_projects')
+            .where({ univ_project_id: projectId, univ_is_published: true })
+            .first('univ_project_id');
+    } catch (error) {
+        console.error('Unable to verify university project proposal target:', error.code || error.name);
+        return res.status(503).json({ error: 'University project opportunities are temporarily unavailable.' });
+    }
+    if (!project) return res.status(400).json({ error: 'That opportunity is no longer open for proposals.' });
+
+    const bucket = process.env.UNIVERSITY_PROPOSALS_S3_BUCKET || 'proposals-solomon-842422316576-ap-southeast-2-an';
+    const key = `university-proposals/${projectId}/${crypto.randomUUID()}-${validFile.safeName}`;
+    const { PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+
+    try {
+        await getUniversityProposalsS3Client().send(new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: file.buffer,
+            ContentType: validFile.contentType,
+            ContentDisposition: `attachment; filename="${validFile.safeName}"`,
+            CacheControl: 'private, no-store'
+        }), { abortSignal: AbortSignal.timeout(30_000) });
+    } catch (error) {
+        console.error('Unable to upload university proposal document:', error.name || error.code);
+        return res.status(503).json({ error: 'The proposal document could not be uploaded. Please try again.' });
+    }
+
+    try {
+        const proposalId = await db.transaction(async (trx) => {
+            let contact = await trx('contact')
+                .whereRaw('LOWER(email) = LOWER(?)', [email])
+                .first('contact_id');
+
+            if (!contact) {
+                let [insertedContact] = await trx('contact')
+                    .insert({
+                        email,
+                        contact_first_name: firstName,
+                        contact_last_name: lastName,
+                        contact_note: null,
+                        contact_phone_number: phone || null
+                    })
+                    .onConflict('email')
+                    .ignore()
+                    .returning('contact_id');
+                contact = insertedContact || await trx('contact')
+                    .whereRaw('LOWER(email) = LOWER(?)', [email])
+                    .first('contact_id');
+            } else {
+                const update = {
+                    contact_first_name: firstName,
+                    contact_last_name: lastName
+                };
+                if (phone) update.contact_phone_number = phone;
+                await trx('contact').where({ contact_id: contact.contact_id }).update(update);
+            }
+
+            if (!contact) throw new Error('Contact row was not created or found.');
+
+            const [proposal] = await trx('university_project_proposal')
+                .insert({
+                    univ_project_id: projectId,
+                    univ_project_proposal: key,
+                    proposal_title: proposalTitle,
+                    proposal_pillar: proposalPillar,
+                    proposal_description: proposalDescription,
+                    proposal_status: 'open',
+                    contact_consent: true
+                })
+                .returning('univ_proposal_id');
+
+            await trx('university_contact').insert({
+                univ_proposal_id: proposal.univ_proposal_id,
+                contact_id: contact.contact_id
+            });
+
+            return String(proposal.univ_proposal_id);
+        });
+
+        return res.status(201).json({
+            ok: true,
+            message: 'Your proposal was submitted successfully.',
+            proposalId
+        });
+    } catch (error) {
+        console.error('Unable to save university proposal:', {
+            code: error.code || error.name,
+            table: error.table,
+            column: error.column,
+            constraint: error.constraint,
+            message: error.message
+        });
+        try {
+            await getUniversityProposalsS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+        } catch (cleanupError) {
+            console.error('Unable to remove unlinked university proposal object:', cleanupError.name || cleanupError.code);
+        }
+        return res.status(500).json({ error: 'The proposal could not be saved. Please try again.' });
+    }
 });
 
 // Save a public inquiry across the schema's contact, inquiries, and junction tables.
