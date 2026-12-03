@@ -590,7 +590,7 @@ main p { line-height: 1.75; }
     padding-bottom: 54px;
     padding-top: 88px;
 }
-#legal_status_section > * { margin-left: auto; margin-right: auto; max-width: 1180px; }
+#legal_status_section > * { margin-left: auto; margin-right: auto; max-width: 900px; }
 #legal_status_section .section-heading { margin-bottom: 18px; }
 #legal_status_text { font-size: 1.08rem; max-width: 900px; }
 
