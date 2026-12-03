@@ -96,7 +96,7 @@ if (fieldPreview) {
         readyUntil: Date.now() + 45 * 86400000,
         types: [
             { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
-            { id: '2', name: 'School Fee Support', metrics: [] },
+            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer' }, { id: '2', name: 'School Registrations', type: 'integer' }] },
             { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
         ],
         works: [
