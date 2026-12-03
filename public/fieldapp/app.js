@@ -38,10 +38,12 @@ function showReadiness() {
 
 const panel = $('#saved-panel');
 const menu = $('#saved-toggle');
+const syncButton = $('#sync');
+const savedStatus = $('#saved-status');
 
 async function renderSaved() {
   const records = (await getRecords()).filter(record => record.owner === profile?.owner);
-  $('#sync').hidden = !profile || profile.preview;
+  syncButton.hidden = !profile || profile.preview;
   $('#sign-out').hidden = !offlineReady() || profile.preview;
   for (const [drafts, selector, emptyMessage] of [
     [true, '#saved-drafts', 'No drafts.'],
@@ -59,13 +61,18 @@ async function renderSaved() {
       const row = document.createElement('li');
       const uploading = record.lease > Date.now();
       const states = {
-        draft: 'Draft', blocked: 'Needs staff help',
+        draft: 'Draft', blocked: ({
+          403: 'Access denied',
+          409: 'Upload conflict',
+          413: 'Report or photo too large',
+          422: 'Report details need correction',
+        })[record.errorStatus] || 'Needs staff help',
         queued: uploading ? 'Syncing' : 'Waiting to sync',
         received: record.reviewStatus ? 'Received · ' + record.reviewStatus : 'Received',
       };
       const label = states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
-      if (offlineReady() && (drafts || record.state === 'queued') && !uploading) {
+      if (offlineReady() && ['draft', 'queued', 'blocked'].includes(record.state) && !uploading) {
         const link = document.createElement('a');
         link.textContent = drafts ? 'Continue' : 'Edit';
         link.href = '/fieldapp/?draft=' + encodeURIComponent(record.id);
@@ -100,6 +107,7 @@ async function sync({ loadOnly = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
     const originalOwner = profile?.owner;
+    let result;
     try {
       const setup = await loadSetup();
       if (setup.preview && profile?.owner === setup.owner) {
@@ -114,8 +122,8 @@ async function sync({ loadOnly = false } = {}) {
         return;
       }
       if (!loadOnly) {
-        const { blocked } = await syncOutbox(setup);
-        if (blocked) status.textContent += ' Some records need staff help and are still on this phone.';
+        result = await syncOutbox(setup);
+        if (result.blocked) status.textContent += ' Some reports need attention and are still on this device.';
       }
     } catch (error) {
       showReadiness();
@@ -143,15 +151,43 @@ async function sync({ loadOnly = false } = {}) {
         retryWorkspace.hidden = false;
         status.textContent = error.code === 'field_database_setup'
           ? 'Signed in, but the field database is missing required tables or permissions. Contact your administrator.'
-          : 'Could not load the field workspace. Retry when connected.';
+          : 'Could not finish syncing. Your unsynced reports are still on this device.';
       }
     }
     if (panel.open) {
       await renderSaved();
-      $('#saved-status').textContent = status.textContent;
+      savedStatus.textContent = status.textContent;
     }
+    return result;
   })().finally(() => { syncing = null; });
   return syncing;
+}
+
+async function syncNow() {
+  if (syncButton.disabled) return;
+  syncButton.disabled = true;
+  syncButton.textContent = 'Syncing…';
+  savedStatus.textContent = 'Checking saved reports…';
+  try {
+    const result = await sync();
+    if (!result) return;
+    const records = (await getRecords()).filter(record => record.owner === profile?.owner);
+    const messages = [];
+    if (result.received) messages.push(`${result.received} ${result.received === 1 ? 'report' : 'reports'} received.`);
+    if (records.some(record => record.state === 'blocked')) {
+      messages.push('Some reports need attention. Open Edit on the affected report to check its details.');
+    }
+    if (records.some(record => record.state === 'queued')) {
+      messages.push('Some reports are still waiting or syncing. Check again in a moment.');
+    }
+    if (!messages.length) messages.push('No reports waiting to sync. Open a draft and use Save to Sync to queue it.');
+    savedStatus.textContent = messages.join(' ');
+  } catch {
+    savedStatus.textContent = 'Could not check saved reports. Your unsynced reports are still on this device.';
+  } finally {
+    syncButton.disabled = false;
+    syncButton.textContent = 'Sync now';
+  }
 }
 
 // Resize photos on the phone and strip original metadata by re-encoding to JPEG.
@@ -212,14 +248,14 @@ async function initializeForm() {
   if (!offlineReady()) return;
   let existing = draftId ? await getRecord(draftId) : null;
   if (draftId && (!existing || existing.owner !== profile.owner ||
-      !['draft', 'queued'].includes(existing.state))) {
+      !['draft', 'queued', 'blocked'].includes(existing.state))) {
     status.textContent = 'This record is no longer editable from the offline queue.';
     return;
   }
-  if (existing?.state === 'queued') {
+  if (existing && ['queued', 'blocked'].includes(existing.state)) {
     // Pause upload before editing. An already attempted payload gets a fresh revision ID.
     existing = await updateRecord(draftId, item => {
-      if (item?.owner !== profile.owner || item.state !== 'queued' || item.lease > Date.now()) return;
+      if (item?.owner !== profile.owner || !['queued', 'blocked'].includes(item.state) || item.lease > Date.now()) return;
       const payload = { ...item.payload };
       if (item.attempted) {
         payload.supersedes = [...(payload.supersedes || []), payload.revision];
@@ -635,7 +671,7 @@ async function start() {
     if (location.hash === '#saved' || params.get('view') === 'saved') history.replaceState(null, '', '/fieldapp/');
     menu.focus();
   });
-  $('#sync').onclick = sync;
+  syncButton.onclick = syncNow;
   $('#sign-out').onclick = async () => {
     try {
       if (syncing) await syncing;
