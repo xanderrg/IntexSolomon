@@ -157,39 +157,15 @@ async function getPublishedPageContent(db, pageName) {
 }
 
 async function getHomeContent(db) {
-    const { latestByProject, latestByBusiness } = await latestApprovedReports(db);
-    const [projects, businesses, currentPartners] = await Promise.all([
-        getProjects(db, latestByProject),
-        getBusinesses(db, latestByBusiness),
-        getCurrentPartners(db)
-    ]);
-
-    const featuredWork = [
-        ...projects.filter((project) => project.asOfDate).map((project) => ({
-            type: 'Project',
-            name: project.name,
-            summary: project.summary || `[PLACEHOLDER: Add an approved overview for ${project.name}.]`,
-            asOfDate: project.asOfDate,
-            url: project.url
-        })),
-        ...businesses.filter((business) => business.asOfDate).map((business) => ({
-            type: 'Business',
-            name: business.name,
-            summary: business.summary || `[PLACEHOLDER: Add an approved overview for ${business.name}.]`,
-            asOfDate: business.asOfDate,
-            url: business.url
-        }))
-    ].sort((a, b) => dateValue(b.asOfDate) - dateValue(a.asOfDate));
-
+    // Retrieve the published homepage content from Aurora
     const content = await getPublishedPageContent(db, 'home');
 
-    console.log('HOMEPAGE CONTENT FROM AURORA:', content);
-
-return {
-    featuredWork: featuredWork.slice(0, 3),
-    currentPartners,
-    content
-};
+    // Temporarily skip projects, businesses, and partners
+    return {
+        content,
+        featuredWork: [],
+        currentPartners: []
+    };
 }
 
 async function getImpactContent(db) {
