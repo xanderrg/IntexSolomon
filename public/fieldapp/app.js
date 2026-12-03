@@ -42,7 +42,7 @@ const syncButton = $('#sync');
 const savedStatus = $('#saved-status');
 
 async function renderSaved() {
-  const records = (await getRecords()).filter(record => record.owner === profile?.owner);
+  const records = (await getRecords()).filter(record => record.owner === profile?.owner && record.state !== 'received');
   syncButton.hidden = !profile || profile.preview;
   $('#sign-out').hidden = !offlineReady() || profile.preview;
   for (const [drafts, selector, emptyMessage] of [
@@ -68,7 +68,6 @@ async function renderSaved() {
           422: 'Report details need correction',
         })[record.errorStatus] || 'Needs staff help',
         queued: uploading ? 'Syncing' : 'Waiting to sync',
-        received: record.reviewStatus ? 'Received · ' + record.reviewStatus : 'Received',
       };
       const label = states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
@@ -103,7 +102,7 @@ async function openSaved() {
   }
 }
 
-async function sync({ loadOnly = false } = {}) {
+async function sync({ loadOnly = false, retryBlocked = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
     const originalOwner = profile?.owner;
@@ -122,7 +121,8 @@ async function sync({ loadOnly = false } = {}) {
         return;
       }
       if (!loadOnly) {
-        result = await syncOutbox(setup);
+        result = await syncOutbox(setup, { retryBlocked });
+        if (result.failure) throw result.failure;
         if (result.blocked) status.textContent += ' Some reports need attention and are still on this device.';
       }
     } catch (error) {
@@ -169,7 +169,10 @@ async function syncNow() {
   syncButton.textContent = 'Syncing…';
   savedStatus.textContent = 'Checking saved reports…';
   try {
-    const result = await sync();
+    // A startup refresh can share the sync promise. Wait for it before starting
+    // an explicit upload so a click never ends after only refreshing the profile.
+    if (syncing) await syncing;
+    const result = await sync({ retryBlocked: true });
     if (!result) return;
     const records = (await getRecords()).filter(record => record.owner === profile?.owner);
     const messages = [];
@@ -180,6 +183,7 @@ async function syncNow() {
     if (records.some(record => record.state === 'queued')) {
       messages.push('Some reports are still waiting or syncing. Check again in a moment.');
     }
+    if (result.failure) messages.push(status.textContent);
     if (!messages.length) messages.push('No reports waiting to sync. Open a draft and use Save to Sync to queue it.');
     savedStatus.textContent = messages.join(' ');
   } catch {
