@@ -229,6 +229,9 @@ function requireAdminRoles(...allowedRoles) {
     return (req, res, next) => {
         if (!req.session?.loggedIn) return res.redirect('/');
         if (!allowedRoles.includes(getSessionRole(req))) {
+            if (req.method === 'GET' || req.method === 'HEAD') {
+                return res.redirect(303, '/admin/dashboard');
+            }
             return res.status(403).render('admin/forbidden.ejs');
         }
         next();
@@ -246,6 +249,18 @@ function requireAdminCsrf(req, res, next) {
     const expected = Buffer.from(String(req.session?.adminCsrfToken || ''));
     const supplied = Buffer.from(String(req.body?._csrf || ''));
     if (!expected.length || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+        if (req.method === 'POST' && req.path === '/admin/logout') {
+            return req.session.destroy((error) => {
+                if (error) console.error('Unable to end stale admin session:', error.message)
+                res.clearCookie('srca.admin', {
+                    httpOnly: true,
+                    secure: process.env.NODE_ENV === 'production',
+                    sameSite: 'lax',
+                    path: '/'
+                })
+                return res.redirect(303, '/admin/login')
+            })
+        }
         return res.status(403).send('Your form session expired. Return to the admin page and try again.');
     }
     next();
@@ -1898,7 +1913,7 @@ app.get('/reports-file/:id', async (req, res) => {
     //res.render('businesses.ejs');
 //});
 
-app.get('/admin/pages', requireLogin, async (req, res) => {
+app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
 
     try {
@@ -1961,7 +1976,7 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
 });
 
 
-app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
+app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
 
