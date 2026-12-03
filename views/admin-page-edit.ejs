@@ -27,7 +27,9 @@
             </h1>
 
             <p>
-                Edit the published page content and save a draft for review before publication.
+                <%= draftRevision
+                    ? `You are editing draft version ${draftRevision.version_num}.`
+                    : 'Edit the published page content and save a draft for review before publication.' %>
             </p>
 
             <p class="admin-role-note">
@@ -49,7 +51,7 @@
 
             <div class="admin-panel__heading">
                 <div>
-                    <p class="section-eyebrow">Published content</p>
+                    <p class="section-eyebrow"><%= draftRevision ? 'Draft content' : 'Published content' %></p>
                     <h2 id="page-content-heading">
                         Page Content
                     </h2>
@@ -59,6 +61,31 @@
                     </p>
                 </div>
             </div>
+
+            <% if (notice) { %>
+                <p class="admin-notice" role="status"><%= notice %></p>
+            <% } %>
+
+            <% if (draftRevision && canEditPages) { %>
+                <div class="cms-draft-actions">
+                    <p class="admin-role-note">
+                        Draft version <strong><%= draftRevision.version_num %></strong>
+                        is not public until you publish it.
+                    </p>
+                    <% if (page.page_name === 'home') { %>
+                        <a class="button button--secondary"
+                           href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= draftRevision.revision_id %>"
+                           target="_blank" rel="noopener">
+                            Preview Draft
+                        </a>
+                    <% } %>
+                    <form method="post"
+                          action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <button class="button button--primary" type="submit">Publish Draft</button>
+                    </form>
+                </div>
+            <% } %>
 
             
 <% if (fields.length) { %>

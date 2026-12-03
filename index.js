@@ -1959,12 +1959,29 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
             return res.status(404).send('Page not found.');
         }
 
-        // Retrieve the published content fields.
+        // Editors continue from their latest draft. Viewers only see published content.
+        const editable = ['admin', 'editor'].includes(role);
+        const publishedRevision = page.published_revision_id
+            ? await db('page_revision')
+                .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                .first('version_num')
+            : null;
+        const draftRevision = editable
+            ? await db('page_revision')
+                .where({ page_id: page.page_id, status: 'draft' })
+                .modify(query => {
+                    if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                })
+                .orderBy('version_num', 'desc')
+                .first('revision_id', 'version_num', 'created_at', 'edited_by')
+            : null;
+        const sourceRevisionId = draftRevision?.revision_id || page.published_revision_id;
+
         let fields = [];
 
-        if (page.published_revision_id) {
+        if (sourceRevisionId) {
             fields = await db('page_content')
-                .where('revision_id', page.published_revision_id)
+                .where('revision_id', sourceRevisionId)
                 .select(
                     'content_id',
                     'field_key',
@@ -1998,13 +2015,20 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
 
         return res.render('admin-page-edit.ejs', {
             page,
+            draftRevision,
+            sourceVersion: draftRevision?.version_num || null,
             fields,
             gallery,
             galleryError,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
-            csrfToken: ensureAdminCsrfToken(req)
+            csrfToken: ensureAdminCsrfToken(req),
+            notice: req.query.notice === 'draft-saved'
+                ? 'Draft saved.'
+                : req.query.notice === 'published'
+                    ? 'Draft published.'
+                    : ''
         });
 
     } catch (error) {
@@ -2012,6 +2036,120 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
         return res.status(503).send('Unable to load page editor.');
     }
 });
+
+
+app.get(
+    '/admin/pages/:pageName/preview/:revisionId',
+    requireLogin,
+    requirePageEditor,
+    async (req, res) => {
+        const { pageName, revisionId } = req.params;
+        if (!validRecordId(revisionId) || pageName !== 'home') return res.sendStatus(404);
+
+        try {
+            const revision = await db('pages as p')
+                .join('page_revision as pr', 'p.page_id', 'pr.page_id')
+                .where('p.page_name', pageName)
+                .where('pr.revision_id', revisionId)
+                .where('pr.status', 'draft')
+                .select('pr.revision_id', 'pr.version_num', 'pr.created_at')
+                .first();
+            if (!revision) return res.sendStatus(404);
+
+            res.set('Cache-Control', 'no-store');
+            const content = await getHomeContent(db, { revisionId: revision.revision_id });
+            return res.render('index.ejs', {
+                ...content,
+                isDraftPreview: true,
+                previewRevision: revision,
+                previewPageName: pageName
+            });
+        } catch (error) {
+            console.error('Unable to preview CMS draft:', error.message);
+            return res.status(503).send('Unable to preview this draft.');
+        }
+    }
+);
+
+
+app.post(
+    '/admin/pages/:pageName/publish/:revisionId',
+    requireLogin,
+    requirePageEditor,
+    requireAdminCsrf,
+    async (req, res) => {
+        const { pageName, revisionId } = req.params;
+        if (!validRecordId(revisionId)) return res.sendStatus(404);
+
+        try {
+            await db.transaction(async trx => {
+                const page = await trx('pages')
+                    .where('page_name', pageName)
+                    .forUpdate()
+                    .first();
+                if (!page) {
+                    const error = new Error('Page not found.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                const draft = await trx('page_revision')
+                    .where({ page_id: page.page_id, revision_id: revisionId, status: 'draft' })
+                    .forUpdate()
+                    .first('revision_id', 'version_num');
+                if (!draft) {
+                    const error = new Error('That draft is no longer available to publish.');
+                    error.status = 409;
+                    throw error;
+                }
+
+                const publishedRevision = page.published_revision_id
+                    ? await trx('page_revision')
+                        .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const latestDraft = await trx('page_revision')
+                    .where({ page_id: page.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id');
+                if (String(latestDraft?.revision_id) !== String(draft.revision_id)) {
+                    const error = new Error('A newer draft exists. Open the page editor and publish the latest draft.');
+                    error.status = 409;
+                    throw error;
+                }
+
+                if (page.published_revision_id) {
+                    await trx('page_revision')
+                        .where({
+                            page_id: page.page_id,
+                            revision_id: page.published_revision_id,
+                            status: 'published'
+                        })
+                        .update({ status: 'archived' });
+                }
+
+                await trx('page_revision')
+                    .where({ page_id: page.page_id, revision_id: draft.revision_id })
+                    .update({ status: 'published', published_at: trx.fn.now() });
+
+                await trx('pages')
+                    .where({ page_id: page.page_id })
+                    .update({ published_revision_id: draft.revision_id });
+            });
+
+            return res.redirect(303, `/admin/pages/${encodeURIComponent(pageName)}?notice=published`);
+        } catch (error) {
+            console.error('Unable to publish CMS draft:', error.message);
+            const status = error.status || 500;
+            return res.status(status).send(status === 500
+                ? 'Unable to publish draft. Please try again.'
+                : error.message);
+        }
+    }
+);
 
 
 
@@ -2046,7 +2184,21 @@ app.post(
                     throw error;
                 }
 
-                if (!page.published_revision_id) {
+                const publishedRevision = page.published_revision_id
+                    ? await trx('page_revision')
+                        .where({ page_id: page.page_id, revision_id: page.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const latestDraft = await trx('page_revision')
+                    .where({ page_id: page.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id', 'version_num');
+                const sourceRevisionId = latestDraft?.revision_id || page.published_revision_id;
+
+                if (!sourceRevisionId) {
                     const error = new Error(
                         'This page has no published content to edit.'
                     );
@@ -2054,9 +2206,10 @@ app.post(
                     throw error;
                 }
 
-                // Retrieve the authoritative published fields.
+                // Retrieve the authoritative latest draft, or the published version
+                // when no draft exists. Never trust a revision ID from the browser.
                 const publishedFields = await trx('page_content')
-                    .where('revision_id', page.published_revision_id)
+                    .where('revision_id', sourceRevisionId)
                     .select(
                         'field_key',
                         'content_type',

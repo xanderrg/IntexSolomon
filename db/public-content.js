@@ -128,12 +128,12 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
-async function getPublishedPageContent(db, pageName) {
+async function getPageContent(db, pageName, revisionId = null) {
     const rows = await db('pages as p')
         .join(
             'page_revision as pr',
-            'p.published_revision_id',
-            'pr.revision_id'
+            'p.page_id',
+            'pr.page_id'
         )
         .join(
             'page_content as pc',
@@ -141,7 +141,10 @@ async function getPublishedPageContent(db, pageName) {
             'pc.revision_id'
         )
         .where('p.page_name', pageName)
-        .where('pr.status', 'published')
+        .modify(query => {
+            if (revisionId) query.where('pr.revision_id', revisionId);
+            else query.where('p.published_revision_id', db.ref('pr.revision_id')).where('pr.status', 'published');
+        })
         .select(
             'pc.field_key',
             'pc.content_type',
@@ -181,9 +184,9 @@ function safeLegacyImageUrl(value) {
     }
 }
 
-async function getHomeContent(db) {
+async function getHomeContent(db, options = {}) {
     // Always retrieve published CMS content first.
-    const content = await getPublishedPageContent(db, 'home');
+    const content = await getPageContent(db, 'home', options.revisionId || null);
 
     // Default to empty lists if other data is unavailable.
     let featuredWork = [];
