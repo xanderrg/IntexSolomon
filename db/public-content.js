@@ -1,4 +1,5 @@
 const { getPhotoUrl } = require('./photo-gallery');
+const { impactPageFields } = require('./impact-page-fields');
 
 const approvedReportMetrics = [
     'school_registrations',
@@ -208,4 +209,21 @@ async function getImpactContent(db) {
     return { approvedProjects, approvedBusinesses };
 }
 
-module.exports = { getHomeContent, getImpactContent };
+async function getImpactPageContent(db, options = {}) {
+    const content = await getPageContent(db, 'our_impact', options.revisionId || null);
+    for (const field of impactPageFields) {
+        if (content[field.field_key] === undefined) {
+            content[field.field_key] = field.content_value;
+        }
+    }
+    if (!content['impact.hero_image']) {
+        try {
+            content['impact.hero_image'] = await getPhotoUrl(db, process.env.IMPACT_HERO_PHOTO_ID);
+        } catch (error) {
+            console.error('Unable to load impact hero photo:', error.message);
+        }
+    }
+    return content;
+}
+
+module.exports = { getHomeContent, getImpactContent, getImpactPageContent, getPageContent };

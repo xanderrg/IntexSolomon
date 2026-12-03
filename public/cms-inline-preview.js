@@ -11,8 +11,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const targets = new Map();
     const buttons = new Map();
-    document.querySelectorAll('[data-cms-field], [data-dynamic-field]').forEach(element => {
-        const fieldKey = element.dataset.cmsField || element.dataset.dynamicField;
+    document.querySelectorAll('[data-cms-field], [data-dynamic-field], [data-cms-image-field]').forEach(element => {
+        const fieldKey = element.dataset.cmsField || element.dataset.dynamicField || element.dataset.cmsImageField;
         if (!editableKeys.has(fieldKey)) return;
         element.classList.add('cms-inline-edit-target');
         if (!targets.has(fieldKey)) targets.set(fieldKey, []);
@@ -27,7 +27,11 @@ document.addEventListener('DOMContentLoaded', () => {
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
-            window.parent.postMessage({ type: 'cms-edit-field', fieldKey }, window.location.origin);
+            if (element instanceof HTMLImageElement || element.dataset.cmsImageField) {
+                window.parent.postMessage({ type: 'cms-edit-image', fieldKey }, window.location.origin);
+            } else {
+                beginTextEdit(fieldKey, element);
+            }
         });
         button.addEventListener('focus', () => setActive(fieldKey));
         document.body.append(button);
@@ -36,6 +40,37 @@ document.addEventListener('DOMContentLoaded', () => {
         element.addEventListener('mouseenter', () => setActive(fieldKey));
         element.addEventListener('focusin', () => setActive(fieldKey));
     });
+
+    function publishText(fieldKey, element) {
+        window.parent.postMessage({
+            type: 'cms-field-value',
+            fieldKey,
+            value: element.innerText
+        }, window.location.origin);
+    }
+
+    function beginTextEdit(fieldKey, element) {
+        setActive(fieldKey);
+        element.contentEditable = 'true';
+        element.classList.add('cms-inline-editing');
+        element.focus();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        if (!element.dataset.cmsEditBound) {
+            element.dataset.cmsEditBound = 'true';
+            element.addEventListener('input', () => publishText(fieldKey, element));
+            element.addEventListener('blur', () => {
+                element.contentEditable = 'false';
+                element.classList.remove('cms-inline-editing');
+                publishText(fieldKey, element);
+            });
+        }
+    }
 
     function setActive(fieldKey) {
         for (const [key, fieldTargets] of targets) {
@@ -56,10 +91,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', event => {
         if (event.target.closest('.cms-inline-edit-button')) return;
         const target = event.target.closest('.cms-inline-edit-target');
-        if (!target) return;
+        if (!target || target.isContentEditable) return;
         event.preventDefault();
         event.stopPropagation();
-        const fieldKey = target.dataset.cmsField || target.dataset.dynamicField;
+        const fieldKey = target.dataset.cmsField || target.dataset.dynamicField || target.dataset.cmsImageField;
         setActive(fieldKey);
     }, true);
 
@@ -84,10 +119,13 @@ document.addEventListener('DOMContentLoaded', () => {
             fieldTargets.forEach(target => { target.textContent = message.value; });
         } else if (message.type === 'cms-image-value' && typeof message.value === 'string') {
             fieldTargets.forEach(target => {
-                if (target instanceof HTMLImageElement) target.src = message.value;
+                if (target instanceof HTMLImageElement) {
+                    target.src = message.value;
+                } else if (target.dataset.cmsImageField) {
+                    target.style.backgroundImage = `url("${message.value.replace(/["\\]/g, '')}")`;
+                    target.textContent = '';
+                }
             });
-        } else if (message.type === 'cms-highlight-field') {
-            setActive(message.fieldKey);
         }
     });
 });

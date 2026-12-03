@@ -100,3 +100,20 @@
   .field-report-status-form { grid-template-columns:1fr; }
   .field-report-values > div { grid-template-columns:1fr; gap:2px; }
 }
+
+.stories-photos-table { min-width:0; }
+.stories-photos-table th:nth-child(1) { width:9%; }
+.stories-photos-table th:nth-child(2) { width:20%; }
+.stories-photos-table th:nth-child(3) { width:18%; }
+.stories-photos-table th:nth-child(4) { width:20%; }
+.stories-photos-table th:nth-child(5) { width:12%; }
+.stories-photos-table th:nth-child(6) { width:21%; }
+.stories-photos-actions { display:grid; gap:8px; align-content:start; }
+.stories-photos-actions .admin-inline-form { display:flex; flex-direction:row; }
+.stories-photos-details-row[hidden] { display:none !important; }
+.stories-photos-details-row > td { padding:14px !important; background:#f7f8f6; }
+.stories-photos-preview { display:block; width:min(100%, 38rem); max-height:32rem; object-fit:contain; border-radius:8px; background:#eef2ef; }
+@media(max-width:900px) {
+  .stories-photos-table .stories-photos-details-row > td { display:block !important; }
+  .stories-photos-actions .admin-inline-form { flex-direction:row; }
+}

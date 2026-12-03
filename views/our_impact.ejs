@@ -14,65 +14,87 @@
 <body>
     <%- include('partials/header.ejs') %>
 
-    <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
+    <% if (typeof isDraftPreview !== 'undefined' && isDraftPreview) { %>
+        <aside class="cms-preview-banner" role="status">
+            <strong>Draft preview · version <%= previewRevision.version_num %></strong>
+            <span>This preview is private and is not yet published.</span>
+            <a href="/admin/pages/<%= encodeURIComponent(previewPageName) %>">Return to editor</a>
+        </aside>
+    <% } else if (typeof isInitialPreview !== 'undefined' && isInitialPreview) { %>
+        <aside class="cms-preview-banner" role="status">
+            <strong>Initial page preview</strong>
+            <span>This page has no published revision yet. Save a draft in the editor to create its first revision.</span>
+            <a href="/admin/pages/<%= encodeURIComponent(previewPageName) %>">Return to editor</a>
+        </aside>
+    <% } %>
+
+    <% const cms = (key, fallback = '') =>
+        typeof content !== 'undefined' && content && typeof content[key] === 'string'
+            ? content[key]
+            : fallback; %>
+
+    <!-- Text and photo fields on this page use the shared inline CMS editor. -->
     <main id="main-content" class="our-impact-main" tabindex="-1">
-        <% const hasHeroPhoto = typeof impactHeroPhotoUrl === 'string' && impactHeroPhotoUrl.length > 0; %>
-        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading"<% if (hasHeroPhoto) { %> class="impact-hero--with-photo"<% } %>>
+        <% const heroPhoto = cms('impact.hero_image'); %>
+        <% const hasHeroPhoto = heroPhoto.length > 0; %>
+        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading"<% if (hasHeroPhoto || (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame)) { %> class="impact-hero--with-photo"<% } %>>
             <% if (hasHeroPhoto) { %>
-                <img class="impact-hero__photo" src="<%= impactHeroPhotoUrl %>" alt="" fetchpriority="high">
+                <img class="impact-hero__photo" data-cms-field="impact.hero_image" src="<%= heroPhoto %>" alt="" fetchpriority="high">
+            <% } else if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
+                <div class="impact-hero__photo cms-image-placeholder" data-cms-image-field="impact.hero_image">Choose a hero photo</div>
             <% } %>
-            <h1 id="impact_intro_main_heading">Our Impact</h1>
-            <p id="impact_intro_text" class="dynamic-data" data-dynamic-field="impact.introduction">Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.</p>
+            <h1 id="impact_intro_main_heading" data-cms-field="impact.heading"><%= cms('impact.heading', 'Our Impact') %></h1>
+            <p id="impact_intro_text" data-cms-field="impact.introduction"><%= cms('impact.introduction', 'Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.') %></p>
         </section>
 
         <nav class="page-section-nav" aria-label="On this page">
             <div class="page-section-nav__inner">
-                <a href="#headline_results_section">Snapshot</a>
-                <a href="#impact_map_section">Map</a>
-                <a href="#projects_section">Projects &amp; Businesses</a>
+                <a href="#headline_results_section" data-cms-field="impact.nav.snapshot"><%= cms('impact.nav.snapshot', 'Snapshot') %></a>
+                <a href="#impact_map_section" data-cms-field="impact.nav.map"><%= cms('impact.nav.map', 'Map') %></a>
+                <a href="#projects_section" data-cms-field="impact.nav.projects"><%= cms('impact.nav.projects', 'Projects &amp; Businesses') %></a>
             </div>
         </nav>
 
         <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
             <div class="section-heading">
-                <h2 id="headline_results_main_heading">A snapshot of SR&amp;C’s reach</h2>
-                <p id="headline_results_as_of" class="content-note dynamic-data" data-dynamic-field="approved_results.as_of_date">Source: SR&amp;C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.</p>
+                <h2 id="headline_results_main_heading" data-cms-field="impact.snapshot.heading"><%= cms('impact.snapshot.heading', 'A snapshot of SR&amp;C’s reach') %></h2>
+                <p id="headline_results_as_of" class="content-note" data-cms-field="approved_results.as_of_date"><%= cms('approved_results.as_of_date', 'Source: SR&amp;C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.') %></p>
             </div>
             <div id="headline_results_cards" class="facts-grid facts-grid--programs">
                 <article id="result_children_in_school" class="fact-card">
-                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.children_in_school">977</p>
-                    <p class="fact-card__label">Children and youth in school this year</p>
+                    <p class="fact-card__value" data-cms-field="approved_results.children_in_school"><%= cms('approved_results.children_in_school', '977') %></p>
+                    <p class="fact-card__label" data-cms-field="impact.results.children_label"><%= cms('impact.results.children_label', 'Children and youth in school this year') %></p>
                 </article>
                 <article id="result_wash_stations" class="fact-card">
-                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.wash_stations_built">105</p>
-                    <p class="fact-card__label">WASH stations built, serving 450+ people</p>
+                    <p class="fact-card__value" data-cms-field="approved_results.wash_stations_built"><%= cms('approved_results.wash_stations_built', '105') %></p>
+                    <p class="fact-card__label" data-cms-field="impact.results.wash_label"><%= cms('impact.results.wash_label', 'WASH stations built, serving 450+ people') %></p>
                 </article>
                 <article id="result_food_support" class="fact-card">
-                    <p class="fact-card__value dynamic-data" data-dynamic-field="approved_results.households_receiving_food_support">65</p>
-                    <p class="fact-card__label">Widows and single mothers receiving food support</p>
+                    <p class="fact-card__value" data-cms-field="approved_results.households_receiving_food_support"><%= cms('approved_results.households_receiving_food_support', '65') %></p>
+                    <p class="fact-card__label" data-cms-field="impact.results.food_label"><%= cms('impact.results.food_label', 'Widows and single mothers receiving food support') %></p>
                 </article>
                 <article id="result_local_employees" class="fact-card">
-                    <p class="fact-card__value dynamic-data" data-dynamic-field="organization.employee_count">110</p>
-                    <p class="fact-card__label">Local SR&amp;C employees</p>
+                    <p class="fact-card__value" data-cms-field="organization.employee_count"><%= cms('organization.employee_count', '110') %></p>
+                    <p class="fact-card__label" data-cms-field="impact.results.employees_label"><%= cms('impact.results.employees_label', 'Local SR&amp;C employees') %></p>
                 </article>
             </div>
         </section>
 
         <section id="impact_map_section" aria-labelledby="impact_map_main_heading">
             <div class="section-heading">
-                <h2 id="impact_map_main_heading">Impact map</h2>
-                <p id="impact_map_intro_text" class="dynamic-data" data-dynamic-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses across the Solomon Islands by location. Select a map point to see the related work, photos, and impact.</p>
+                <h2 id="impact_map_main_heading" data-cms-field="impact_map.heading"><%= cms('impact_map.heading', 'Impact map') %></h2>
+                <p id="impact_map_intro_text" data-cms-field="impact_map.introduction"><%= cms('impact_map.introduction', 'Explore approved SR&amp;C projects and businesses across the Solomon Islands by location. Select a map point to see the related work, photos, and impact.') %></p>
             </div>
             <div class="map-shell" role="region" aria-label="Interactive Solomon Islands impact map">
                 <div class="map-controls">
                     <h3 id="countryName" class="map-country-name">Solomon Islands</h3>
-                    <button id="mapBtn" class="button button--secondary" type="button">Recenter map</button>
+                    <button id="mapBtn" class="button button--secondary" type="button" data-cms-field="impact_map.recenter_button"><%= cms('impact_map.recenter_button', 'Recenter map') %></button>
                 </div>
-                <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations…</p>
-                <p id="impact_map_help" class="map-help">Keyboard: Tab to the map, pins, and controls. With the map focused, use arrow keys to pan and + or − to zoom. Press Enter or Space on a pin to open its details.</p>
-                <div id="map" class="map-canvas dynamic-data" data-dynamic-field="approved_field_entries.locations" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
+                <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations...</p>
+                <p id="impact_map_help" class="map-help" data-cms-field="impact_map.help"><%= cms('impact_map.help', 'Keyboard: Tab to the map, pins, and controls. Use arrow keys to pan and + or - to zoom. Press Enter or Space on a pin to open its details.') %></p>
+                <div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
                 <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
-                    <h3 id="impact_map_locations_heading">Locations shown on the map</h3>
+                    <h3 id="impact_map_locations_heading" data-cms-field="impact_map.locations_heading"><%= cms('impact_map.locations_heading', 'Locations shown on the map') %></h3>
                     <ul id="impactLocationList" aria-labelledby="impact_map_locations_heading"></ul>
                 </div>
             </div>
@@ -80,25 +102,26 @@
 
         <section id="projects_section" aria-labelledby="projects_main_heading">
             <div class="section-heading">
-                <h2 id="projects_main_heading">Projects &amp; Businesses</h2>
+                <h2 id="projects_main_heading" data-cms-field="impact.projects.heading"><%= cms('impact.projects.heading', 'Projects &amp; Businesses') %></h2>
             </div>
             <% const samplePillars = [
                 {
                     slug: 'education',
                     name: 'Education',
+                    key: 'education',
                     cards: [
                         {
-                            name: 'School Fee Support',
+                            key: 'school_fee_support', name: 'School Fee Support',
                             summary: 'Help families cover school fees so students can stay enrolled.',
                             photo: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b'
                         },
                         {
-                            name: 'Classroom Supply Kits',
+                            key: 'classroom_supply_kits', name: 'Classroom Supply Kits',
                             summary: 'Provide books, uniforms, and basic supplies for the school year.',
                             photo: 'https://images.pexels.com/photos/159711/books-bookstore-book-reading-159711.jpeg'
                         },
                         {
-                            name: 'After-School Mentoring',
+                            key: 'after_school_mentoring', name: 'After-School Mentoring',
                             summary: 'Pair students with local mentors for tutoring and study support.',
                             photo: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac'
                         }
@@ -107,19 +130,20 @@
                 {
                     slug: 'basic-human-needs',
                     name: 'Basic Human Needs',
+                    key: 'basic_needs', name: 'Basic Human Needs',
                     cards: [
                         {
-                            name: 'Household Water Stations',
+                            key: 'household_water_stations', name: 'Household Water Stations',
                             summary: 'Install rainwater tanks and sanitation facilities for households.',
                             photo: 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2'
                         },
                         {
-                            name: 'Safe Home Repairs',
+                            key: 'safe_home_repairs', name: 'Safe Home Repairs',
                             summary: 'Repair roofs, floors, and walls for families who need a safer place to live.',
                             photo: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd'
                         },
                         {
-                            name: 'Household Food Support',
+                            key: 'household_food_support', name: 'Household Food Support',
                             summary: 'Deliver staple foods to households facing a gap in income.',
                             photo: 'https://images.unsplash.com/photo-1586201375761-83865001e31c'
                         }
@@ -128,19 +152,20 @@
                 {
                     slug: 'job-creation',
                     name: 'Job Creation',
+                    key: 'job_creation', name: 'Job Creation',
                     cards: [
                         {
-                            name: 'Island Harvest Produce',
+                            key: 'island_harvest_produce', name: 'Island Harvest Produce',
                             summary: 'A produce business that grows and supplies vegetables to local markets.',
                             photo: 'https://images.unsplash.com/photo-1542838132-92c53300491e'
                         },
                         {
-                            name: 'Harbour Café',
+                            key: 'harbour_cafe', name: 'Harbour Café',
                             summary: 'A café that provides paid roles in food preparation and customer service.',
                             photo: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb'
                         },
                         {
-                            name: 'Community Builders Workshop',
+                            key: 'community_builders_workshop', name: 'Community Builders Workshop',
                             summary: 'A carpentry business that employs and trains local workers.',
                             photo: 'https://images.pexels.com/photos/5974059/pexels-photo-5974059.jpeg'
                         }
@@ -156,12 +181,14 @@
                     <% samplePillars.forEach((pillar, index) => { %>
                         <div id="pillar-<%= pillar.slug %>" class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_<%= index %>">
                             <h3 id="impact_pillar_<%= index %>"><%= pillar.name %></h3>
+                        <div class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_<%= index %>">
+                            <h3 id="impact_pillar_<%= index %>" data-cms-field="impact.pillars.<%= pillar.key %>"><%= cms(`impact.pillars.${pillar.key}`, pillar.name) %></h3>
                             <div class="project-grid">
                                 <% pillar.cards.forEach((card) => { %>
                                     <article class="project-card">
-                                        <img src="<%= card.photo %>?auto=format&amp;fit=crop&amp;w=960&amp;q=80" alt="" loading="lazy" decoding="async">
-                                        <h4><%= card.name %></h4>
-                                        <p><%= card.summary %></p>
+                                        <img data-cms-field="impact.projects.<%= card.key %>.image" src="<%= cms(`impact.projects.${card.key}.image`, card.photo) %>" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.<%= card.key %>.name"><%= cms(`impact.projects.${card.key}.name`, card.name) %></h4>
+                                        <p data-cms-field="impact.projects.<%= card.key %>.summary"><%= cms(`impact.projects.${card.key}.summary`, card.summary) %></p>
                                     </article>
                                 <% }); %>
                             </div>
@@ -219,5 +246,9 @@
     <script src="/impact-map.js"></script>
     <script src="/impact-carousel.js"></script>
     <%- include('partials/footer.ejs') %>
+    <% if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
+        <script id="cms-editor-keys" type="application/json"><%- JSON.stringify(cmsEditableKeys).replace(/</g, '\\u003c') %></script>
+        <script src="/cms-inline-preview.js" defer></script>
+    <% } %>
 </body>
 </html>

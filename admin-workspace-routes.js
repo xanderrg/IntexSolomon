@@ -248,9 +248,14 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
   router.get('/field-reports/:revision/photos/:photo', requireAdminRoles('admin', 'editor'), async (req, res) => {
     if (!validUuid(req.params.revision) || !validUuid(req.params.photo)) return res.sendStatus(404);
     try {
-      const { rows } = await queryField(db, `SELECT p.jpeg, library.s3_file_key
-        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
-        WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo]);
+      const photoColumns = (await queryField(db, `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'field_app' AND table_name = 'photo'`, [])).rows.map(row => row.column_name);
+      const { rows } = photoColumns.includes('photo_library_id')
+        ? await queryField(db, `SELECT p.jpeg, library.s3_file_key
+            FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+            WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo])
+        : await queryField(db, `SELECT p.jpeg, NULL::text AS s3_file_key FROM field_app.photo p
+            WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo]);
       if (!rows.length) return res.sendStatus(404);
       res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(await readPhoto(rows[0]));
     } catch (error) {
@@ -270,17 +275,38 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       const report = rows[0];
       if (!report || !['pending', 'conflict', 'approved', 'rejected'].includes(report.status) ||
           (report.status !== 'conflict' && report.current_revision !== report.id)) return res.sendStatus(404);
-      const photos = (await queryField(db, `SELECT p.id::text AS id, library.s3_file_key
-        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
-        WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], p.id)`,
-        [report.id, Array.isArray(report.payload.photos) ? report.payload.photos : []])).rows;
+      const photoIds = Array.isArray(report.payload?.photos) ? report.payload.photos : [];
+      const photos = photoIds.length
+        ? (await queryField(db, `SELECT id::text AS id FROM field_app.photo
+            WHERE revision_id = $1 AND id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], id)`,
+            [report.id, photoIds])).rows
+        : [];
       const types = await getTypes(db);
-      const metricType = types.find(type => type.id === String(report.payload.projectType));
+      const workId = String(report.payload.workId || '');
+      const works = (await queryField(db, `SELECT w.id::text AS id, w.kind,
+        COALESCE(p.project_name, b.business_name, w.name) AS name,
+        COALESCE(t.project_type_id::text, 'unclassified') AS project_type_id,
+        (COALESCE(p.gps_location, b.gps_location))[0] AS lon,
+        (COALESCE(p.gps_location, b.gps_location))[1] AS lat
+        FROM field_app.work w
+        LEFT JOIN public.projects p ON p.project_id = w.project_id
+        LEFT JOIN public.businesses b ON b.business_id = w.business_id
+        LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
+          OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+        WHERE (w.active OR w.id::text = $1) AND (w.project_id IS NOT NULL OR w.business_id IS NOT NULL)
+        ORDER BY name`, [workId])).rows;
+      const workSites = works.map(site => ({ ...site, project_type_id: site.project_type_id || 'unclassified' }));
+      if (workSites.some(site => site.project_type_id === 'unclassified') && !types.some(type => type.id === 'unclassified')) {
+        types.push({ id: 'unclassified', name: 'Unclassified sites', metrics: [] });
+      }
+      const selectedSite = workSites.find(site => site.id === workId);
+      const metricType = types.find(type => type.id === String(selectedSite?.project_type_id || report.payload.projectType));
       return render(res, 'admin/field-report-edit.ejs', { ...base(req, 'field-reports'),
         report, photos, metricType: metricType || { name: 'Project type', metrics: [] },
+        projectTypes: types, workSites, selectedTypeId: selectedSite?.project_type_id || report.payload.projectType || '',
         returnStatus: report.status === 'conflict' ? 'pending' : report.status, pageError: null });
     } catch (error) {
-      console.error('Unable to load field report for editing:', error.message);
+      console.error('Unable to load field report for editing:', error.stack || error);
       return res.status(503).send('The field report could not be opened for editing.');
     }
   });
@@ -312,6 +338,27 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
             new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw invalid('Enter a valid report date.');
         const entryType = String(body.entryType || '');
         if (!reportTypes.includes(entryType)) throw invalid('Choose a valid entry type.');
+        const workId = String(body.workId || '');
+        if (!/^[1-9]\d{0,18}$/.test(workId) || BigInt(workId) > 9223372036854775807n) {
+          throw invalid('Choose a valid project or business.');
+        }
+        const { rows: siteRows } = await queryField(trx, `SELECT w.id::text, w.kind,
+          COALESCE(p.project_name, b.business_name, w.name) AS name,
+          w.project_id::text, w.business_id::text, e.employee_id::text,
+          t.project_type_id::text, COALESCE(t.project_type_id::text, 'unclassified') AS site_type_id,
+          t.project_type_name,
+          (COALESCE(p.gps_location, b.gps_location))[0] AS lon,
+          (COALESCE(p.gps_location, b.gps_location))[1] AS lat
+          FROM field_app.work w JOIN public.employees e ON e.cognito_sub = $1
+          LEFT JOIN public.projects p ON p.project_id = w.project_id
+          LEFT JOIN public.businesses b ON b.business_id = w.business_id
+          LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
+            OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+          WHERE w.id::text = $2`, [version.recorded_by, workId]);
+        const site = siteRows[0];
+        if (!site?.employee_id || (!site.project_id && !site.business_id)) throw invalid('Choose an available project or business.');
+        const projectType = String(body.projectType || '');
+        if (projectType !== site.site_type_id) throw invalid('The selected project type does not match that project or business.');
         const note = String(body.note || '').trim();
         let story = String(body.story || '').trim();
         if (note.length > 5000 || story.length > 10000) throw invalid('The note or story is too long.');
@@ -329,7 +376,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         if (schoolRegistrations != null && people != null) throw invalid('Use either people served or school registrations, not both.');
 
         const types = await getTypes(trx);
-        const metricType = types.find(type => type.id === String(version.payload.projectType));
+        const metricType = types.find(type => type.id === projectType);
         const allowedMetrics = new Set((metricType?.metrics || []).map(metric => metric.id));
         const metrics = parseJson(body.metricsJson, 'configured metric');
         if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics) ||
@@ -405,6 +452,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         const newRevisionId = randomUUID();
         const payload = {
           ...version.payload, id: version.record_id, revision: newRevisionId, base: version.id,
+          workId, projectType,
           date, entryType, lat, lon, hours, people, schoolRegistrations, employees, revenue,
           note, story, photos: [...keepPhotoIds, ...newPhotoIds], metrics,
           noPeople: photosPresent || story ? noPeople : false,
@@ -412,9 +460,6 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         };
         if (story && !payload.storyContentId) payload.storyContentId = randomUUID();
         const nextStatus = version.status === 'conflict' ? 'pending' : version.status;
-        const site = (await queryField(trx, siteDetails + ' AND w.id = $2',
-          [version.recorded_by, payload.workId])).rows[0];
-        if (!site?.employee_id || (!site.project_id && !site.business_id)) throw invalid('The report work assignment is no longer available.');
         const keptRows = keepPhotoIds.length ? (await queryField(trx, `SELECT id FROM field_app.photo
           WHERE revision_id = $1 AND id = ANY($2::uuid[])`, [version.id, keepPhotoIds])).rows : [];
         if (keptRows.length !== keepPhotoIds.length) throw invalid('One of the selected photos is no longer available. Reload the report and try again.');
@@ -444,8 +489,8 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
             [version.current_revision]);
         }
         await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1", [version.id]);
-        await queryField(trx, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1',
-          [version.record_id, newRevisionId]);
+        await queryField(trx, 'UPDATE field_app.record SET work_id = $2, current_revision = $3 WHERE id = $1',
+          [version.record_id, workId, newRevisionId]);
         const publicRecord = await trx('field_record').where({ field_record_id: version.record_id }).first('review_status');
         if (publicRecord && nextStatus !== 'approved' && publicRecord.review_status === 'approved') {
           await trx('field_record').where({ field_record_id: version.record_id }).update({ review_status: nextStatus });
@@ -510,16 +555,34 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     }
   });
 
+  router.get('/stories-photos/:id/photo', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    if (!(validId(req.params.id) || validUuid(req.params.id))) return res.sendStatus(404);
+    try {
+      const asset = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
+        .where('fc.content_id', req.params.id).whereNotNull('fc.photo_id').first('pl.s3_file_key');
+      if (!asset?.s3_file_key) return res.sendStatus(404);
+      res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff')
+        .type('jpeg').send(await readPhoto({ jpeg: null, s3_file_key: asset.s3_file_key }));
+    } catch (error) {
+      console.error('Unable to load story or photo:', error.code || error.name);
+      return res.sendStatus(404);
+    }
+  });
+
   router.get('/stories-photos', async (req, res) => {
     try {
       const assets = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
         .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
-        .select('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status', 'fc.approved_at')
+        .leftJoin('field_app.record as ar', 'ar.id', 'fc.field_record_id')
+        .leftJoin('field_app.work as aw', 'aw.id', 'ar.work_id')
+        .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status', 'fc.approved_at',
+          'aw.name as work_title', 'aw.pillar', db.raw('ar.current_revision::text as revision_id'))
         .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
         .min({ consent_granted_at: 'cc.granted_at' })
         .select(db.raw("string_agg(DISTINCT concat_ws(' ', cc.subject_first, cc.subject_last), ', ') AS consent_people"))
         .select(db.raw("string_agg(DISTINCT cc.granted_by, ', ') AS consent_grantors"))
-        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status', 'fc.approved_at')
+        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status',
+          'fc.approved_at', 'aw.name', 'aw.pillar', 'ar.current_revision')
         .orderByRaw("CASE WHEN fc.approval_status = 'pending' THEN 0 ELSE 1 END").orderBy('fc.content_id', 'desc');
       return render(res, 'admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets, canReview: ['admin', 'editor'].includes(role(req)), pageError: null });
     } catch (error) {
