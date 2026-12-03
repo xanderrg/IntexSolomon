@@ -14,8 +14,12 @@ async function send(path, options) {
   return response;
 }
 
-async function uploadOutbox() {
-  const setup = await (await send('setup')).json();
+export async function loadSetup() {
+  return (await send('setup')).json();
+}
+
+async function uploadOutbox(setup) {
+  setup ||= await loadSetup();
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
   if (setup.preview) return { setup, blocked: false };
   const queued = (await getRecords()).filter(item => item.owner === setup.owner && item.state === 'queued');
@@ -61,6 +65,7 @@ async function uploadOutbox() {
 }
 
 // A browser lock prevents simultaneous sync attempts from the page and service worker.
-export function syncOutbox() {
-  return navigator.locks ? navigator.locks.request('srca-field-sync', uploadOutbox) : uploadOutbox();
+export function syncOutbox(setup) {
+  const upload = () => uploadOutbox(setup);
+  return navigator.locks ? navigator.locks.request('srca-field-sync', upload) : upload();
 }
