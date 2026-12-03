@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const query = require('./query');
 
 const siteDetails = `
@@ -146,6 +147,44 @@ const legacyKeys = new Map([
   ['Employee Count', 'employees'], ['Monthly Revenue', 'revenue'],
 ]);
 
+async function saveFieldContent(trx, payload) {
+  const photoIds = Array.isArray(payload.photos) ? payload.photos : [];
+  const photos = photoIds.length ? (await query(trx, `
+    SELECT p.id::text AS content_id, p.photo_library_id AS photo_id
+    FROM field_app.photo p
+    WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[]) AND p.photo_library_id IS NOT NULL
+  `, [payload.revision, photoIds])).rows : [];
+  const contentIds = new Map(photos.map(photo => [photo.content_id, photo.content_id]));
+  const contentRows = photos.map(photo => ({
+    content_id: photo.content_id, field_record_id: payload.id, photo_id: photo.photo_id, story_text: null,
+  }));
+  if (typeof payload.story === 'string' && payload.story.trim()) {
+    const storyId = payload.storyContentId;
+    if (!storyId) throw new Error('Story submission is missing its stable content ID.');
+    contentIds.set('story', storyId);
+    contentRows.push({ content_id: storyId, field_record_id: payload.id, photo_id: null, story_text: payload.story });
+  }
+  if (contentRows.length) {
+    await trx.withSchema('public').table('field_content').insert(contentRows).onConflict('content_id').merge();
+  }
+  const consentRows = (payload.consents || []).map(consent => {
+    const contentId = contentIds.get(consent.content);
+    if (!contentId) throw new Error('Consent refers to missing story or photo content.');
+    const [first, ...last] = String(consent.subject || '').trim().split(/\s+/);
+    return {
+      consent_id: consent.id || randomUUID(), content_id: contentId,
+      subject_first: consent.subject_first ?? first, subject_last: consent.subject_last ?? last.join(' '),
+      guardian_first: consent.guardian ? consent.guardian_first || null : null,
+      guardian_last: consent.guardian ? consent.guardian_last || null : null,
+      granted_by: consent.grantedBy, is_guardian: consent.guardian,
+      granted_at: consent.grantedAt, withdrawn_at: consent.withdrawnAt ?? null,
+    };
+  });
+  if (consentRows.length) {
+    await trx.withSchema('public').table('content_consent').insert(consentRows).onConflict('consent_id').merge();
+  }
+}
+
 async function saveVisit(trx, site, payload, status) {
   const records = () => trx.withSchema('public').table('field_record');
   const existing = await records().where('field_record_id', payload.id).forUpdate().first();
@@ -174,6 +213,7 @@ async function saveVisit(trx, site, payload, status) {
     field_record_id: payload.id, metric_id, numeric_value,
   }));
   if (entries.length) await metricsTable().insert(entries);
+  await saveFieldContent(trx, payload);
 }
 
 module.exports = { siteDetails, getTypes, getSetup, registerSites, createBusiness, createProject, saveVisit };
