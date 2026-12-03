@@ -35,7 +35,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const previewDocument = frame.contentDocument;
         if (!previewDocument) return;
         previewDocument.querySelectorAll('[data-cms-field], [data-dynamic-field]').forEach(target => {
-            if (target instanceof HTMLImageElement) return;
+            // The iframe's DOM uses a different JS realm, so instanceof against
+            // the parent window's HTMLImageElement is unreliable here.
+            if (target.tagName === 'IMG') return;
             const fieldKey = target.dataset.cmsField || target.dataset.dynamicField;
             const input = valueFor(fieldKey);
             if (input) input.value = target.innerText;
