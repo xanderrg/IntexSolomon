@@ -1096,5 +1096,44 @@ app.get('/our_impact', async (req, res) => {
     //res.render('businesses.ejs');
 //});
 
+app.get('/admin/pages', requireLogin, async (req, res) => {
+    const role = getSessionRole(req);
+
+    try {
+        const pages = await db('pages as p')
+            .leftJoin(
+                'page_revision as pr',
+                'p.published_revision_id',
+                'pr.revision_id'
+            )
+            .select(
+                'p.page_id',
+                'p.page_name',
+                'p.published_revision_id',
+                'pr.version_num as published_version'
+            )
+            .orderBy('p.page_id');
+
+        return res.render('admin-pages.ejs', {
+            pages,
+            currentEmployee: req.employee,
+            currentRole: role.charAt(0).toUpperCase() + role.slice(1),
+            canEditPages: ['admin', 'editor'].includes(role),
+            adminError: null
+        });
+
+    } catch (error) {
+        console.error('Unable to load CMS pages:', error.message);
+
+        return res.status(503).render('admin-pages.ejs', {
+            pages: [],
+            currentEmployee: req.employee,
+            currentRole: role.charAt(0).toUpperCase() + role.slice(1),
+            canEditPages: ['admin', 'editor'].includes(role),
+            adminError: 'Unable to load website pages.'
+        });
+    }
+});
+
 // listener
 app.listen(port, () => console.log("Server is listening to the client!"));
