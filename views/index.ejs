@@ -49,39 +49,30 @@
         </section>
 
         <div id="home_about_section">
-            <section id="legal_status_section" aria-labelledby="legal_status_main_heading">
+            <section id="legal_status_section" aria-labelledby="our_story_main_heading">
                 <div class="section-heading">
-                    <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
+                    <h2 id="our_story_main_heading" data-cms-field="home.story_heading"><%= cms('home.story_heading', 'Our Story') %></h2>
                 </div>
                 <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
+                <div id="our_story_section">
+                    <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
+                </div>
                 <a id="legal_status_accountability_link" href="#accountability_section">View transparency information <span aria-hidden="true">→</span></a>
             </section>
 
-            <!-- ABOUT: the organization overview is followed by its story and founder information. -->
-            <section id="our_story_section" aria-labelledby="our_story_main_heading">
-                <div class="our-story-copy">
-                  <div class="section-heading">
-                    <h2 id="our_story_main_heading"><%= cms('home.story_heading', 'Our story') %></h2>
-                  </div>
-                  <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
-                </div>
-                <img class="our-story-image" data-cms-field="home.story_image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
-            </section>
-
             <section id="home_founders_section" aria-labelledby="home_founders_heading">
-                <h3 id="home_founders_heading" class="dynamic-data" data-dynamic-field="home.founders_heading"><%= cms('home.founders_heading', 'Our Founders') %></h3>
-                <% const foundersBio = cms('home.founders_bio', `Corey and Janis Lindley have spent decades helping families around the world build lives of dignity and self-reliance. Together, and with support of local Solomon Islander citizens, they founded and continue to fund Solomon Rise & Care Association (SRCA) to solve the complex set of humanitarian issues they observed while living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints.
+                <div>
+                    <h2 id="home_founders_heading" class="dynamic-data" data-dynamic-field="home.founders_heading"><%= cms('home.founders_heading', 'Our Founders') %></h2>
+                    <% const foundersBio = cms('home.founders_bio', `Corey and Janis Lindley founded Solomon Rise & Care Association with local Solomon Islanders after seeing the needs of families during an 18-month mission for The Church of Jesus Christ of Latter-day Saints. They continue to fund the organization and see that support as part of their faith and responsibility to help communities in the Solomon Islands build lives of dignity and self-reliance.
 
-Corey built his career scaling multiple billion-dollar businesses in the wellness industry, including Nu Skin Enterprises (NYSE: NUS) where he was CFO and doTERRA International where he served as both CFO and CEO. Janis previously founded and supports several charities including Bridle Up Hope Mapleton, an equine therapy non-profit focused entity that blends the healing power of connecting with horses with the proven principles of The 7 Habits® to create life-changing experiences for girls and women.
-
-They love the people in the Solomon Islands and know that God loves them too. They feel a deep sense of stewardship over the resources that God has blessed them with and are committed to using a portion of those resources to help uplift communities in the Solomon Islands.
-
-Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, horse riding, golf, and spending time with their family.`); %>
-                <div class="dynamic-data" data-dynamic-field="home.founders_bio">
-                    <% for (const paragraph of foundersBio.split(/\r?\n\s*\r?\n/)) { %>
-                        <p><%= paragraph %></p>
-                    <% } %>
+Corey held leadership roles at Nu Skin Enterprises and doTERRA International, including serving as CEO of doTERRA. Janis founded and supports several charities, including Bridle Up Hope Mapleton, which helps girls and women through work with horses. They have eight children and 31 grandchildren and enjoy running, horseback riding, golf, and spending time with family.`); %>
+                    <div class="dynamic-data" data-dynamic-field="home.founders_bio">
+                        <% for (const paragraph of foundersBio.split(/\r?\n\s*\r?\n/)) { %>
+                            <p><%= paragraph %></p>
+                        <% } %>
+                    </div>
                 </div>
+                <img class="home-founders-image" data-cms-field="home.story_image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="" loading="lazy">
             </section>
         </div>
 
@@ -89,7 +80,6 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
         <section id="pillars_section" aria-labelledby="pillars_main_heading">
             <div class="section-heading">
                 <h2 id="pillars_main_heading" data-cms-field="home.pillars_heading"><%= cms('home.pillars_heading', 'Three ways we work alongside communities') %></h2>
-                <p id="pillars_intro_text" data-cms-field="home.pillars_intro"><%= cms('home.pillars_intro', 'SR&C focuses on education, clean water and safe homes, and pathways into work and enterprise.') %></p>
             </div>
 
             <div class="pillar-grid">
@@ -97,21 +87,21 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
                     <img class="pillar-card__image" data-cms-field="home.education_image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="Students learning in a classroom" loading="lazy">
                     <h3 id="education_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.education.name"><%= cms('pillars.education.name', 'Education') %></h3>
                     <p id="education_pillar_description" class="dynamic-data" data-dynamic-field="pillars.education.description"><%= cms('pillars.education.description', 'SR&C helps families cover school fees, uniforms, books, and supplies. Its education support spans nursery through Form 7 and includes mentoring for students.') %></p>
-                    <a id="education_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
+                    <a id="education_pillar_link" href="/our_impact#pillar-education">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="basic_needs_pillar_card" class="pillar-card">
                     <img class="pillar-card__image" data-cms-field="home.basic_needs_image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="Fresh water flowing through nature" loading="lazy">
                     <h3 id="basic_needs_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.basic_needs.name"><%= cms('pillars.basic_needs.name', 'Basic human needs') %></h3>
                     <p id="basic_needs_pillar_description" class="dynamic-data" data-dynamic-field="pillars.basic_needs.description"><%= cms('pillars.basic_needs.description', 'SR&C builds household water and sanitation stations, repairs homes, and provides food support to widows and single mothers who have no other way to earn a living or receive family help.') %></p>
-                    <a id="basic_needs_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
+                    <a id="basic_needs_pillar_link" href="/our_impact#pillar-basic-human-needs">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="job_creation_pillar_card" class="pillar-card">
                     <img class="pillar-card__image" data-cms-field="home.job_creation_image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="Workers building a local project" loading="lazy">
                     <h3 id="job_creation_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.job_creation.name"><%= cms('pillars.job_creation.name', 'Job creation') %></h3>
                     <p id="job_creation_pillar_description" class="dynamic-data" data-dynamic-field="pillars.job_creation.description"><%= cms('pillars.job_creation.description', 'SR&C’s job-first model gives community members work experience in SR&C-owned businesses before they try running a business of their own.') %></p>
-                    <a id="job_creation_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
+                    <a id="job_creation_pillar_link" href="/our_impact#pillar-job-creation">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
             </div>
 
@@ -145,72 +135,47 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
             </div>
         </section>
 
-        <!-- FEATURED WORK: later query the three most recently updated approved projects/businesses. -->
-        <section id="featured_work_section" aria-labelledby="featured_work_main_heading">
-            <div class="section-heading">
-                <h2 id="featured_work_main_heading" data-cms-field="home.featured_heading"><%= cms('home.featured_heading', 'Featured work') %></h2>
-                <p id="featured_work_intro_text" data-cms-field="home.featured_intro"><%= cms('home.featured_intro', 'A selection of SR&C’s recent projects and published businesses.') %></p>
-            </div>
-
-            <div id="featured_work_cards" class="featured-grid">
-                <% if (typeof featuredWork !== 'undefined' && featuredWork.length) { %>
-                    <% featuredWork.slice(0, 3).forEach(function(item, index) { %>
-                        <article id="featured_work_card_<%= index + 1 %>" class="featured-card">
-                            <% if (item.imageUrl) { %>
-                            <img src="<%= item.imageUrl %>" alt="<%= item.imageAlt || item.name %>" loading="lazy">
-                            <% } %>
-                            <p class="featured-card__type"><%= item.type %></p>
-                            <h3><%= item.name %></h3>
-                            <p><%= item.summary %></p>
-                            <a href="<%= item.url || '/our_impact' %>" aria-label="Learn more about <%= item.name %>">Learn more <span aria-hidden="true">→</span></a>
-                        </article>
-                    <% }); %>
-                <% } else { %>
-                    <article id="featured_work_card_1" class="featured-card">
-                    <p class="featured-card__type">Education</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.education.title"><%= cms('featured_work.education.title', '977 children kept in school') %></h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.education.summary"><%= cms('featured_work.education.summary', 'School fee support helps children attend school, with uniforms, books, and supplies also provided to families with no income.') %></p>
-                        <a href="/our_impact">Explore education impact <span aria-hidden="true">→</span></a>
-                    </article>
-                    <article id="featured_work_card_2" class="featured-card">
-                        <p class="featured-card__type">Clean water and shelter</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.wash.title"><%= cms('featured_work.wash.title', '105 WASH stations built') %></h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.wash.summary"><%= cms('featured_work.wash.summary', 'Household stations combine a water tank, toilet, shower, and sink, serving more than 450 people.') %></p>
-                        <a href="/our_impact">Explore clean water and shelter impact <span aria-hidden="true">→</span></a>
-                    </article>
-                    <article id="featured_work_card_3" class="featured-card">
-                        <p class="featured-card__type">Job creation</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.job_creation.title"><%= cms('featured_work.job_creation.title', 'A job-first approach') %></h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.job_creation.summary"><%= cms('featured_work.job_creation.summary', 'After learning that many microloan businesses struggled, SR&C is piloting businesses it owns so people can gain work experience first.') %></p>
-                        <a href="/our_impact">Explore job creation impact <span aria-hidden="true">→</span></a>
-                    </article>
-                <% } %>
-            </div>
-            <div class="section-cta">
-                <a id="featured_work_impact_button" class="button button--secondary" href="/our_impact">See Our Impact</a>
-            </div>
-        </section>
-
         <section id="partners_section" aria-labelledby="partners_main_heading">
+            <%
+                const partnerIntro = cms('current_partners.introduction');
+                const generalPartnerIntro = 'We work with organizations that share our commitment to expanding educational opportunities and supporting families and communities across the Solomon Islands.';
+                const publishedPartners = typeof currentPartners !== 'undefined' ? currentPartners : [];
+                const featuredPartners = [
+                    {
+                        name: 'BYU–Pathway Worldwide',
+                        matches: /^(byu|brighamyounguniversity)pathways?(worldwide)?$/,
+                        photoUrl: 'https://byu-pathway.brightspotcdn.com/32/97/e31c57f34021b4a52dcff634c285/170429-pathway-lesilavaiek-48.jpg',
+                        photoAlt: 'A student studying at home with a laptop and notebook'
+                    },
+                    {
+                        name: 'Brigham Young University',
+                        matches: /^(byu|byuprovo|brighamyounguniversity|brighamyounguniversityprovo)$/,
+                        photoUrl: 'https://res.cloudinary.com/simpleview/image/upload/c_limit,w_640/v1540936361/clients/utahvalley/byu_campus_356c6d06-8139-4205-af04-9001348404e4.jpg',
+                        photoAlt: 'Aerial view of the BYU campus in Provo, Utah'
+                    }
+                ];
+                const partnerNameKey = name => (name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const otherPartners = publishedPartners.filter(partner =>
+                    !featuredPartners.some(featured => featured.matches.test(partnerNameKey(partner.name)))
+                );
+            %>
             <div class="section-heading">
                 <h2 id="partners_main_heading" data-cms-field="home.partners_heading"><%= cms('home.partners_heading', 'Our partners') %></h2>
-                <p id="partners_intro_text" class="dynamic-data" data-dynamic-field="current_partners.introduction"><%= cms('current_partners.introduction', 'SR&C works with partners to expand educational opportunity and support communities. BYU–Pathway is identified as an education partner. Orchard Charities has been SR&C’s main funding source to date.') %></p>
+                <p id="partners_intro_text" class="dynamic-data" data-dynamic-field="current_partners.introduction"><%= !partnerIntro || /\bBYU\b|Brigham Young University/i.test(partnerIntro) ? generalPartnerIntro : partnerIntro %></p>
             </div>
             <div id="partner_list" class="partner-list">
-                <% if (typeof currentPartners !== 'undefined' && currentPartners.length) { %>
-                    <% currentPartners.forEach(function(partner, index) { %>
-                        <article id="partner_card_<%= index + 1 %>" class="partner-card">
-                            <% if (partner.logoUrl) { %>
-                                <img src="<%= partner.logoUrl %>" alt="<%= partner.logoAlt || `${partner.name} logo` %>" loading="lazy">
-                            <% } else { %>
-                                <p class="partner-card__name"><%= partner.name %></p>
-                            <% } %>
-                        </article>
-                    <% }); %>
-                <% } else { %>
-                    <!-- Known partner from the Fall 2026 project materials; database-driven list can replace this fallback. -->
-                    <article id="partner_card_1" class="partner-card"><p class="partner-card__name dynamic-data" data-dynamic-field="current_partners.name"><%= cms('current_partners.name', 'BYU–Pathway') %></p></article>
-                <% } %>
+                <% [...featuredPartners, ...otherPartners].forEach((partner, index) => { %>
+                    <article id="partner_card_<%= index + 1 %>" class="partner-card<%= partner.photoUrl ? ' partner-card--photo' : '' %>">
+                        <% if (partner.photoUrl) { %>
+                            <img src="<%= partner.photoUrl %>" alt="<%= partner.photoAlt %>" loading="lazy">
+                        <% } else if (partner.logoUrl) { %>
+                            <img src="<%= partner.logoUrl %>" alt="<%= partner.logoAlt || `${partner.name} logo` %>" loading="lazy">
+                        <% } %>
+                        <% if (partner.photoUrl || !partner.logoUrl) { %>
+                            <p class="partner-card__name"><%= partner.name %></p>
+                        <% } %>
+                    </article>
+                <% }); %>
             </div>
             <a id="partners_get_involved_link" href="/get_involved">Explore a partnership with SR&amp;C <span aria-hidden="true">→</span></a>
         </section>

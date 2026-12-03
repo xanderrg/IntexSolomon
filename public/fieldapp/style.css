@@ -159,6 +159,7 @@ button:disabled { opacity: .55; cursor: default; }
   top: .55rem;
   right: .55rem;
 }
+#recenter-site-map { margin-top: .5rem; }
 #site-map-status:empty {
   display: none;
 }

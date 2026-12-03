@@ -22,6 +22,10 @@ function offlineReady() {
 function showReadiness() {
   const sessionActive = offlineReady() && profile.sessionUntil > Date.now();
   login.hidden = sessionActive || Boolean(profile?.preview) || (!navigator.onLine && offlineReady());
+  const greeting = $('#saved-greeting');
+  const showGreeting = Boolean(profile?.name && (sessionActive || (offlineReady() && (!navigator.onLine || profile.preview))));
+  greeting.hidden = !showGreeting;
+  greeting.textContent = showGreeting ? 'Hello, ' + profile.name : '';
   const identity = $('#field-identity');
   identity.hidden = !offlineReady() || profile.preview;
   identity.textContent = sessionActive

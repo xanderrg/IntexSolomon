@@ -20,12 +20,50 @@ function loadLeaflet() {
   return leaflet;
 }
 
+// Use the same country boundary as the impact map. Coordinates stay on the device.
+let boundaryRequest;
+function loadBoundary() {
+  boundaryRequest ||= fetch('/api/country?country=Solomon%20Islands', { signal: AbortSignal.timeout(8000) })
+    .then(response => response.ok ? response.json() : null)
+    .then(data => data?.boundary || null)
+    .catch(() => null)
+    .then(boundary => {
+      if (!boundary) boundaryRequest = null;
+      return boundary;
+    });
+  return boundaryRequest;
+}
+
+function insideBoundary([lat, lon], boundary) {
+  const polygons = boundary?.type === 'Polygon' ? [boundary.coordinates]
+    : boundary?.type === 'MultiPolygon' ? boundary.coordinates : [];
+  function insideRing(ring) {
+    let inside = false;
+    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+      const [x, y] = ring[index];
+      const [lastX, lastY] = ring[previous];
+      if ((y > lat) !== (lastY > lat) && lon < (lastX - x) * (lat - y) / (lastY - y) + x) inside = !inside;
+    }
+    return inside;
+  }
+  return polygons.some(([outer, ...holes]) => outer && insideRing(outer) && !holes.some(insideRing));
+}
+
+function currentPosition() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(({ coords }) => resolve([coords.latitude, coords.longitude]),
+      () => resolve(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 });
+  });
+}
+
 export function attachSitePicker({ profile, record, controls, works, locked, onNewSite,
   allowCreate = true, editableLocation = false, latInput, lonInput }) {
   const type = controls.projectType;
   const selection = controls.workId;
   const editor = $('#site-editor');
   const notice = $('#site-map-status');
+  const recenter = $('#recenter-site-map');
   const newBusiness = $('#new-business');
   const newProject = $('#new-project');
   const save = $('#save-site');
@@ -41,13 +79,40 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   let requestId;
   let position = record.lat == null ? null : [record.lat, record.lon];
   let saving = false;
+  let placementRequest = 0;
+  let centeredPoint;
+  let overviewBoundary;
+  function fitCountry() {
+    if (!map) return;
+    const countryBounds = overviewBoundary && L.geoJSON(overviewBoundary).getBounds();
+    if (countryBounds?.isValid()) map.fitBounds(countryBounds, { padding: [16, 16] });
+    else map.fitBounds(bounds);
+  }
+
+  async function recenterOnWorker({ onlyEmpty = false } = {}) {
+    const action = ++placementRequest;
+    const editorId = requestId;
+    const initialCoordinates = [lat.value, lon.value];
+    const [boundary, current] = await Promise.all([loadBoundary(), currentPosition()]);
+    if (action !== placementRequest || editorId !== requestId || saving ||
+        (editorId && (lat.value !== initialCoordinates[0] || lon.value !== initialCoordinates[1]))) return;
+    overviewBoundary = boundary || overviewBoundary;
+    if (current && insideBoundary(current, overviewBoundary)) {
+      centeredPoint = current;
+      if (editorId && (!onlyEmpty || (!lat.value && !lon.value))) showPlacement(current);
+      map?.setView(current, 15);
+    } else {
+      centeredPoint = null;
+      fitCountry();
+    }
+  }
   const fitMapToWorkArea = () => {
     if (editableLocation && position &&
         (position[0] < bounds[0][0] || position[0] > bounds[1][0] ||
           position[1] < bounds[0][1] || position[1] > bounds[1][1])) {
       map.setView(position, 12);
     } else {
-      map.fitBounds(bounds);
+      fitCountry();
     }
   };
 
@@ -132,6 +197,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         position = [Number(lat.value), Number(lon.value)];
         showPlacement(position);
       }
+      if (centeredPoint) map.setView(centeredPoint, 15);
       notice.textContent = '';
       draw();
     } catch {
@@ -144,6 +210,8 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (placement) placement.remove();
     placement = null;
     requestId = null;
+    centeredPoint = null;
+    placementRequest += 1;
     if (name) name.value = '';
     if (description) description.value = '';
     if (!editableLocation) lat.value = lon.value = '';
@@ -191,14 +259,11 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     $('#site-description-field').hidden = kind === 'business';
     save.textContent = 'Create ' + kind;
     editor.hidden = false;
-    if (position) {
-      showPlacement(position);
-      map?.setView(position, 15);
-    } else {
-      editorStatus.textContent = 'Allow location access, tap the map, or enter coordinates to place the pin.';
-    }
+    editorStatus.textContent = 'Tap the map or enter coordinates if your location cannot be placed automatically.';
+    void recenterOnWorker({ onlyEmpty: true });
     name.focus();
   }
+  if (recenter) recenter.onclick = () => { if (!saving) void recenterOnWorker(); };
   if (newProject) newProject.onclick = openEditor;
   if (newBusiness) newBusiness.onclick = openEditor;
   if (cancel) cancel.onclick = () => {
@@ -281,9 +346,6 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     position = point;
     if (editableLocation) {
       showPlacement(point);
-    } else if (editor && !editor.hidden && !lat.value && !lon.value) {
-      showPlacement(point);
-      map?.setView(point, 15);
     }
     draw();
   };

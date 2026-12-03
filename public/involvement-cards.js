@@ -1,24 +1,34 @@
 (() => {
     document.querySelectorAll('[data-involvement-toggle]').forEach((button) => {
-        const detailsId = button.getAttribute('aria-controls');
-        const details = detailsId ? document.getElementById(detailsId) : null;
-        const card = button.closest('.involvement-card');
-        const label = button.querySelector('[data-involvement-toggle-label]');
-        const icon = button.querySelector('[data-involvement-toggle-icon]');
+        const dialogId = button.getAttribute('aria-controls');
+        const dialog = dialogId ? document.getElementById(dialogId) : null;
+        if (!(dialog instanceof HTMLDialogElement)) return;
 
-        if (!details || !card || !label) return;
+        let opener = button;
+        const dialogImage = dialog.querySelector('.involvement-dialog__image-wrap img');
 
         button.addEventListener('click', () => {
-            const isExpanded = button.getAttribute('aria-expanded') === 'true';
-            const willExpand = !isExpanded;
+            opener = button;
+            const cardImage = button.closest('.involvement-card')?.querySelector('.involvement-card__image');
+            if (cardImage && dialogImage) {
+                dialogImage.src = cardImage.currentSrc || cardImage.src;
+                dialogImage.alt = cardImage.alt;
+            }
+            button.setAttribute('aria-expanded', 'true');
+            dialog.showModal();
+        });
 
-            button.setAttribute('aria-expanded', String(willExpand));
-            details.hidden = !willExpand;
-            card.classList.toggle('is-expanded', willExpand);
-            label.textContent = willExpand
-                ? button.dataset.openLabel
-                : button.dataset.closedLabel;
-            if (icon) icon.textContent = willExpand ? '−' : '＋';
+        dialog.querySelector('[data-involvement-dialog-close]')?.addEventListener('click', () => {
+            dialog.close();
+        });
+
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) dialog.close();
+        });
+
+        dialog.addEventListener('close', () => {
+            opener.setAttribute('aria-expanded', 'false');
+            opener.focus();
         });
     });
 })();
