@@ -1,43 +1,44 @@
 document.addEventListener('DOMContentLoaded', () => {
     const frame = document.getElementById('cms-live-preview');
-    const panel = document.querySelector('.cms-field-panel');
-    if (!frame || !panel) return;
+    const form = document.getElementById('cms-edit-form');
+    if (!frame || !form) return;
 
     const send = message => {
         if (frame.contentWindow) frame.contentWindow.postMessage(message, window.location.origin);
     };
 
-    const editorFor = fieldKey => panel.querySelector(`[data-field-key="${CSS.escape(fieldKey)}"]`);
+    const valueFor = fieldKey => [...form.querySelectorAll('[data-cms-value]')]
+        .find(input => input.dataset.fieldKey === fieldKey);
 
     window.addEventListener('message', event => {
         if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
-        if (event.data?.type !== 'cms-edit-field' || typeof event.data.fieldKey !== 'string') return;
+        const message = event.data;
+        if (!message || typeof message.fieldKey !== 'string') return;
 
-        const editor = editorFor(event.data.fieldKey);
-        if (!editor) return;
-        panel.querySelectorAll('.cms-field--active').forEach(item => item.classList.remove('cms-field--active'));
-        editor.classList.add('cms-field--active');
-        editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-        const textInput = editor.querySelector('textarea');
-        if (textInput) textInput.focus({ preventScroll: true });
-        else editor.querySelector('.cms-choose-photo')?.click();
-    });
-
-    panel.querySelectorAll('.cms-field[data-field-key]').forEach(editor => {
-        const fieldKey = editor.dataset.fieldKey;
-        editor.addEventListener('focusin', () => send({ type: 'cms-highlight-field', fieldKey }));
-        editor.addEventListener('input', event => {
-            if (event.target.matches('textarea')) {
-                send({ type: 'cms-field-value', fieldKey, value: event.target.value });
-            }
-        });
+        if (message.type === 'cms-field-value' && typeof message.value === 'string') {
+            const input = valueFor(message.fieldKey);
+            if (input) input.value = message.value;
+        } else if (message.type === 'cms-edit-image') {
+            document.dispatchEvent(new CustomEvent('cms-open-photo-picker', {
+                detail: { fieldKey: message.fieldKey }
+            }));
+        }
     });
 
     frame.addEventListener('load', () => {
-        panel.querySelectorAll('.cms-field[data-field-key]').forEach(editor => {
-            const input = editor.querySelector('textarea');
-            if (input) send({ type: 'cms-field-value', fieldKey: editor.dataset.fieldKey, value: input.value });
+        form.querySelectorAll('[data-cms-value]').forEach(input => {
+            send({ type: 'cms-field-value', fieldKey: input.dataset.fieldKey, value: input.value });
+        });
+    });
+
+    form.addEventListener('submit', () => {
+        const previewDocument = frame.contentDocument;
+        if (!previewDocument) return;
+        previewDocument.querySelectorAll('[data-cms-field], [data-dynamic-field]').forEach(target => {
+            if (target instanceof HTMLImageElement) return;
+            const fieldKey = target.dataset.cmsField || target.dataset.dynamicField;
+            const input = valueFor(fieldKey);
+            if (input) input.value = target.innerText;
         });
     });
 });

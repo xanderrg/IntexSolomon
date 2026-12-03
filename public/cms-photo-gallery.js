@@ -10,18 +10,22 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeInput = null;
     let activePreview = null;
 
-    // Open the gallery for the selected image field.
+    function openPicker(fieldKey, preview = null) {
+        activeInput = [...document.querySelectorAll('input[name^="photos["]')]
+            .find(input => input.dataset.fieldKey === fieldKey) || null;
+        activePreview = preview;
+        if (activeInput) dialog.showModal();
+    }
+
+    document.addEventListener('cms-open-photo-picker', event => {
+        openPicker(event.detail?.fieldKey);
+    });
+
+    // Retain the field editor's button behavior on pages without an inline preview.
     document.querySelectorAll('.cms-choose-photo').forEach(button => {
         button.addEventListener('click', () => {
-            activeInput = document.getElementById(
-                button.dataset.photoInput
-            );
-
-            activePreview = document.getElementById(
-                button.dataset.previewId
-            );
-
-            dialog.showModal();
+            const input = document.getElementById(button.dataset.photoInput);
+            openPicker(input?.dataset.fieldKey, document.getElementById(button.dataset.previewId));
         });
     });
 

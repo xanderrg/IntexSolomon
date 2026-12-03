@@ -46,18 +46,42 @@
             </a>
         </header>
 
-        <div class="cms-editor-layout">
+        <div class="cms-editor-shell">
+        <div class="cms-editor-toolbar">
+            <div class="cms-editor-toolbar__status">
+                <% if (notice) { %><p class="admin-notice" role="status"><%= notice %></p><% } %>
+                <% if (draftRevision) { %>
+                    <p class="admin-role-note">Editing draft version <strong><%= draftRevision.version_num %></strong>. Changes in the preview are not saved until you choose Save Draft.</p>
+                <% } else { %>
+                    <p class="admin-role-note"><%= canEditPages ? 'Editing the published version. Save a draft before publishing changes.' : 'Viewing the published version.' %></p>
+                <% } %>
+            </div>
+            <div class="cms-editor-toolbar__actions">
+                <% if (canEditPages) { %>
+                    <button class="button button--primary" type="submit" form="cms-edit-form">Save Draft</button>
+                <% } %>
+                <% if (page.page_name === 'home' && sourceRevisionId) { %>
+                    <a class="button button--secondary"
+                       href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %>"
+                       target="_blank" rel="noopener"><%= draftRevision ? 'Preview Draft' : 'Open Full Preview' %></a>
+                <% } %>
+                <% if (draftRevision && canEditPages) { %>
+                    <form method="post" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <button class="button button--primary" type="submit">Publish Draft</button>
+                    </form>
+                <% } %>
+            </div>
+        </div>
+
         <% if (page.page_name === 'home' && sourceRevisionId) { %>
             <section class="admin-panel cms-preview-panel" aria-labelledby="cms-preview-heading">
                 <div class="admin-panel__heading">
                     <div>
                         <p class="section-eyebrow">Page preview</p>
-                        <h2 id="cms-preview-heading">Click a pencil to edit</h2>
-                        <p>Choose a pencil over any highlighted field, or select it in the editor panel.</p>
+                        <h2 id="cms-preview-heading">Edit directly in the preview</h2>
+                        <p>Choose a pencil on a highlighted field to edit text or replace a photo.</p>
                     </div>
-                    <a class="button button--secondary"
-                       href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %>"
-                       target="_blank" rel="noopener">Open Full Preview</a>
                 </div>
                 <iframe id="cms-live-preview" class="cms-preview-frame"
                         title="Homepage preview"
@@ -65,6 +89,7 @@
             </section>
         <% } %>
 
+        <% if (page.page_name !== 'home') { %>
         <section class="admin-panel cms-field-panel"
                  aria-labelledby="page-content-heading">
 
@@ -80,31 +105,6 @@
                     </p>
                 </div>
             </div>
-
-            <% if (notice) { %>
-                <p class="admin-notice" role="status"><%= notice %></p>
-            <% } %>
-
-            <% if (draftRevision && canEditPages) { %>
-                <div class="cms-draft-actions">
-                    <p class="admin-role-note">
-                        Draft version <strong><%= draftRevision.version_num %></strong>
-                        is not public until you publish it.
-                    </p>
-                    <% if (page.page_name === 'home') { %>
-                        <a class="button button--secondary"
-                           href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= draftRevision.revision_id %>"
-                           target="_blank" rel="noopener">
-                            Preview Draft
-                        </a>
-                    <% } %>
-                    <form method="post"
-                          action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
-                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                        <button class="button button--primary" type="submit">Publish Draft</button>
-                    </form>
-                </div>
-            <% } %>
 
             
 <% if (fields.length) { %>
@@ -173,6 +173,8 @@
                     <input
                         type="hidden"
                         name="fields[<%= field.field_key %>]"
+                        data-cms-value
+                        data-field-key="<%= field.field_key %>"
                         value="<%= field.content_value || '' %>"
                     >
 
@@ -195,6 +197,8 @@
                     <textarea
                         id="field-<%= field.content_id %>"
                         name="fields[<%= field.field_key %>]"
+                        data-cms-value
+                        data-field-key="<%= field.field_key %>"
                         rows="3"
                         <% if (!canEditPages) { %>readonly<% } %>
                         style="width:100%;padding:0.75rem;"
@@ -205,18 +209,6 @@
             </div>
 
         <% }); %>
-
-        <!-- SAVE DRAFT BUTTON: ADMIN AND EDITOR ONLY -->
-        <% if (canEditPages) { %>
-            <div class="cms-form-actions">
-                <button
-                    class="button button--primary"
-                    type="submit"
-                >
-                    Save Draft
-                </button>
-            </div>
-        <% } %>
 
     </form>
 
@@ -233,6 +225,21 @@
 <% } %>
 
 </section>
+        <% } else { %>
+            <form id="cms-edit-form" class="cms-hidden-form"
+                  action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
+                  method="post" aria-label="Homepage draft content">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <% fields.forEach(function(field) { %>
+                    <% if (field.content_type === 'image') { %>
+                        <input type="hidden" name="photos[<%= field.field_key %>]"
+                               data-photo-field data-field-key="<%= field.field_key %>" value="">
+                    <% } %>
+                    <textarea hidden name="fields[<%= field.field_key %>]"
+                              data-cms-value data-field-key="<%= field.field_key %>"><%= field.content_value || '' %></textarea>
+                <% }); %>
+            </form>
+        <% } %>
         </div>
 
 
