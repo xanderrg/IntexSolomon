@@ -5,7 +5,7 @@ CREATE SCHEMA IF NOT EXISTS field_app;
 CREATE TABLE IF NOT EXISTS field_app.staff (
   subject text PRIMARY KEY,
   display_name text NOT NULL,
-  field_access boolean NOT NULL DEFAULT false,
+  field_access boolean NOT NULL DEFAULT true,
   active boolean NOT NULL DEFAULT true
 );
 
