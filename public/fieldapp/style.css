@@ -179,3 +179,35 @@ button:disabled { opacity: .55; cursor: default; }
 }
 #site-editor h2 { font-size: 1.15rem; }
 #site-editor button { justify-self: start; }
+
+.cms-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.cms-photo-card {
+    border: 1px solid #d8e1dd;
+    border-radius: 12px;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.cms-photo-card img {
+    border-radius: 8px;
+}
+
+.cms-photo-card p {
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.cms-photo-placeholder {
+    display: grid;
+    place-items: center;
+    height: 160px;
+    background: #f0f3f1;
+    border-radius: 8px;
+    color: #59645e;
+}

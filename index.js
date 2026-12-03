@@ -8,6 +8,7 @@ const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
+const { getPhotoGallery } = require('./db/photo-gallery');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -151,6 +152,18 @@ async function requireLogin(req, res, next){
         return res.status(503).send('Unable to verify staff access right now.');
     }
 }
+
+function requirePageEditor(req, res, next) {
+    const role = getSessionRole(req);
+
+    if (!['admin', 'editor'].includes(role)) {
+        return res.status(403).send(
+            'Access denied. Only administrators and editors can modify website pages.'
+        );
+    }
+
+    next();
+};
 
 function getSessionRole(req) {
     return String(req.session?.adminRole || req.session?.admin_role || req.session?.role || '').trim().toLowerCase();
@@ -1641,11 +1654,13 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
     }
 });
 
+
 app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
 
     try {
+        // First, retrieve the selected website page.
         const page = await db('pages')
             .where('page_name', pageName)
             .first();
@@ -1654,6 +1669,7 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
             return res.status(404).send('Page not found.');
         }
 
+        // Retrieve the published content fields.
         let fields = [];
 
         if (page.published_revision_id) {
@@ -1669,9 +1685,23 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
                 .orderBy('field_key');
         }
 
+        // Load gallery independently so S3 errors do not
+        // prevent the page editor from loading.
+        let gallery = [];
+        let galleryError = null;
+
+        try {
+            gallery = await getPhotoGallery(db);
+        } catch (error) {
+            console.error('Unable to load photo gallery:', error.message);
+            galleryError = 'The photo library is temporarily unavailable.';
+        }
+
         return res.render('admin-page-edit.ejs', {
             page,
             fields,
+            gallery,
+            galleryError,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
@@ -1683,6 +1713,187 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
         return res.status(503).send('Unable to load page editor.');
     }
 });
+
+
+
+app.post(
+    '/admin/pages/:pageName/draft',
+    requireLogin,
+    requirePageEditor,
+    requireAdminCsrf,
+    async (req, res) => {
+        const pageName = req.params.pageName;
+
+        try {
+            const result = await db.transaction(async (trx) => {
+                // Lock the page to serialize revision creation.
+                const page = await trx('pages')
+                    .where('page_name', pageName)
+                    .forUpdate()
+                    .first();
+
+                if (!page) {
+                    const error = new Error('Page not found.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                if (!page.published_revision_id) {
+                    const error = new Error(
+                        'This page has no published content to edit.'
+                    );
+                    error.status = 400;
+                    throw error;
+                }
+
+                // Retrieve the authoritative published fields.
+                const publishedFields = await trx('page_content')
+                    .where('revision_id', page.published_revision_id)
+                    .select(
+                        'field_key',
+                        'content_type',
+                        'content_value',
+                        'photo_id'
+                    );
+
+                const submitted = req.body?.fields;
+
+                if (
+                    !submitted ||
+                    typeof submitted !== 'object' ||
+                    Array.isArray(submitted)
+                ) {
+                    const error = new Error('Invalid form submission.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const expectedKeys = publishedFields.map(
+                    field => field.field_key
+                );
+
+                // Reject unexpected fields.
+                const unexpectedKeys = Object.keys(submitted).filter(
+                    key => !expectedKeys.includes(key)
+                );
+
+                if (unexpectedKeys.length) {
+                    const error = new Error('Unexpected content fields.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                // Require every field to be present.
+                if (
+                    Object.keys(submitted).length !== expectedKeys.length ||
+                    publishedFields.some(
+                        field => typeof submitted[field.field_key] !== 'string'
+                    )
+                ) {
+                    const error = new Error(
+                        'One or more content fields are missing.'
+                    );
+                    error.status = 400;
+                    throw error;
+                }
+
+                const versionRow = await trx('page_revision')
+                    .where('page_id', page.page_id)
+                    .max('version_num as max_version')
+                    .first();
+
+                const nextVersion =
+                    Number(versionRow?.max_version || 0) + 1;
+
+                // Create the draft revision.
+                const [revision] = await trx('page_revision')
+                    .insert({
+                        page_id: page.page_id,
+                        version_num: nextVersion,
+                        edited_by: req.employee.employee_id,
+                        status: 'draft'
+                    })
+                    .returning('revision_id');
+
+// Validate submitted content before saving.
+for (const field of publishedFields) {
+    const value = submitted[field.field_key];
+
+    if (value.length > 10000) {
+        const error = new Error(
+            `Content is too long: ${field.field_key}`
+        );
+        error.status = 400;
+        throw error;
+    }
+
+    if (field.content_type === 'image' && value.trim()) {
+        let imageUrl;
+
+        try {
+            imageUrl = new URL(value);
+        } catch {
+            const error = new Error(
+                `Invalid image URL: ${field.field_key}`
+            );
+            error.status = 400;
+            throw error;
+        }
+
+        if (
+            imageUrl.protocol !== 'https:' ||
+            !imageUrl.hostname ||
+            imageUrl.username ||
+            imageUrl.password
+        ) {
+            const error = new Error(
+                `Images must use valid HTTPS URLs: ${field.field_key}`
+            );
+            error.status = 400;
+            throw error;
+        }
+    }
+};
+
+                // Preserve the field metadata and image references.
+                const newFields = publishedFields.map(field => ({
+                    revision_id: revision.revision_id,
+                    field_key: field.field_key,
+                    content_type: field.content_type,
+                    content_value: submitted[field.field_key],
+                    photo_id: field.photo_id
+                }));
+
+                await trx('page_content').insert(newFields);
+
+                return {
+                    revisionId: revision.revision_id,
+                    version: nextVersion
+                };
+            });
+
+            console.log(
+                `CMS draft saved: page=${pageName}, revision=${result.revisionId}`
+            );
+
+            return res.redirect(
+                `/admin/pages/${encodeURIComponent(pageName)}?notice=draft-saved`
+            );
+
+        } catch (error) {
+            console.error('Unable to save CMS draft:', error.message);
+
+            const status = error.status || 500;
+
+            return res.status(status).send(
+                status === 500
+                    ? 'Unable to save draft. Please try again.'
+                    : error.message
+            );
+        }
+    }
+);
+
 
 // listener
 app.listen(port, () => console.log("Server is listening to the client!"));
