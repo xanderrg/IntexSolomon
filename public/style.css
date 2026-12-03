@@ -500,16 +500,27 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
 
     .site-logo {
         align-items: center;
+        gap: 12px;
         display: inline-flex;
         min-height: 48px;
-        min-width: 150px;
+        min-width: 0;
     }
 
     .site-logo img {
         display: block;
         height: auto;
         max-width: 100%;
-        width: 240px;
+        width: 120px;
+    }
+
+    .site-logo__name {
+        color: var(--sr-ink);
+        font-family: Manrope, "DM Sans", sans-serif;
+        font-size: 1rem;
+        font-weight: 800;
+        letter-spacing: -.035em;
+        line-height: 1.15;
+        white-space: nowrap;
     }
 
     .site-nav {
@@ -548,6 +559,18 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
 
         .site-nav a {
             padding: 9px 10px;
+        }
+
+        .site-logo {
+            gap: 9px;
+        }
+
+        .site-logo img {
+            width: 100px;
+        }
+
+        .site-logo__name {
+            font-size: .95rem;
         }
     }
 
