@@ -98,18 +98,18 @@
                 <!-- IMAGE FIELD -->
                 <% if (field.content_type === 'image') { %>
 
-                    <!-- Current Image Preview -->
-                    <% if (field.content_value) { %>
-                        <img
-                            id="preview-<%= field.content_id %>"
-                            src="<%= field.content_value %>"
-                            alt="Current page image"
-                            loading="lazy"
-                            style="display:block;max-width:320px;margin:0.75rem 0;"
-                        >
-                    <% } %>
+                    
+                <!-- Current Image Preview -->
+                <img
+                    id="preview-<%= field.content_id %>"
+                    src="<%= field.content_value || '' %>"
+                    alt="Current page image"
+                    loading="lazy"
+                    class="cms-image-preview"
+                    <% if (!field.content_value) { %>hidden<% } %>
+                >
 
-                    <!-- Image URL (temporary until S3 gallery selection) -->
+                    <!-- S3 photo selection -->
                     
                     <!-- Selected photo UUID -->
                     <input
@@ -138,26 +138,6 @@
                         </button>
                     <% } %>
 
-
-                <!-- TEXT FIELD -->
-                <% } else { %>
-
-                    <textarea
-                        id="field-<%= field.content_id %>"
-                        name="fields[<%= field.field_key %>]"
-                        rows="3"
-                        <% if (!canEditPages) { %>readonly<% } %>
-                        style="width:100%;padding:0.75rem;"
-                    ><%= field.content_value || '' %></textarea>
-
-                    <input
-                        id="field-<%= field.content_id %>"
-                        name="fields[<%= field.field_key %>]"
-                        type="text"
-                        value="<%= field.content_value || '' %>"
-                        <% if (!canEditPages) { %>readonly<% } %>
-                        style="width:100%;padding:0.75rem;"
-                    >
 
                 <!-- TEXT FIELD -->
                 <% } else { %>
@@ -213,7 +193,7 @@
             <h2 id="photo-gallery-heading">Available Photos</h2>
             <p>
                 Photos available for use on the website.
-                Image selection will be enabled next.
+                Use Choose from Photo Library above to select an image.
             </p>
         </div>
     </div>

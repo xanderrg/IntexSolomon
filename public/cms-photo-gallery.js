@@ -35,8 +35,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             activeInput.value = photoId;
 
-            if (activePreview && photoUrl) {
+           if (activePreview && photoUrl) {
                 activePreview.src = photoUrl;
+                activePreview.hidden = false;
             }
 
             dialog.close();
