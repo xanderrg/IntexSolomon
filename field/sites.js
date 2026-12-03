@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const query = require('./query');
 
 const siteDetails = `
@@ -145,7 +146,7 @@ async function saveFieldContent(trx, payload) {
   const contentRows = photos.map(photo => ({
     content_id: photo.content_id, field_record_id: payload.id, photo_id: photo.photo_id, story_text: null,
   }));
-  if (payload.story) {
+  if (typeof payload.story === 'string' && payload.story.trim()) {
     const storyId = payload.storyContentId;
     if (!storyId) throw new Error('Story submission is missing its stable content ID.');
     contentIds.set('story', storyId);
@@ -159,7 +160,7 @@ async function saveFieldContent(trx, payload) {
     if (!contentId) throw new Error('Consent refers to missing story or photo content.');
     const [first, ...last] = String(consent.subject || '').trim().split(/\s+/);
     return {
-      consent_id: consent.id, content_id: contentId,
+      consent_id: consent.id || randomUUID(), content_id: contentId,
       subject_first: consent.subject_first ?? first, subject_last: consent.subject_last ?? last.join(' '),
       guardian_first: consent.guardian ? consent.guardian_first || null : null,
       guardian_last: consent.guardian ? consent.guardian_last || null : null,
