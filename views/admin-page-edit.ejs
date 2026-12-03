@@ -249,6 +249,70 @@
     <% } %>
 </section>
 
+
+<!-- PHOTO SELECTION DIALOG -->
+<dialog id="cms-photo-dialog" class="cms-photo-dialog"
+        aria-labelledby="cms-photo-dialog-heading">
+
+    <div class="cms-photo-dialog__header">
+        <h2 id="cms-photo-dialog-heading">
+            Choose a Photo
+        </h2>
+
+        <button
+            type="button"
+            class="button button--secondary"
+            id="cms-close-photo-dialog"
+        >
+            Close
+        </button>
+    </div>
+
+    <% if (galleryError) { %>
+        <p class="admin-notice admin-notice--error">
+            <%= galleryError %>
+        </p>
+    <% } else if (gallery.length) { %>
+
+        <div class="cms-photo-grid">
+            <% gallery.forEach(function(photo) { %>
+
+                <button
+                    type="button"
+                    class="cms-photo-option"
+                    data-photo-id="<%= photo.photoId %>"
+                    data-photo-url="<%= photo.previewUrl || '' %>"
+                    <% if (!photo.previewUrl) { %>disabled<% } %>
+                >
+
+                    <% if (photo.previewUrl) { %>
+                        <img
+                            src="<%= photo.previewUrl %>"
+                            alt="<%= photo.fileName %>"
+                            loading="lazy"
+                        >
+                    <% } else { %>
+                        <span class="cms-photo-placeholder">
+                            Preview unavailable
+                        </span>
+                    <% } %>
+
+                    <span class="cms-photo-option__name">
+                        <%= photo.fileName %>
+                    </span>
+                </button>
+
+            <% }); %>
+        </div>
+
+    <% } else { %>
+        <p>No photos are available.</p>
+    <% } %>
+</dialog>
+
+<script src="/cms-photo-gallery.js" defer></script>
+
+
     </main>
 
     <%- include('partials/footer.ejs') %>
