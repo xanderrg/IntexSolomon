@@ -914,7 +914,9 @@ main p { line-height: 1.75; }
     overflow-x: auto;
     position: relative;
     scroll-snap-type: x mandatory;
+    scrollbar-width: none;
 }
+.impact-carousel__track::-webkit-scrollbar { display: none; }
 .impact-carousel__track:focus-visible { outline: 2px solid var(--sr-paper); }
 .impact-carousel__slide {
     flex: 0 0 100%;
