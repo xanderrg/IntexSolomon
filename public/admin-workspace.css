@@ -91,13 +91,21 @@
   transform:rotate(225deg);
 }
 
-@media (width > 760px) {
+.field-reports-page {
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+  min-height:100dvh;
+}
+.field-reports-page > .site-header { flex-shrink:0; }
+.field-reports-page > .admin-workspace { flex:1 0 auto; }
+
+@media (min-width:761px) {
   .field-reports-page {
-    display:flex;
-    flex-direction:column;
+    height:100vh;
     height:100dvh;
+    overflow:hidden;
   }
-  .field-reports-page > .site-header { flex-shrink:0; }
   .field-reports-page > .admin-workspace {
     flex:1;
     min-height:0;
