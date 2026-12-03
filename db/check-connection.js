@@ -3,7 +3,6 @@ const db = require('./connection');
 
 async function checkFieldStorage() {
     const requirements = {
-        'field_app.staff': ['SELECT'],
         'field_app.session': ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
         'field_app.work': ['SELECT', 'INSERT'],
         'field_app.record': ['SELECT', 'INSERT', 'UPDATE'],
@@ -38,9 +37,9 @@ async function checkFieldStorage() {
         return;
     }
     await db.raw(`
-        SELECT s.employee_id, w.project_id, w.business_id, p.project_type_id,
+        SELECT e.cognito_sub, e.field_access, e.field_active, e.field_display_name, w.project_id, w.business_id, p.project_type_id,
                p.gps_location, b.gps_location, r.project_type_id
-        FROM field_app.staff s, field_app.work w, public.projects p,
+        FROM public.employees e, field_app.work w, public.projects p,
              public.businesses b, public.field_record r LIMIT 0
     `);
     const sequence = await db.raw(`

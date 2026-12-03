@@ -88,10 +88,11 @@ module.exports = function createAuth(db, env) {
 
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
-      `SELECT s.subject, s.display_name, s.field_access, LOWER(TRIM(e.admin_role)) AS admin_role
-       FROM field_app.staff s JOIN public.employees e
-         ON e.employee_id = s.employee_id AND e.cognito_sub = $1
-       WHERE s.subject = $1 AND s.active`,
+      `SELECT e.cognito_sub AS subject, e.field_access, LOWER(TRIM(e.admin_role)) AS admin_role,
+              COALESCE(NULLIF(e.field_display_name, ''),
+                NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name
+       FROM public.employees e
+       WHERE e.cognito_sub = $1 AND e.field_active`,
       [subject]
     );
     const staff = rows[0];
