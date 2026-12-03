@@ -769,6 +769,9 @@ main p { line-height: 1.75; }
     width: 100%;
     z-index: -1;
 }
+#impact_intro_section.impact-hero--with-photo > .impact-hero__photo {
+    max-width: none;
+}
 .impact-hero__photo.cms-image-placeholder {
     align-items: center;
     background-color: var(--sr-green-dark);
