@@ -47,7 +47,7 @@ async function renderSaved() {
   $('#sign-out').hidden = !offlineReady() || profile.preview;
   for (const [drafts, selector, emptyMessage] of [
     [true, '#saved-drafts', 'No drafts.'],
-    [false, '#saved-submitted', 'No submitted reports.'],
+    [false, '#saved-submitted', 'No reports waiting to sync.'],
   ]) {
     const list = $(selector);
     list.replaceChildren();
@@ -85,9 +85,39 @@ async function renderSaved() {
           }
         });
         row.append(' · ', link);
+        if (drafts) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Delete';
+          remove.setAttribute('aria-label', 'Delete draft for ' + record.workName);
+          remove.addEventListener('click', () => deleteDraft(record, remove));
+          row.append(' ', remove);
+        }
       }
       list.append(row);
     }
+  }
+}
+
+async function deleteDraft(record, button) {
+  if (!offlineReady() || profile.owner !== record.owner) return;
+  if (!window.confirm('Delete the draft for “' + record.workName + '” and its saved photos? This cannot be undone.')) return;
+  button.disabled = true;
+  try {
+    // Check ownership and state inside the same transaction as deletion.
+    const deleted = await updateRecord(record.id, current =>
+      current?.owner === record.owner && current.state === 'draft' ? null : undefined);
+    if (deleted === null && params.get('draft') === record.id) {
+      location.replace('/fieldapp/#saved');
+      return;
+    }
+    await renderSaved();
+    savedStatus.textContent = deleted === null ? 'Draft deleted.' : 'This report is no longer a draft.';
+    $('#saved-close').focus();
+  } catch {
+    savedStatus.textContent = 'Could not delete the draft. Try again.';
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -505,11 +535,14 @@ async function initializeForm() {
     if (!contentChoices().length || data.noPeople) data.consents = [];
     return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };
   }
+  let hasSavedDraft = Boolean(existing);
   async function writeDraft(item) {
+    // An older tab must never recreate a draft deleted from another tab.
     const saved = await updateRecord(id, current =>
-      !current || (current.state === 'draft' && current.draftToken === draftToken)
+      (!current && !hasSavedDraft) || (current?.state === 'draft' && current.draftToken === draftToken)
         ? { ...item, draftToken } : undefined);
-    if (!saved) throw new Error('Draft is open somewhere else.');
+    if (!saved) throw new Error('Draft was deleted or is open somewhere else.');
+    hasSavedDraft = true;
   }
   function saveDraft() {
     if (submitting || queued) return;
