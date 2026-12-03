@@ -139,12 +139,13 @@ module.exports = function createRoutes(db, auth) {
       );
       if (existing.rowCount) return existing.rows[0].recorded_by === req.staff.subject &&
         existing.rows[0].record_id === record.id && existing.rows[0].identical ? 200 : 409;
-      const assigned = await query(client, siteDetails + ' AND w.id = $2',
+      const sites = await query(client, siteDetails + ' AND w.id = $2',
         [req.staff.subject, record.workId]);
-      const site = assigned.rows[0];
+      const site = sites.rows[0];
       if (!site) return 403;
+      if ((!site.project_id && !site.business_id) || !site.employee_id) return 503;
       if (record.metrics !== undefined) {
-        if ((!site.project_id && !site.business_id) || !site.employee_id || record.projectType !== site.site_type_id) return 422;
+        if (record.projectType !== site.site_type_id) return 422;
         if (record.entryType === 'business_metrics' && site.kind !== 'business') return 422;
         if ([record.people, record.schoolRegistrations, record.employees, record.revenue].some(value => value != null)) return 422;
         const definitions = (await getTypes(client)).find(type => type.id === site.project_type_id)?.metrics || [];
@@ -181,6 +182,7 @@ module.exports = function createRoutes(db, auth) {
       );
       return concurrent.rowCount ? 200 : 409;
     });
+    if (result === 503) return res.status(503).json({ error: 'field_link_missing' });
     res.status(result).json({ ok: result === 200 });
   });
 
@@ -223,15 +225,17 @@ module.exports = function createRoutes(db, auth) {
         )).rowCount > 0;
       const status = revision.base_revision === revision.current_revision || replacesUnconfirmedUpload ? 'pending' : 'conflict';
       if (status === 'pending') {
-        await query(client, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'", [revision.current_revision]);
-        await query(client, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1', [revision.record_id, revision.id]);
         const site = (await query(client, siteDetails + ' AND w.id = $2',
           [revision.recorded_by, revision.payload.workId])).rows[0];
-        if ((site?.project_id || site?.business_id) && site.employee_id) await saveVisit(client, site, revision.payload, 'pending');
+        if ((!site?.project_id && !site?.business_id) || !site.employee_id) return 'field_link_missing';
+        await saveVisit(client, site, revision.payload, 'pending');
+        await query(client, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'", [revision.current_revision]);
+        await query(client, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1', [revision.record_id, revision.id]);
       }
       await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [revision.id, status]);
       return status;
     });
+    if (result === 'field_link_missing') return res.status(503).json({ error: result });
     if (!result) return res.sendStatus(409);
     res.json({ status: result });
   });
