@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/fieldapp/style.css">
+  <title>Edit Field Record | Solomon Rise &amp; Care</title>
+  <style>
+    .field-header__inner { justify-content: space-between; }
+    .field-header a { color: white; font-weight: 700; }
+    .field-main { width: min(100% - 2rem, 48rem); }
+    .field-readonly { padding: .7rem; border-radius: .6rem; background: var(--sand); }
+    .field-help { color: var(--muted); font-size: .9rem; margin-top: .35rem; }
+    .field-photo-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: .75rem; padding: 0; list-style: none; }
+    .field-photo-card { padding: .65rem; border: 1px solid var(--line); border-radius: .75rem; background: white; }
+    .field-photo-card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:.5rem; margin-bottom:.5rem; }
+    .field-consent-card { margin-top:.75rem; padding:.75rem; border:1px solid var(--line); border-radius:.75rem; background:white; }
+    .field-consent-card legend { font-size:.95rem; }
+    .field-consent-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.6rem; }
+    .field-consent-grid label { margin-top:.35rem; }
+    .field-consent-remove { margin-top:.55rem; border-color:#9a554d; color:#8c342a; }
+    .field-error { padding:.75rem; border:1px solid #d9aaa4; border-radius:.6rem; background:#fff3f1; color:#76281f; }
+    .field-header__inner { min-height:3.4rem; }
+  </style>
+</head>
+<body>
+  <header class="field-header"><nav class="field-header__inner" aria-label="Admin field reports">
+    <a href="/admin/field-reports?status=<%= returnStatus %>">← Field reports</a><span>SR&amp;C · Admin</span>
+  </nav></header>
+  <main class="field-main">
+    <% const payload = report.payload || {}; const consentRows = Array.isArray(payload.consents) ? payload.consents : [];
+       const metricValues = payload.metrics || {};
+       const hasEmployeeMetric = metricType.metrics.some(metric => /employ/i.test(metric.name));
+       const hasRevenueMetric = metricType.metrics.some(metric => /revenue/i.test(metric.name));
+    %>
+    <div class="field-intro">
+      <p class="field-eyebrow">Admin edit · <%= report.status === 'conflict' ? 'pending' : report.status %></p>
+      <h1>Edit field record</h1>
+      <p>Changes keep this report's current status. Photo and consent updates also update the Stories/Photos queue.</p>
+    </div>
+    <% if (pageError) { %><p class="field-error" role="alert"><%= pageError %></p><% } %>
+    <form id="field-report-edit-form" class="field-form" action="/admin/field-reports/<%= report.id %>/edit" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" id="metrics-json" name="metricsJson" value="{}">
+      <input type="hidden" id="consents-json" name="consentsJson" value="[]">
+      <input type="hidden" id="keep-photos-json" name="keepPhotoIdsJson" value="[]">
+      <input type="hidden" id="new-photo-ids-json" name="newPhotoIdsJson" value="[]">
+      <fieldset>
+        <legend>Entry details</legend>
+        <p><label>Date <input name="date" type="date" required value="<%= payload.date || '' %>"></label></p>
+        <p><label>Project type <span class="field-readonly"><%= metricType.name %></span></label></p>
+        <p><label>Project or business <span class="field-readonly"><%= report.name %> · <%= report.pillar || 'No pillar' %></span></label></p>
+        <p><label>Entry type
+          <select name="entryType" id="entry-type" required>
+            <% [['visit','Visit'],['people_served','People served'],['business_metrics','Business metrics'],['story','Story']].forEach(([value,label]) => { %>
+              <option value="<%= value %>"<%= payload.entryType === value ? ' selected' : '' %>><%= label %></option>
+            <% }); %>
+          </select>
+        </label></p>
+        <div class="site-coordinates">
+          <label>Latitude <input name="lat" type="number" step="any" min="-90" max="90" value="<%= payload.lat ?? '' %>"></label>
+          <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" value="<%= payload.lon ?? '' %>"></label>
+        </div>
+        <p class="field-help">Work assignment and project type stay attached to the original report.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Metrics</legend>
+        <p><label>Hours contributed <input name="hours" type="number" min="0" step="any" value="<%= payload.hours ?? '' %>"></label></p>
+        <% if (payload.entryType === 'people_served' || payload.people != null) { %><p><label>People served <input name="people" type="number" min="0" step="1" value="<%= payload.people ?? '' %>"></label></p><% } %>
+        <% if (payload.entryType === 'people_served' || payload.schoolRegistrations != null) { %><p><label>School registrations <input name="schoolRegistrations" type="number" min="0" step="1" value="<%= payload.schoolRegistrations ?? '' %>"></label></p><% } %>
+        <% if (!hasEmployeeMetric && payload.employees != null) { %><p><label>Employees <input name="employees" type="number" min="0" step="1" value="<%= payload.employees ?? '' %>"></label></p><% } %>
+        <% if (!hasRevenueMetric && payload.revenue != null) { %><p><label>Monthly revenue (SBD) <input name="revenue" type="number" min="0" step="any" value="<%= payload.revenue ?? '' %>"></label></p><% } %>
+        <% if (metricType.metrics.length) { %>
+          <h2>Configured metrics</h2>
+          <% metricType.metrics.forEach(metric => { %>
+            <p><label><%= metric.name %>
+              <input type="number" min="0" step="<%= metric.type === 'integer' ? '1' : 'any' %>" data-metric-id="<%= metric.id %>" value="<%= metricValues[metric.id] ?? '' %>">
+            </label></p>
+          <% }); %>
+        <% } %>
+      </fieldset>
+      <fieldset>
+        <legend>Notes, photos, and consent</legend>
+        <p><label>Note (optional) <textarea name="note" maxlength="5000"><%= payload.note || '' %></textarea></label></p>
+        <p id="story-field"><label>Story <textarea name="story" id="story-text" maxlength="10000"><%= payload.story || '' %></textarea></label></p>
+        <p>Photos (optional, up to 8)</p>
+        <% if (photos.length) { %>
+          <ul id="existing-photos" class="field-photo-list">
+            <% photos.forEach((photo, index) => { %>
+              <li class="field-photo-card">
+                <img src="/admin/field-reports/<%= report.id %>/photos/<%= photo.id %>" alt="Attached field report photo <%= index + 1 %>">
+                <label><input type="checkbox" class="keep-photo" value="<%= photo.id %>" checked> Keep photo <%= index + 1 %></label>
+              </li>
+            <% }); %>
+          </ul>
+        <% } else { %><p id="no-existing-photos">No photos are attached.</p><% } %>
+        <p><label>Add photos <input id="new-photos" name="newPhotos" type="file" accept="image/*" multiple></label></p>
+        <p id="photo-status" class="field-help" role="status"></p>
+        <div id="consent-section">
+          <p>Record consent for each identifiable person shown or named. Only record consent that was actually granted. The grant date is retained as submitted.</p>
+          <label><input id="no-people" name="noPeople" type="checkbox"<%= payload.noPeople ? ' checked' : '' %>> No identifiable people are shown or named</label>
+          <div id="consent-list">
+            <% consentRows.forEach(consent => {
+              const oldSubject = String(consent.subject || '').trim().split(/\s+/);
+              const subjectFirst = consent.subject_first || oldSubject[0] || '';
+              const subjectLast = consent.subject_last || oldSubject.slice(1).join(' ');
+            %>
+              <fieldset class="field-consent-card" data-consent-card data-consent-id="<%= consent.id || '' %>" data-granted-at="<%= consent.grantedAt || '' %>" data-withdrawn-at="<%= consent.withdrawnAt || '' %>">
+                <legend>Consent record</legend>
+                <div class="field-consent-grid">
+                  <label>Photo or story <select data-key="content" required><option value="<%= consent.content %>" selected><%= consent.content === 'story' ? 'Story' : 'Photo' %></option></select></label>
+                  <label>Subject first name <input data-key="subject_first" maxlength="150" required value="<%= subjectFirst %>"></label>
+                  <label>Subject last name <input data-key="subject_last" maxlength="150" required value="<%= subjectLast %>"></label>
+                  <label><input data-key="minor" type="checkbox"<%= consent.minor ? ' checked' : '' %>> Child</label>
+                  <label data-guardian-field>Consent giver first name <input data-key="guardian_first" maxlength="150" value="<%= consent.guardian_first || '' %>"></label>
+                  <label data-guardian-field>Consent giver last name <input data-key="guardian_last" maxlength="150" value="<%= consent.guardian_last || '' %>"></label>
+                  <label data-guardian-field><input data-key="guardian" type="checkbox"<%= consent.guardian ? ' checked' : '' %>> Guardian gave consent</label>
+                  <label><input data-key="withdrawn" type="checkbox"<%= consent.withdrawnAt ? ' checked' : '' %>> Consent withdrawn</label>
+                </div>
+                <p class="field-help">Granted: <%= consent.grantedAt ? new Date(consent.grantedAt).toLocaleDateString() : 'not recorded' %></p>
+                <button class="field-consent-remove" type="button" data-remove-consent>Remove consent entry</button>
+              </fieldset>
+            <% }); %>
+          </div>
+          <button id="add-consent" type="button">Add consent</button>
+        </div>
+      </fieldset>
+      <p class="field-meta">Originally submitted by <strong><%= report.display_name %></strong>. Current status: <strong><%= report.status === 'conflict' ? 'pending conflict' : report.status %></strong>.</p>
+      <div class="field-actions">
+        <a class="field-button" href="/admin/field-reports?status=<%= returnStatus %>">Cancel</a>
+        <button class="field-button--primary" type="submit">Save changes</button>
+      </div>
+      <p id="form-status" role="status"></p>
+    </form>
+  </main>
+  <template id="consent-template">
+    <fieldset class="field-consent-card" data-consent-card data-consent-id="" data-granted-at="" data-withdrawn-at="">
+      <legend>Consent record</legend>
+      <div class="field-consent-grid">
+        <label>Photo or story <select data-key="content" required></select></label>
+        <label>Subject first name <input data-key="subject_first" maxlength="150" required></label>
+        <label>Subject last name <input data-key="subject_last" maxlength="150" required></label>
+        <label><input data-key="minor" type="checkbox"> Child</label>
+        <label data-guardian-field>Consent giver first name <input data-key="guardian_first" maxlength="150"></label>
+        <label data-guardian-field>Consent giver last name <input data-key="guardian_last" maxlength="150"></label>
+        <label data-guardian-field><input data-key="guardian" type="checkbox"> Guardian gave consent</label>
+        <label><input data-key="withdrawn" type="checkbox"> Consent withdrawn</label>
+      </div>
+      <p class="field-help">A new consent grant is dated when changes are saved.</p>
+      <button class="field-consent-remove" type="button" data-remove-consent>Remove consent entry</button>
+    </fieldset>
+  </template>
+  <script>
+    const form = document.getElementById('field-report-edit-form');
+    const photoInput = document.getElementById('new-photos');
+    const photoStatus = document.getElementById('photo-status');
+    const consentList = document.getElementById('consent-list');
+    const storyText = document.getElementById('story-text');
+    const storyField = document.getElementById('story-field');
+    const newPhotoIdsInput = document.getElementById('new-photo-ids-json');
+    let newPhotoIds = [];
+
+    async function compressPhoto(file) {
+      if (file.size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MB.');
+      const image = await createImageBitmap(file);
+      try {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d', { alpha: false });
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.8, 0.6, 0.4]) {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+          if (blob && blob.size <= 512 * 1024) return blob;
+        }
+        throw new Error('The photo could not be reduced enough. Choose a smaller photo.');
+      } finally { image.close(); }
+    }
+    function activePhotoIds() {
+      return [...document.querySelectorAll('.keep-photo:checked')].map(input => input.value).concat(newPhotoIds);
+    }
+    function updateContentChoices() {
+      const choices = activePhotoIds().map((id, index) => [id, 'Photo ' + (index + 1)]);
+      if (document.getElementById('entry-type').value === 'story') choices.unshift(['story', 'Story']);
+      document.querySelectorAll('[data-key="content"]').forEach(select => {
+        const previous = select.value;
+        select.replaceChildren(new Option('Choose content', ''));
+        choices.forEach(([id,label]) => select.add(new Option(label, id)));
+        select.value = choices.some(([id]) => id === previous) ? previous : '';
+      });
+    }
+    function updateConsentFields() {
+      document.querySelectorAll('[data-consent-card]').forEach(card => {
+        const show = card.querySelector('[data-key="minor"]').checked;
+        card.querySelectorAll('[data-guardian-field]').forEach(field => {
+          field.hidden = !show;
+          field.querySelectorAll('input').forEach(input => {
+            input.disabled = !show;
+            input.required = show && input.dataset.key !== 'guardian';
+          });
+        });
+      });
+    }
+    function updateStoryField() {
+      const isStory = document.getElementById('entry-type').value === 'story';
+      storyField.hidden = !isStory;
+      storyText.required = isStory;
+      storyText.disabled = !isStory;
+      updateContentChoices();
+    }
+    function addConsent() {
+      const card = document.getElementById('consent-template').content.firstElementChild.cloneNode(true);
+      consentList.append(card);
+      updateContentChoices();
+      updateConsentFields();
+      card.querySelector('[data-key="subject_first"]').focus();
+    }
+    photoInput.addEventListener('change', async () => {
+      const files = Array.from(photoInput.files || []);
+      const keptCount = document.querySelectorAll('.keep-photo:checked').length;
+      if (keptCount + files.length > 8) {
+        photoInput.value = '';
+        photoStatus.textContent = 'Choose no more than eight photos total.';
+        return;
+      }
+      try {
+        const transfer = new DataTransfer();
+        const ids = [];
+        for (const file of files) {
+          const blob = await compressPhoto(file);
+          const stem = file.name.split('.').slice(0, -1).join('.') || 'photo';
+          transfer.items.add(new File([blob], stem + '.jpg', { type: 'image/jpeg' }));
+          ids.push(crypto.randomUUID());
+        }
+        photoInput.files = transfer.files;
+        newPhotoIds = ids;
+        newPhotoIdsInput.value = JSON.stringify(newPhotoIds);
+        photoStatus.textContent = ids.length ? ids.length + ' new photo(s) ready to upload.' : '';
+        updateContentChoices();
+      } catch (error) {
+        photoInput.value = '';
+        newPhotoIds = [];
+        newPhotoIdsInput.value = '[]';
+        photoStatus.textContent = error.message;
+        updateContentChoices();
+      }
+    });
+    document.querySelectorAll('.keep-photo').forEach(input => input.addEventListener('change', updateContentChoices));
+    document.getElementById('entry-type').addEventListener('change', updateStoryField);
+    storyText.addEventListener('input', updateContentChoices);
+    document.getElementById('add-consent').addEventListener('click', addConsent);
+    document.getElementById('no-people').addEventListener('change', updateConsentFields);
+    consentList.addEventListener('change', event => {
+      if (event.target.matches('[data-key="minor"]')) updateConsentFields();
+      if (event.target.matches('[data-key="withdrawn"]')) {
+        const card = event.target.closest('[data-consent-card]');
+        if (event.target.checked && !card.dataset.withdrawnAt) card.dataset.withdrawnAt = new Date().toISOString();
+        if (!event.target.checked) card.dataset.withdrawnAt = '';
+      }
+    });
+    consentList.addEventListener('click', event => {
+      if (event.target.matches('[data-remove-consent]')) event.target.closest('[data-consent-card]').remove();
+    });
+    form.addEventListener('submit', event => {
+      const keepIds = [...document.querySelectorAll('.keep-photo:checked')].map(input => input.value);
+      document.getElementById('keep-photos-json').value = JSON.stringify(keepIds);
+      newPhotoIdsInput.value = JSON.stringify(newPhotoIds);
+      const metrics = Object.fromEntries([...document.querySelectorAll('[data-metric-id]')]
+        .filter(input => input.value !== '').map(input => [input.dataset.metricId, Number(input.value)]));
+      document.getElementById('metrics-json').value = JSON.stringify(metrics);
+      const noPeople = document.getElementById('no-people').checked;
+      const consents = noPeople ? [] : [...consentList.querySelectorAll('[data-consent-card]')].map(card => {
+        const value = key => card.querySelector('[data-key="' + key + '"]');
+        const minor = value('minor').checked;
+        const guardian = Boolean(minor && value('guardian').checked);
+        const subjectFirst = value('subject_first').value.trim();
+        const subjectLast = value('subject_last').value.trim();
+        const guardianFirst = minor ? value('guardian_first').value.trim() : '';
+        const guardianLast = minor ? value('guardian_last').value.trim() : '';
+        return {
+          id: card.dataset.consentId || crypto.randomUUID(), content: value('content').value,
+          subject_first: subjectFirst, subject_last: subjectLast, minor, guardian,
+          guardian_first: guardianFirst, guardian_last: guardianLast, granted: true,
+          grantedBy: minor ? guardianFirst + ' ' + guardianLast : subjectFirst + ' ' + subjectLast,
+          grantedAt: card.dataset.grantedAt || new Date().toISOString(),
+          withdrawnAt: value('withdrawn').checked ? (card.dataset.withdrawnAt || new Date().toISOString()) : null
+        };
+      });
+      document.getElementById('consents-json').value = JSON.stringify(consents);
+      if (keepIds.length + newPhotoIds.length > 8) {
+        event.preventDefault();
+        document.getElementById('form-status').textContent = 'Choose no more than eight photos total.';
+      }
+    });
+    document.querySelectorAll('[data-consent-card]').forEach(card => {
+      card.querySelectorAll('[data-remove-consent]').forEach(button => button.addEventListener('click', () => card.remove()));
+    });
+    updateStoryField();
+    updateConsentFields();
+    updateContentChoices();
+  </script>
+</body>
+</html>
