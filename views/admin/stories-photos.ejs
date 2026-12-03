@@ -1,10 +1,100 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Stories and Photos | Solomon Rise &amp; Care</title></head><body class="admin-site">
-<%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><h1>Stories/Photos</h1><p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p></header>
-  <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
-  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>Type</th><th>Content</th><th>Field report</th><th>Consent details</th><th>Status</th><% if (canReview) { %><th>Review</th><% } %></tr></thead><tbody>
-  <% assets.forEach(item => { const hasConsent = Number(item.consent_count) > 0; const withdrawn = Number(item.withdrawn_count) > 0; const pending = item.approval_status === 'pending'; %><tr><td><%= item.photo_id ? 'Photo' : 'Story' %></td><td><% if (item.story_text) { %><details><summary>Read story</summary><p><%= item.story_text %></p></details><% } else { %><span class="admin-cell-note">Photo file: <%= item.s3_file_key || 'not uploaded' %></span><% } %></td><td><%= item.field_record_id %></td><td><strong><%= hasConsent && !withdrawn ? 'Current consent recorded' : withdrawn ? 'Consent withdrawn' : 'Missing consent' %></strong><small class="admin-cell-note">People: <%= item.consent_people || '—' %></small><small class="admin-cell-note">Recorded by: <%= item.consent_grantors || '—' %></small><% if (item.consent_granted_at) { %><small class="admin-cell-note">First grant: <%= new Date(item.consent_granted_at).toLocaleDateString() %></small><% } %></td><td><%= item.approval_status %></td>
-  <% if (canReview) { %><td><% if (pending) { %><form class="admin-inline-form" action="/admin/stories-photos/<%= item.content_id %>/review" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button name="status" value="approved" <%= !hasConsent || withdrawn ? 'disabled title="Current consent is required"' : '' %>>Approve</button><button class="admin-danger-button" name="status" value="rejected">Reject</button></form><% } else { %>In gallery / reviewed<% } %></td><% } %></tr><% }); %>
-  </tbody></table></div>
-  <p class="admin-workspace__note">Consent evidence remains attached to the field content record. Any withdrawn consent blocks approval.</p>
-</main></div><%- include('../partials/footer.ejs') %></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin-workspace.css">
+  <title>Stories and Photos | Solomon Rise &amp; Care</title>
+</head>
+<body class="admin-site">
+  <%- include('../partials/header.ejs') %>
+  <div class="admin-workspace">
+    <%- include('side-nav.ejs') %>
+    <main class="admin-workspace__main" id="main-content">
+      <header class="admin-workspace__heading">
+        <p class="section-eyebrow">Consent and gallery</p>
+        <h1>Stories/Photos</h1>
+        <p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p>
+      </header>
+      <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
+      <div class="admin-table-wrap">
+        <table class="admin-table admin-workspace-table stories-photos-table">
+          <thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
+          <tbody>
+            <% if (!assets.length) { %><tr><td colspan="<%= canReview ? 6 : 5 %>">No stories or photos are available.</td></tr><% } %>
+            <% assets.forEach((item, index) => {
+              const hasConsent = Number(item.consent_count) > 0;
+              const withdrawn = Number(item.withdrawn_count) > 0;
+              const pending = item.approval_status === 'pending';
+              const detailId = 'content-details-' + index;
+            %>
+              <tr class="stories-photos-row">
+                <td data-label="Type"><%= item.photo_id ? 'Photo' : 'Story' %></td>
+                <td data-label="Content">
+                  <button class="field-report-toggle" type="button" aria-expanded="false" aria-controls="<%= detailId %>">
+                    <%= item.story_text ? 'Story details' : 'Photo details' %><span class="field-report-toggle-hint">View details</span>
+                  </button>
+                </td>
+                <td data-label="Work"><%= item.work_title || 'Work unavailable' %><% if (item.pillar) { %><small class="admin-cell-note"><%= item.pillar %></small><% } %></td>
+                <td data-label="Consent"><strong><%= hasConsent && !withdrawn ? 'Current consent recorded' : withdrawn ? 'Consent withdrawn' : 'Missing consent' %></strong><small class="admin-cell-note"><%= item.consent_count %> consent record(s)</small></td>
+                <td data-label="Status"><%= item.approval_status %></td>
+                <% if (canReview) { %>
+                  <td data-label="Actions" class="stories-photos-actions">
+                    <% if (item.revision_id) { %><a class="field-report-edit-link" href="/admin/field-reports/<%= item.revision_id %>/edit">Edit</a><% } %>
+                    <% if (pending) { %>
+                      <form class="admin-inline-form" action="/admin/stories-photos/<%= item.content_id %>/review" method="post">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <button name="status" value="approved" <%= !hasConsent || withdrawn ? 'disabled title="Current consent is required"' : '' %>>Approve</button>
+                        <button class="admin-danger-button" name="status" value="rejected">Reject</button>
+                      </form>
+                    <% } else { %><span class="admin-cell-note">Reviewed</span><% } %>
+                  </td>
+                <% } %>
+              </tr>
+              <tr class="stories-photos-details-row" id="<%= detailId %>" hidden>
+                <td colspan="<%= canReview ? 6 : 5 %>">
+                  <div class="field-report-form-preview">
+                    <fieldset>
+                      <legend><%= item.photo_id ? 'Photo' : 'Story' %></legend>
+                      <% if (item.story_text) { %><div class="field-report-text-block"><strong>Story</strong><p><%= item.story_text %></p></div><% } %>
+                      <% if (item.photo_id) { %><img class="stories-photos-preview" src="/admin/stories-photos/<%= item.content_id %>/photo" alt="Photo attached to <%= item.work_title || 'field report' %>"><% } %>
+                      <% if (!item.story_text && !item.photo_id) { %><p>No story text or photo is attached.</p><% } %>
+                      <% if (item.s3_file_key && !item.photo_id) { %><p class="admin-cell-note">Photo storage reference is present, but this record is not linked to a gallery photo.</p><% } %>
+                      <% if (item.approved_at) { %><p class="field-help">Approved <%= new Date(item.approved_at).toLocaleDateString() %></p><% } %>
+                    </fieldset>
+                    <fieldset>
+                      <legend>Consent details</legend>
+                      <dl class="field-report-values">
+                        <div><dt>Status</dt><dd><%= hasConsent && !withdrawn ? 'Current consent recorded' : withdrawn ? 'Consent withdrawn' : 'Missing consent' %></dd></div>
+                        <div><dt>People</dt><dd><%= item.consent_people || 'None recorded' %></dd></div>
+                        <div><dt>Consent recorded by</dt><dd><%= item.consent_grantors || 'Not recorded' %></dd></div>
+                        <% if (item.consent_granted_at) { %><div><dt>First grant date</dt><dd><%= new Date(item.consent_granted_at).toLocaleDateString() %></dd></div><% } %>
+                        <% if (withdrawn) { %><div><dt>Withdrawn entries</dt><dd><%= item.withdrawn_count %></dd></div><% } %>
+                      </dl>
+                    </fieldset>
+                    <% if (item.revision_id && canReview) { %><a class="field-report-edit-link" href="/admin/field-reports/<%= item.revision_id %>/edit">Edit the full field record</a><% } %>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <p class="admin-workspace__note">Consent evidence remains attached to the field content record. Any withdrawn consent blocks approval.</p>
+    </main>
+  </div>
+  <%- include('../partials/footer.ejs') %>
+  <script>
+    document.querySelectorAll('.stories-photos-row .field-report-toggle').forEach(button => {
+      button.addEventListener('click', () => {
+        const row = document.getElementById(button.getAttribute('aria-controls'));
+        const opening = row.hidden;
+        row.hidden = !opening;
+        button.setAttribute('aria-expanded', String(opening));
+        button.querySelector('.field-report-toggle-hint').textContent = opening ? 'Hide details' : 'View details';
+      });
+    });
+  </script>
+</body>
+</html>
