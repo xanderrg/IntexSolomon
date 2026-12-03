@@ -157,14 +157,67 @@ async function getPublishedPageContent(db, pageName) {
 }
 
 async function getHomeContent(db) {
-    // Retrieve the published homepage content from Aurora
+    // Always retrieve published CMS content first.
     const content = await getPublishedPageContent(db, 'home');
 
-    // Temporarily skip projects, businesses, and partners
+    // Default to empty lists if other data is unavailable.
+    let featuredWork = [];
+    let currentPartners = [];
+
+    try {
+        // Retrieve the latest approved field reports.
+        const { latestByProject, latestByBusiness } =
+            await latestApprovedReports(db);
+
+        // Retrieve published projects, businesses, and partners.
+        const [projects, businesses, partners] = await Promise.all([
+            getProjects(db, latestByProject),
+            getBusinesses(db, latestByBusiness),
+            getCurrentPartners(db)
+        ]);
+
+        currentPartners = partners;
+
+        // Build the featured work cards.
+        featuredWork = [
+            ...projects
+                .filter(project => project.asOfDate)
+                .map(project => ({
+                    type: 'Project',
+                    name: project.name,
+                    summary: project.summary ||
+                        `[PLACEHOLDER: Add an approved overview for ${project.name}.]`,
+                    asOfDate: project.asOfDate,
+                    url: project.url
+                })),
+
+            ...businesses
+                .filter(business => business.asOfDate)
+                .map(business => ({
+                    type: 'Business',
+                    name: business.name,
+                    summary: business.summary ||
+                        `[PLACEHOLDER: Add an approved overview for ${business.name}.]`,
+                    asOfDate: business.asOfDate,
+                    url: business.url
+                }))
+        ]
+        .sort((a, b) =>
+            dateValue(b.asOfDate) - dateValue(a.asOfDate)
+        )
+        .slice(0, 3);
+
+    } catch (error) {
+        console.error(
+            'Unable to load homepage projects or partners:',
+            error.message
+        );
+    }
+
     return {
         content,
-        featuredWork: [],
-        currentPartners: []
+        featuredWork,
+        currentPartners
     };
 }
 
