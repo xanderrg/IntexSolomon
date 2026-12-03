@@ -9,6 +9,8 @@ const multer = require("multer");
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { getPhotoGallery } = require('./db/photo-gallery');
+const { logDatabaseError } =
+    require("./db/databaseLogger");
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -149,10 +151,16 @@ async function requireLogin(req, res, next){
         req.session.adminRole = role;
         next();
     } catch (error) {
-        console.error('Unable to verify admin access:', error.message);
-        return res.status(503).send('Unable to verify staff access right now.');
-    }
+    logDatabaseError(error, {
+        route: req.path,
+        errorType: "admin_auth_query_failure"
+    });
+
+    return res.status(503).send(
+        'Unable to verify staff access right now.'
+    );
 }
+};
 
 function requirePageEditor(req, res, next) {
     const role = getSessionRole(req);

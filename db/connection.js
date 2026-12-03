@@ -2,6 +2,7 @@ require('dotenv').config({ quiet: true });
 const knex = require('knex');
 const fs = require('fs');
 const path = require('path');
+const { logDatabaseError } = require('./databaseLogger');
 
 const connectionString = process.env.DATABASE_URL;
 
