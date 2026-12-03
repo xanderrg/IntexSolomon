@@ -203,6 +203,9 @@ function requireAdminRoles(...allowedRoles) {
     return (req, res, next) => {
         if (!req.session?.loggedIn) return res.redirect('/');
         if (!allowedRoles.includes(getSessionRole(req))) {
+            if (req.method === 'GET' || req.method === 'HEAD') {
+                return res.redirect(303, '/admin/dashboard');
+            }
             return res.status(403).render('admin/forbidden.ejs');
         }
         next();
@@ -1872,7 +1875,7 @@ app.get('/reports-file/:id', async (req, res) => {
     //res.render('businesses.ejs');
 //});
 
-app.get('/admin/pages', requireLogin, async (req, res) => {
+app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
 
     try {
@@ -1935,7 +1938,7 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
 });
 
 
-app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
+app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
 

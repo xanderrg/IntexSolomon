@@ -16,9 +16,9 @@
       <button type="submit" <%= canInvite ? '' : 'disabled' %>>Create employee and send invitation</button>
     </form>
   </section>
-  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>ID</th><th>Employee</th><th>Email</th><th>Username</th><th>Cognito sub</th><th>Role</th><th>Field access</th><th>History</th></tr></thead><tbody>
+  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>ID</th><th>Employee</th><th>Email</th><th>Username</th><th>Role</th><th>Field access</th><th>History</th></tr></thead><tbody>
   <% employees.forEach(employee => { %><tr>
-    <td><%= employee.employee_id %></td><td><%= employee.emp_first_name %> <%= employee.emp_last_name %><% if (employee.emp_note) { %><small class="admin-cell-note"><%= employee.emp_note %></small><% } %></td><td><%= employee.emp_email || '—' %></td><td><%= employee.emp_username || '—' %></td><td><%= employee.cognito_sub || '—' %></td>
+    <td><%= employee.employee_id %></td><td><%= employee.emp_first_name %> <%= employee.emp_last_name %><% if (employee.emp_note) { %><small class="admin-cell-note"><%= employee.emp_note %></small><% } %></td><td><%= employee.emp_email || '—' %></td><td><%= employee.emp_username || '—' %></td>
     <td><form class="admin-inline-form" action="/admin/employees/<%= employee.employee_id %>/role" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label class="visually-hidden" for="role-<%= employee.employee_id %>">Role for <%= employee.emp_username %></label><select id="role-<%= employee.employee_id %>" name="admin_role"><% ['Admin','Editor','Viewer'].forEach(role => { %><option value="<%= role %>" <%= String(employee.admin_role).toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select><button type="submit">Save</button></form></td>
     <td><%= employee.field_access && employee.field_active ? 'Enabled' : 'Not enabled' %></td>
     <td><details class="admin-user-history" data-history-url="/admin/employees/<%= employee.employee_id %>/history"><summary>View</summary><div class="admin-user-history__body" aria-live="polite">Open to load this employee’s account and role history.</div></details></td>
