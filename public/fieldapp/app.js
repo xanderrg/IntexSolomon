@@ -136,6 +136,8 @@ async function sync({ loadOnly = false } = {}) {
         }
       } else if (error.code === 'field_link_missing') {
         status.textContent = 'Report kept on this device. Ask an administrator to link your staff account or site to the shared database, then retry sync.';
+      } else if (error.code === 'field_photo_storage_unavailable') {
+        status.textContent = 'Photo storage is unavailable. Your report and photos are still on this device. Retry sync later.';
       } else {
         login.hidden = true;
         retryWorkspace.hidden = false;
@@ -380,11 +382,11 @@ async function initializeForm() {
     }
     for (const row of $('#people').children) {
       const guardian = row.querySelector('[data-guardian-fields]');
-      const show = row.querySelector('[data-key=guardian]').checked && !controls.noPeople.checked && options.length > 0;
+      const show = row.querySelector('[data-key=minor]').checked && !controls.noPeople.checked && options.length > 0;
       guardian.hidden = !show;
       for (const input of guardian.querySelectorAll('input')) {
         input.disabled = !show;
-        input.required = show;
+        input.required = show && input.type !== 'checkbox';
       }
     }
     $('#add-person').disabled = controls.noPeople.checked;
@@ -393,7 +395,13 @@ async function initializeForm() {
     const row = $('#person').content.firstElementChild.cloneNode(true);
     row.dataset.consentId = data.id || crypto.randomUUID();
     const [legacyFirst = '', ...legacyLast] = (data.subject || '').trim().split(/\s+/);
-    data = { subject_first: legacyFirst, subject_last: legacyLast.join(' '), ...data };
+    const [giverFirst = '', ...giverLast] = (data.grantedBy || '').trim().split(/\s+/);
+    data = {
+      subject_first: legacyFirst, subject_last: legacyLast.join(' '),
+      guardian_first: data.minor ? giverFirst : '',
+      guardian_last: data.minor ? giverLast.join(' ') : '',
+      ...data,
+    };
     $('#people').append(row);
     showContent();
     for (const input of row.querySelectorAll('[data-key]')) {
@@ -440,13 +448,20 @@ async function initializeForm() {
         .map(input => [input.dataset.metricId, Number(input.value)]));
     }
     data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
-    data.consents = Array.from($('#people').children, row => ({
-      id: row.dataset.consentId,
-      ...Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
-        [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value])),
-      grantedAt: row.dataset.grantedAt || null,
-      withdrawnAt: row.dataset.withdrawnAt || null,
-    }));
+    data.consentVersion = 2;
+    data.consents = Array.from($('#people').children, row => {
+      const consent = Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
+        [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value.trim()]));
+      const giver = consent.minor
+        ? [consent.guardian_first, consent.guardian_last]
+        : [consent.subject_first, consent.subject_last];
+      return {
+        id: row.dataset.consentId, ...consent, guardian: Boolean(consent.guardian),
+        grantedBy: giver.filter(Boolean).join(' '),
+        grantedAt: row.dataset.grantedAt || null,
+        withdrawnAt: row.dataset.withdrawnAt || null,
+      };
+    });
     if (!contentChoices().length || data.noPeople) data.consents = [];
     return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };
   }
