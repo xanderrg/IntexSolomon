@@ -109,7 +109,25 @@
                                 <tbody>
                                     <% table.rows.forEach(function(row) { %>
                                         <tr>
-                                            <% row.cells.forEach(function(cell) { %><td><%= cell || '—' %></td><% }); %>
+                                            <% row.cells.forEach(function(cell, cellIndex) { %>
+                                                <td>
+                                                    <% if (table.statusEditable && cellIndex === table.statusColumnIndex) { %>
+                                                        <form class="admin-inline-form" action="<%= row.statusUrl %>" method="post">
+                                                            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                                            <label class="visually-hidden" for="proposal-status-<%= row.statusId %>">Status for <%= row.label %></label>
+                                                            <select name="proposal_status" id="proposal-status-<%= row.statusId %>">
+                                                                <option value="open" <%= row.statusValue === 'open' ? 'selected' : '' %>>Open</option>
+                                                                <option value="in_review" <%= row.statusValue === 'in_review' ? 'selected' : '' %>>In review</option>
+                                                                <option value="accepted" <%= row.statusValue === 'accepted' ? 'selected' : '' %>>Accepted</option>
+                                                                <option value="rejected" <%= row.statusValue === 'rejected' ? 'selected' : '' %>>Rejected</option>
+                                                            </select>
+                                                            <button type="submit">Save</button>
+                                                        </form>
+                                                    <% } else { %>
+                                                        <%= cell || '—' %>
+                                                    <% } %>
+                                                </td>
+                                            <% }); %>
                                             <% if (table.canManage || row.assignmentUrl) { %>
                                                 <td class="admin-table__actions">
                                                     <% if (row.assignmentUrl) { %>
