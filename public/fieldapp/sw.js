@@ -1,9 +1,13 @@
 
 //this file acts as a 'service worker' to cache the files needed to open the files offline
 
+<<<<<<< Updated upstream
 import { syncOutbox } from './sync.js';
 
 const cacheName = 'srca-field-shell-v21';
+=======
+const cacheName = 'srca-field-shell-v25';
+>>>>>>> Stashed changes
 const scope = '/fieldapp/';
 const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'sites.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const allowed = new Set(files.map(file => scope + file));
