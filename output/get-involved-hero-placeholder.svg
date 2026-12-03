@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" role="img" aria-label="Illustrated placeholder landscape">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#8ab3ad"/>
+      <stop offset="1" stop-color="#234c4d"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#277477"/>
+      <stop offset="1" stop-color="#0b3d49"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="700" fill="url(#sky)"/>
+  <circle cx="1270" cy="155" r="70" fill="#e4d7a7" opacity=".8"/>
+  <path d="M0 380 240 230 465 385 700 215 920 390 1190 250 1420 390 1600 285V700H0Z" fill="#315f50"/>
+  <path d="M0 435Q280 375 560 440T1120 430T1600 420V700H0Z" fill="url(#water)"/>
+  <path d="M0 510Q270 470 540 520T1080 510T1600 500" fill="none" stroke="#b7d2c1" stroke-opacity=".42" stroke-width="5"/>
+</svg>

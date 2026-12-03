@@ -16,8 +16,8 @@ function signPhotoUrl(bucket, key, responseContentType) {
     );
 }
 
-async function getPhotoUrl(db, photoId, { allowSvg = false } = {}) {
-    const bucket = process.env.PHOTOS_S3_BUCKET;
+async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverride } = {}) {
+    const bucket = bucketOverride || process.env.PHOTOS_S3_BUCKET;
     if (!bucket || !photoId) return null;
 
     const photo = await db('photo_library')
@@ -28,13 +28,20 @@ async function getPhotoUrl(db, photoId, { allowSvg = false } = {}) {
     if (allowSvg && key && /\.svg$/i.test(key)) {
         return signPhotoUrl(bucket, key, 'image/svg+xml');
     }
-    return key && /\.(jpg|jpeg|png|webp|gif)$/i.test(key)
-        ? signPhotoUrl(bucket, key)
-        : null;
+    if (!key) return null;
+    if (/\.(jpg|jpeg|png|webp|gif)$/i.test(key)) {
+        return signPhotoUrl(bucket, key);
+    }
+    // HEIC is signed for environments that can display it. Some browsers,
+    // including many desktop Chrome installations, still need a JPEG copy.
+    if (/\.heic$/i.test(key)) {
+        return signPhotoUrl(bucket, key, 'image/heic');
+    }
+    return null;
 }
 
-async function getPhotoGallery(db) {
-    const bucket = process.env.PHOTOS_S3_BUCKET;
+async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
+    const bucket = bucketOverride || process.env.PHOTOS_S3_BUCKET;
 
     if (!bucket) {
         throw new Error('PHOTOS_S3_BUCKET is not configured');
@@ -43,30 +50,36 @@ async function getPhotoGallery(db) {
     const photos = await db('photo_library')
         .select('photo_id', 's3_file_key')
         .orderBy('s3_file_key')
-        .limit(50);
+        .limit(200);
 
     const gallery = await Promise.all(
         photos.map(async (photo) => {
             const key = photo.s3_file_key;
 
-            // Browsers may not display HEIC images.
+            // Browsers may not display HEIC images, so keep them selectable
+            // by filename without promising an in-browser thumbnail.
             const browserCompatible =
-                /\.(jpg|jpeg|png|webp|gif)$/i.test(key);
+                /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(key);
+            const selectable = browserCompatible || /\.heic$/i.test(key);
 
             if (!browserCompatible) {
                 return {
                     photoId: photo.photo_id,
                     fileName: key.split('/').pop(),
-                    previewUrl: null
+                    previewUrl: null,
+                    selectable
                 };
             }
 
-            const previewUrl = await signPhotoUrl(bucket, key);
+            const previewUrl = /\.svg$/i.test(key)
+                ? await signPhotoUrl(bucket, key, 'image/svg+xml')
+                : await signPhotoUrl(bucket, key);
 
             return {
                 photoId: photo.photo_id,
                 fileName: key.split('/').pop(),
-                previewUrl
+                previewUrl,
+                selectable
             };
         })
     );

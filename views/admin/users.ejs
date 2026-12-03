@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><p class="section-eyebrow">Access management</p><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
+  <header class="admin-workspace__heading"><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %><% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
   <section class="employee-create-card" aria-labelledby="employee-create-heading">
     <h2 id="employee-create-heading">Add employee</h2>
