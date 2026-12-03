@@ -352,10 +352,20 @@ function fieldsForResource(resource, values, options = {}) {
         field('contact_first_name', 'First name', 'text', values, { required: true, maxLength: 100 }),
         field('contact_last_name', 'Last name', 'text', values, { required: true, maxLength: 100 }),
         field('email', 'Email', 'email', values, { required: true, maxLength: 254 }),
-        field('contact_phone_number', 'Phone', 'tel', values, { maxLength: 80 }),
+        field('contact_phone_number', 'Phone', 'tel', values, { required: true, maxLength: 80 }),
+        field('organization', 'Organization (if applicable)', 'text', values, { maxLength: 100 }),
+        field('organization_role', 'Role (if applicable)', 'text', values, { maxLength: 200 }),
         field('country', 'Country', 'text', values, { maxLength: 100 }),
+        field('state_province', 'State/province', 'text', values, { maxLength: 100 }),
+        field('giving_range', 'Approximate giving range (USD)', 'select', values, { options: [
+            'Under $100', '$100–$499', '$500–$999', '$1,000–$4,999', '$5,000–$9,999', '$10,000 or more', 'Prefer not to say'
+        ].map((value) => ({ value, label: value })), placeholder: 'Choose a range or leave blank' }),
+        field('pillar_id', 'Pillar of interest', 'select', values, { required: true, placeholder: 'Choose one pillar', options: options.pillars || [] }),
+        field('support_type_id', 'Type of support', 'select', values, { required: true, placeholder: 'Choose one type of support', options: options.supportTypes || [] }),
         field('status', 'Status', 'select', values, { required: true, options: ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].map((value) => ({ value, label: value })) }),
-        field('inquiry_message', 'Inquiry note', 'textarea', values, { maxLength: 5000 })
+        field('inquiry_message', 'Message', 'textarea', values, { maxLength: 5000 }),
+        field('contact_consent', 'The contact gave permission for SR&C to contact them', 'checkbox', values),
+        field('newsletter_opt_in', 'The contact opted in to occasional updates', 'checkbox', values)
     ];
     return [];
 }
@@ -477,11 +487,19 @@ function parseAdminRecord(resource, body = {}) {
         values.contact_last_name = stringValue('contact_last_name', 100, 'Last name', true);
         values.email = stringValue('email', 254, 'Email', true).toLowerCase();
         if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = 'Enter a valid email address.';
-        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone');
+        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone', true);
+        values.organization = stringValue('organization', 100, 'Organization');
+        values.organization_role = stringValue('organization_role', 200, 'Role');
         values.country = stringValue('country', 100, 'Country');
+        values.state_province = stringValue('state_province', 100, 'State/province');
+        values.giving_range = stringValue('giving_range', 40, 'Giving range');
+        values.pillar_id = idValue('pillar_id', 'Pillar', true);
+        values.support_type_id = idValue('support_type_id', 'Type of support', true);
         values.status = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].includes(body.status) ? body.status : '';
         if (!values.status) errors.status = 'Choose a status.';
         values.inquiry_message = stringValue('inquiry_message', 5000, 'Inquiry note');
+        values.contact_consent = body.contact_consent === 'true' || body.contact_consent === 'on';
+        values.newsletter_opt_in = body.newsletter_opt_in === 'true' || body.newsletter_opt_in === 'on';
         return { values, errors };
     }
     return { values, errors: { general: 'Unknown record type.' } };
@@ -926,6 +944,10 @@ async function formOptionsFor(resource) {
             .select('project_type_id as value', 'project_type_name as label')
             .orderBy('project_type_name');
     }
+    if (resource === 'donors') {
+        options.pillars = await db('pillars').select('pillar_id as value', 'pillar_name as label').orderBy('pillar_name');
+        options.supportTypes = await db('support_type').select('support_type_id as value', 'support_type as label').orderBy('support_type');
+    }
     return options;
 }
 
@@ -987,11 +1009,17 @@ async function fetchDonorInquiry(inquiryId) {
     return db('inquiries as i')
         .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
         .join('contact as c', 'c.contact_id', 'ic.contact_id')
+        .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+        .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+        .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+        .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
         .where('i.inquiry_id', inquiryId)
         .whereIn('i.inquiry_type', ['donor', 'funder'])
         .select(
-            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country',
-            'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country', 'i.state_province',
+            'i.organization', 'i.organization_role', 'i.giving_range', 'i.contact_consent', 'i.newsletter_opt_in',
+            'p.pillar_id', 'st.support_type_id', 'c.contact_id', 'c.contact_first_name', 'c.contact_last_name',
+            'c.email', 'c.contact_phone_number'
         )
         .first();
 }
@@ -1029,8 +1057,17 @@ app.get('/admin', requireLogin, async (req, res) => {
             donors = await loadTableRows('donors', () => db('inquiries as i')
                 .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
                 .join('contact as c', 'c.contact_id', 'ic.contact_id')
+                .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+                .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+                .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+                .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
                 .whereIn('i.inquiry_type', ['donor', 'funder'])
-                .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
+                .select(
+                    'i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'i.state_province', 'i.organization',
+                    'i.giving_range', 'i.inquiry_message', 'i.organization_role', 'i.contact_consent', 'i.newsletter_opt_in',
+                    'p.pillar_name', 'st.support_type',
+                    'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+                )
                 .orderBy('i.inquiry_id', 'desc'));
         }
 
@@ -1085,9 +1122,9 @@ app.get('/admin', requireLogin, async (req, res) => {
         if (['admin', 'viewer'].includes(role)) {
             managedTables.push({
                 id: 'donors', title: 'Donor inquiries', singular: 'donor inquiry',
-                description: 'This list includes only donor and funder inquiries, not partnership or student inquiries.',
-                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
-                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.country, r.status])
+                description: 'This list includes donor and funder inquiries with the key details collected by the public inquiry form.',
+                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Phone', 'Organization', 'Role', 'Giving range', 'Pillar', 'Support', 'Location', 'Contact consent', 'Updates', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
+                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.contact_phone_number, r.organization, r.organization_role, r.giving_range, r.pillar_name, r.support_type, [r.country, r.state_province].filter(Boolean).join(', '), r.contact_consent ? 'Yes' : 'No', r.newsletter_opt_in ? 'Yes' : 'No', r.status])
             });
         }
 
@@ -1188,6 +1225,13 @@ app.get('/admin/manage/:resource/:id/edit', requireLogin, requireResourceManager
 
 async function saveDonorInquiry(values, inquiryId = null) {
     return db.transaction(async (trx) => {
+        const pillar = await trx('pillars').where({ pillar_id: values.pillar_id }).first('pillar_id');
+        const supportType = await trx('support_type').where({ support_type_id: values.support_type_id }).first('support_type_id');
+        if (!pillar || !supportType) {
+            const error = new Error('Choose a valid pillar and type of support.');
+            error.code = 'INVALID_INQUIRY_REFERENCE';
+            throw error;
+        }
         let contactId;
         if (inquiryId) {
             const linked = await trx('inquiry_contact').where({ inquiry_id: inquiryId }).first('contact_id');
@@ -1209,9 +1253,18 @@ async function saveDonorInquiry(values, inquiryId = null) {
                 inquiry_type: values.inquiry_type,
                 inquiry_message: values.inquiry_message || null,
                 status: values.status,
+                organization: values.organization || null,
+                organization_role: values.organization_role || null,
                 country: values.country || null,
-                updated_at: trx.fn.now()
+                state_province: values.state_province || null,
+                giving_range: values.giving_range || null,
+                contact_consent: values.contact_consent,
+                newsletter_opt_in: values.newsletter_opt_in
             });
+            await trx('inquiry_pillar').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_support').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillar.pillar_id });
+            await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportType.support_type_id });
             return inquiryId;
         }
 
@@ -1237,16 +1290,26 @@ async function saveDonorInquiry(values, inquiryId = null) {
             inquiry_type: values.inquiry_type,
             inquiry_message: values.inquiry_message || 'Added by an administrator.',
             status: values.status,
+            organization: values.organization || null,
+            organization_role: values.organization_role || null,
             country: values.country || null,
+            state_province: values.state_province || null,
+            giving_range: values.giving_range || null,
+            contact_consent: values.contact_consent,
+            newsletter_opt_in: values.newsletter_opt_in,
             source_page: '/admin'
         }).returning('inquiry_id');
         await trx('inquiry_contact').insert({ inquiry_id: createdInquiry.inquiry_id, contact_id: contactId });
+        await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillar.pillar_id });
+        await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportType.support_type_id });
         return createdInquiry.inquiry_id;
     });
 }
 
 function adminFormError(error) {
     if (error?.code === '23505' || error?.code === 'DUPLICATE_CONTACT_EMAIL') return 'That name, username, Cognito ID, or email is already in use.';
+    if (error?.code === 'INVALID_INQUIRY_REFERENCE') return 'Choose a valid pillar and type of support.';
+    if (error?.code === '42P01' || error?.code === '42703') return 'The Aurora inquiry tables do not match this form yet. Check that the inquiry and lookup tables include the current fields.';
     return 'The record could not be saved. Check the values and database configuration, then try again.';
 }
 
@@ -1381,7 +1444,10 @@ app.post('/api/inquiries', async (req, res) => {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
         }
 
-        console.error('Unable to save inquiry:', error.message);
+        console.error('Unable to save inquiry:', error.code || error.name, error.message);
+        if (error.code === '42P01' || error.code === '42703') {
+            return res.status(503).json({ error: 'Inquiry storage is not configured for the current form. Please contact the site administrator.' });
+        }
         return res.status(500).json({ error: 'Unable to save your inquiry right now.' });
     }
 });
