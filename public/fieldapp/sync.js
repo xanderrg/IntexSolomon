@@ -7,7 +7,10 @@ const api = '/fieldapp/api/';
 // The account must match before the outbox can leave the device.
 async function send(path, options) {
   const response = await fetch(api + path, { ...options, cache: 'no-store', signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw Object.assign(new Error('Sync request failed'), { status: response.status });
+  if (!response.ok) {
+    const detail = response.status === 503 ? await response.json().catch(() => null) : null;
+    throw Object.assign(new Error('Sync request failed'), { status: response.status, code: detail?.error });
+  }
   return response;
 }
 

@@ -40,9 +40,16 @@ pin, starting at your current location when available. The metric inputs come fr
 `metric_type`.
 
 Open `/fieldapp/` on the configured origin and sign in. Submit a report to queue
-it, then select **Sync** under **Saved records**. Sync saves the report and its
-photos in Aurora under `field_app` and marks the upload received after the server
-confirms completion. Review pending reports at `/admin/field-records`.
+it, then select **Sync** under **Saved records**. Sync uses the same
+`DATABASE_URL` as the public and admin pages. It saves the report revision and
+photos under `field_app` and writes the visit and metrics to
+`public.field_record` and `public.field_record_metric`. Review pending reports at
+`/admin/field-records`. Edits to approved reports go through review before
+replacing the approved visit.
+
+From the deployed app's environment, run `npm run db:check -- --field` to verify
+the connection, required migration columns, and table permissions for report
+sync using the application's database account.
 
 | Variable | Purpose |
 | --- | --- |
