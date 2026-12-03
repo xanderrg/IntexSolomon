@@ -1496,7 +1496,13 @@ app.post('/api/inquiries', async (req, res) => {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
         }
 
-        console.error('Unable to save inquiry:', error.code || error.name, error.message);
+        console.error('Unable to save inquiry:', {
+            code: error.code || error.name,
+            table: error.table,
+            column: error.column,
+            constraint: error.constraint,
+            message: error.message
+        });
         if (error.code === '42P01' || error.code === '42703') {
             return res.status(503).json({ error: 'Inquiry storage is not configured for the current form. Please contact the site administrator.' });
         }

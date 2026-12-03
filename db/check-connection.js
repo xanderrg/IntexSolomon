@@ -7,8 +7,9 @@ async function checkFieldStorage() {
         'field_app.work': ['SELECT', 'INSERT'],
         'field_app.record': ['SELECT', 'INSERT', 'UPDATE'],
         'field_app.revision': ['SELECT', 'INSERT', 'UPDATE'],
-        'field_app.photo': ['SELECT', 'INSERT', 'UPDATE'],
+        'field_app.photo': ['SELECT', 'INSERT'],
         'public.employees': ['SELECT'],
+        'public.photo_library': ['SELECT', 'INSERT'],
         'public.projects': ['SELECT'],
         'public.businesses': ['SELECT'],
         'public.pillars': ['SELECT'],
@@ -38,9 +39,9 @@ async function checkFieldStorage() {
     }
     await db.raw(`
         SELECT e.cognito_sub, e.field_access, e.field_active, e.field_display_name, w.project_id, w.business_id, p.project_type_id,
-               p.gps_location, b.gps_location, r.project_type_id
+               p.gps_location, b.gps_location, r.project_type_id, photo.photo_library_id, photo.sha256, library.s3_file_key
         FROM public.employees e, field_app.work w, public.projects p,
-             public.businesses b, public.field_record r LIMIT 0
+             public.businesses b, public.field_record r, field_app.photo photo, public.photo_library library LIMIT 0
     `);
     const sequence = await db.raw(`
         SELECT has_sequence_privilege(pg_get_serial_sequence('field_app.work', 'id'), 'USAGE') AS allowed

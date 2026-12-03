@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const query = require('./query');
+const { savePhoto, readPhoto } = require('./photos');
 const { siteDetails, getTypes, getSetup, createBusiness, createProject, saveVisit } = require('./sites');
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -43,8 +44,17 @@ function validate(value) {
   const covered = new Set();
   for (const consent of value.consents) {
     const hasName = name => typeof name === 'string' && name.trim() && name.length <= 150;
+    if (!consent || !content.has(consent.content)) return false;
     const splitNames = consent?.subject_first !== undefined || consent?.subject_last !== undefined;
-    if (!consent || !content.has(consent.content) || !hasName(consent.grantedBy) ||
+    if (value.consentVersion === 2) {
+      const giver = consent.minor
+        ? [consent.guardian_first, consent.guardian_last]
+        : [consent.subject_first, consent.subject_last];
+      if (!giver.every(hasName) || giver.map(name => name.trim()).join(' ') !== consent.grantedBy ||
+          (!consent.minor && (consent.guardian || consent.guardian_first !== undefined ||
+            consent.guardian_last !== undefined))) return false;
+    } else if (!hasName(consent.grantedBy)) return false;
+    if (
         (splitNames ? !hasName(consent.subject_first) || !hasName(consent.subject_last) : !hasName(consent.subject)) ||
         (splitNames && consent.guardian && (!hasName(consent.guardian_first) || !hasName(consent.guardian_last))) ||
         typeof consent.guardian !== 'boolean' || typeof consent.minor !== 'boolean' ||
@@ -126,13 +136,15 @@ module.exports = function createRoutes(db, auth) {
     const { id, revision, photo } = req.params;
     if (![id, revision, photo].every(uuid)) return res.sendStatus(404);
     const { rows } = await query(db,
-      `SELECT p.jpeg FROM field_app.photo p JOIN field_app.revision v ON v.id = p.revision_id
+      `SELECT p.jpeg, library.s3_file_key FROM field_app.photo p
+       LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+       JOIN field_app.revision v ON v.id = p.revision_id
        JOIN field_app.record r ON r.id = v.record_id JOIN field_app.work w ON w.id = r.work_id
        WHERE r.id = $1 AND r.created_by = $2 AND w.active AND v.id = $3 AND p.id = $4`,
       [id, req.staff.subject, revision, photo]
     );
     if (!rows.length) return res.sendStatus(404);
-    res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(rows[0].jpeg);
+    res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(await readPhoto(rows[0]));
   });
 
   // Retry-safe metadata upload. The reviewer only sees a revision after all its photos arrive.
@@ -200,13 +212,13 @@ module.exports = function createRoutes(db, auth) {
       !bytes || bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
       return res.sendStatus(422);
     }
-    const { rowCount } = await query(db,
-      `INSERT INTO field_app.photo (revision_id, id, jpeg)
-       SELECT id, $2, $3 FROM field_app.revision WHERE id = $1 AND $2 = ANY(expected_photos) AND recorded_by = $4
-       ON CONFLICT (revision_id, id) DO UPDATE SET jpeg = field_app.photo.jpeg
-       WHERE field_app.photo.jpeg = EXCLUDED.jpeg RETURNING id`, [revision, photo, bytes, req.staff.subject]
-    );
-    res.sendStatus(rowCount ? 204 : 409);
+    try {
+      const saved = await savePhoto(db, { revision, photo, bytes, subject: req.staff.subject });
+      return res.sendStatus(saved ? 204 : 409);
+    } catch (error) {
+      console.error('Field photo storage failed:', error.code || error.name);
+      return res.status(503).json({ error: 'field_photo_storage_unavailable' });
+    }
   });
 
   // Lock the parent before promoting a revision. Concurrent edits remain available for review.
@@ -266,9 +278,13 @@ module.exports = function createRoutes(db, auth) {
   admin.get('/:revision/photos/:photo', adminGuard, async (req, res) => {
     const { revision, photo } = req.params;
     if (!uuid(revision) || !uuid(photo)) return res.sendStatus(404);
-    const { rows } = await query(db, 'SELECT jpeg FROM field_app.photo WHERE revision_id = $1 AND id = $2', [revision, photo]);
+    const { rows } = await query(db, `
+      SELECT p.jpeg, library.s3_file_key FROM field_app.photo p
+      LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+      WHERE p.revision_id = $1 AND p.id = $2
+    `, [revision, photo]);
     if (!rows.length) return res.sendStatus(404);
-    res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(rows[0].jpeg);
+    res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(await readPhoto(rows[0]));
   });
   admin.post('/:id', adminGuard, auth.sameOrigin, express.urlencoded({ extended: false }), async (req, res) => {
     const { action } = req.body;

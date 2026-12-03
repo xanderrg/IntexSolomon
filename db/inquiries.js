@@ -202,6 +202,7 @@ async function createInquiry(db, payload) {
         const inquiryValues = {
             inquiry_type: inquiry.inquiryType,
             inquiry_message: inquiry.message,
+            status: 'New',
             organization: inquiry.organization,
             organization_role: inquiry.organizationRole,
             country: inquiry.country,

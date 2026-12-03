@@ -21,9 +21,10 @@ export async function loadSetup() {
 async function uploadOutbox(setup) {
   setup ||= await loadSetup();
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
-  if (setup.preview) return { setup, blocked: false };
+  if (setup.preview) return { received: 0 };
   const queued = (await getRecords()).filter(item => item.owner === setup.owner && item.state === 'queued');
   let blocked = false;
+  let received = 0;
   for (const entry of queued) {
     // The lease also protects browsers without Web Locks. It outlasts the maximum
     // request time for the metadata, eight photos, and the completion request.
@@ -49,8 +50,9 @@ async function uploadOutbox(setup) {
       }
       const { status } = await (await send('revisions/' + item.payload.revision + '/complete', { method: 'POST', headers: { 'X-Field-Owner': item.owner } })).json();
       // Discard local photo bytes only after the complete request confirms receipt.
-      await finish({ state: 'received', reviewStatus: status, attachments: [],
+      const saved = await finish({ state: 'received', reviewStatus: status, attachments: [],
         payload: { id: item.payload.id, revision: item.payload.revision, date: item.payload.date } });
+      if (saved) received += 1;
     } catch (error) {
       if (![403, 409, 413, 422].includes(error.status)) {
         await finish({});
@@ -61,7 +63,7 @@ async function uploadOutbox(setup) {
       blocked = true;
     }
   }
-  return { setup, blocked };
+  return { received, blocked };
 }
 
 // A browser lock prevents simultaneous sync attempts from the page and service worker.
