@@ -1439,5 +1439,48 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
     }
 });
 
+app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
+    const role = getSessionRole(req);
+    const pageName = req.params.pageName;
+
+    try {
+        const page = await db('pages')
+            .where('page_name', pageName)
+            .first();
+
+        if (!page) {
+            return res.status(404).send('Page not found.');
+        }
+
+        let fields = [];
+
+        if (page.published_revision_id) {
+            fields = await db('page_content')
+                .where('revision_id', page.published_revision_id)
+                .select(
+                    'content_id',
+                    'field_key',
+                    'content_type',
+                    'content_value',
+                    'photo_id'
+                )
+                .orderBy('field_key');
+        }
+
+        return res.render('admin-page-edit.ejs', {
+            page,
+            fields,
+            currentEmployee: req.employee,
+            currentRole: role.charAt(0).toUpperCase() + role.slice(1),
+            canEditPages: ['admin', 'editor'].includes(role),
+            csrfToken: ensureAdminCsrfToken(req)
+        });
+
+    } catch (error) {
+        console.error('Unable to load page editor:', error.message);
+        return res.status(503).send('Unable to load page editor.');
+    }
+});
+
 // listener
 app.listen(port, () => console.log("Server is listening to the client!"));

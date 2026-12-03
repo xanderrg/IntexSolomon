@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <title>Page Editor | Solomon Rise &amp; Care</title>
+</head>
+<body>
+    <%- include('partials/header.ejs') %>
+
+    <main id="main-content" class="admin-main" tabindex="-1">
+
+        <header class="admin-intro">
+            <p class="section-eyebrow">Content management</p>
+
+            <h1>
+                <%= canEditPages ? 'Edit Page' : 'View Page' %>:
+                <%= page.page_name.replace(/_/g, ' ') %>
+            </h1>
+
+            <p>
+                Review the content currently published on this page.
+                Changes will eventually be saved as new revisions.
+            </p>
+
+            <p class="admin-role-note">
+                Signed in as
+                <strong>
+                    <%= currentEmployee.emp_first_name %>
+                    <%= currentEmployee.emp_last_name %>
+                </strong>
+                (<%= currentRole %>)
+            </p>
+
+            <a href="/admin/pages" class="admin-action-link">
+                Back to Website Pages
+            </a>
+        </header>
+
+        <section class="admin-panel"
+                 aria-labelledby="page-content-heading">
+
+            <div class="admin-panel__heading">
+                <div>
+                    <p class="section-eyebrow">Published content</p>
+                    <h2 id="page-content-heading">
+                        Page Content
+                    </h2>
+                    <p>
+                        Each field below corresponds to content
+                        displayed on the public website.
+                    </p>
+                </div>
+            </div>
+
+            <% if (fields.length) { %>
+
+                <% fields.forEach(function(field) { %>
+
+                    <div class="cms-field"
+                         style="margin-bottom: 1.5rem;">
+
+                        <label for="field-<%= field.content_id %>">
+                            <strong>
+                                <%= field.field_key
+                                    .replace(/\./g, ' → ')
+                                    .replace(/_/g, ' ') %>
+                            </strong>
+                        </label>
+
+                        <p class="admin-role-note">
+                            Field type: <%= field.content_type %>
+                        </p>
+
+                        <% if (field.content_type === 'image') { %>
+
+                            <% if (field.content_value) { %>
+                                <img
+                                    src="<%= field.content_value %>"
+                                    alt="Current page image"
+                                    loading="lazy"
+                                    style="display:block;max-width:320px;margin:0.75rem 0;"
+                                >
+                            <% } %>
+
+                            <input
+                                id="field-<%= field.content_id %>"
+                                type="text"
+                                value="<%= field.content_value || '' %>"
+                                readonly
+                                style="width:100%;padding:0.75rem;"
+                            >
+
+                        <% } else { %>
+
+                            <textarea
+                                id="field-<%= field.content_id %>"
+                                rows="3"
+                                readonly
+                                style="width:100%;padding:0.75rem;"
+                            ><%= field.content_value || '' %></textarea>
+
+                        <% } %>
+
+                    </div>
+
+                <% }); %>
+
+            <% } else { %>
+
+                <div class="admin-empty-state">
+                    <p>
+                        No published content fields are available
+                        for this page yet.
+                    </p>
+                </div>
+
+            <% } %>
+
+        </section>
+
+    </main>
+
+    <%- include('partials/footer.ejs') %>
+</body>
+</html>
