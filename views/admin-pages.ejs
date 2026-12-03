@@ -1,0 +1,92 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+    <title>Manage Website Pages | Solomon Rise &amp; Care</title>
+</head>
+<body>
+    <%- include('partials/header.ejs') %>
+
+    <main id="main-content" class="admin-main" tabindex="-1">
+        <header class="admin-intro">
+            <p class="section-eyebrow">Content management</p>
+            <h1>Website Pages</h1>
+            <p>
+                Review published website content and manage
+                page revisions.
+            </p>
+            <p class="admin-role-note">
+                Signed in as
+                <strong>
+                    <%= currentEmployee.emp_first_name %>
+                    <%= currentEmployee.emp_last_name %>
+                </strong>
+                (<%= currentRole %>)
+            </p>
+            <a href="/admin" class="admin-action-link">
+                Back to Admin Dashboard
+            </a>
+        </header>
+
+        <% if (adminError) { %>
+            <p class="admin-notice admin-notice--error" role="alert">
+                <%= adminError %>
+            </p>
+        <% } %>
+
+        <section class="admin-panel"
+                 aria-labelledby="pages-heading">
+
+            <div class="admin-panel__heading">
+                <div>
+                    <p class="section-eyebrow">Published content</p>
+                    <h2 id="pages-heading">Manage Pages</h2>
+                    <p>
+                        Select a website page to view its
+                        content and revision history.
+                    </p>
+                </div>
+            </div>
+
+            <% if (pages.length) { %>
+                <div class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Page</th>
+                                <th scope="col">Published Version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% pages.forEach(function(page) { %>
+                                <tr>
+                                    <td><%= page.page_name %></td>
+                                    <td>
+                                        <%= page.published_version ?? 'Not published' %>
+                                    </td>
+                                    <td>
+                                        <a class="admin-action-link"
+                                           href="/admin/pages/<%= encodeURIComponent(page.page_name) %>">
+                                            <%= canEditPages ? 'Edit Page' : 'View Page' %>
+                                        </a>
+                                    </td>
+                                </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            <% } else { %>
+                <div class="admin-empty-state">
+                    <p>No website pages are available.</p>
+                </div>
+            <% } %>
+        </section>
+    </main>
+
+    <%- include('partials/footer.ejs') %>
+</body>
+</html>
