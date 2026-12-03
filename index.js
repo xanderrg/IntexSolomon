@@ -545,26 +545,30 @@ app.use('/admin', session({
 
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
-const mapCountries = { 'Solomon Islands': 5 };
+const mapCountries = { 'Solomon Islands': { zoom: 5, countryCode: 'sb' } };
 let cachedCountryLocation;
+let cachedCountryBoundary;
+let countryLookupPromise;
 
-app.get('/api/country', async (req, res) => {
-    const country = req.query.country;
-
-    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
-        return res.status(400).json({ error: 'Invalid country' });
+async function getCountryDetails(country) {
+    if (cachedCountryLocation && cachedCountryBoundary) {
+        return { location: cachedCountryLocation, boundary: cachedCountryBoundary };
     }
+    if (countryLookupPromise) return countryLookupPromise;
 
-    if (cachedCountryLocation) {
-        return res.json(cachedCountryLocation);
-    }
+    countryLookupPromise = (async () => {
+        const config = mapCountries[country];
+        if (!config) throw new Error('Invalid country');
 
-    try {
         const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
         geocodeUrl.search = new URLSearchParams({
             country,
+            countrycodes: config.countryCode,
+            addressdetails: '1',
             format: 'jsonv2',
-            limit: '1'
+            limit: '1',
+            polygon_geojson: '1',
+            polygon_threshold: '0.001'
         });
         if (process.env.NOMINATIM_EMAIL) {
             geocodeUrl.searchParams.set('email', process.env.NOMINATIM_EMAIL);
@@ -575,36 +579,87 @@ app.get('/api/country', async (req, res) => {
                 'User-Agent': 'SolomonRiseAndCareWebsite/1.0',
                 'Accept-Language': 'en'
             },
-            signal: AbortSignal.timeout(8000)
+            signal: AbortSignal.timeout(20000)
         });
-
-        if (!response.ok) {
-            console.error(`Nominatim returned HTTP ${response.status}`);
-            return res.status(502).json({ error: 'Map location service is unavailable' });
-        }
+        if (!response.ok) throw new Error('Map location service is unavailable');
 
         const places = await response.json();
-        if (!places.length) {
-            return res.status(404).json({ error: 'Country location was not found' });
-        }
+        // `countrycodes` above already hard-filters the result to Solomon Islands.
+        // Avoid relying on `address.country_code`, which is omitted by some
+        // Nominatim installations even when address details are requested.
+        const place = places.find((result) =>
+            ['Polygon', 'MultiPolygon'].includes(result.geojson?.type)
+        );
+        if (!place) throw new Error('Country boundary was not found');
 
-        const place = places[0];
         const location = {
             name: country,
             lat: Number(place.lat),
             lon: Number(place.lon),
-            zoom: mapCountries[country]
+            zoom: config.zoom
         };
-
         if (!Number.isFinite(location.lat) || !Number.isFinite(location.lon)) {
-            return res.status(502).json({ error: 'Map location service returned invalid coordinates' });
+            throw new Error('Country location service returned invalid coordinates');
         }
 
         cachedCountryLocation = location;
-        return res.json(location);
+        cachedCountryBoundary = place.geojson;
+        return { location, boundary: cachedCountryBoundary };
+    })();
+
+    try {
+        return await countryLookupPromise;
+    } finally {
+        countryLookupPromise = null;
+    }
+}
+
+function pointInRing(lon, lat, ring) {
+    let inside = false;
+    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+        const [x1, y1] = ring[previous];
+        const [x2, y2] = ring[index];
+        const cross = (lon - x1) * (y2 - y1) - (lat - y1) * (x2 - x1);
+        if (Math.abs(cross) < 1e-10 &&
+            lon >= Math.min(x1, x2) - 1e-10 && lon <= Math.max(x1, x2) + 1e-10 &&
+            lat >= Math.min(y1, y2) - 1e-10 && lat <= Math.max(y1, y2) + 1e-10) {
+            return true;
+        }
+        if ((y1 > lat) !== (y2 > lat) &&
+            lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+function pointInCountryBoundary(lon, lat, boundary) {
+    const polygons = boundary?.type === 'Polygon'
+        ? [boundary.coordinates]
+        : boundary?.type === 'MultiPolygon'
+            ? boundary.coordinates
+            : [];
+
+    return polygons.some((rings) =>
+        rings.length > 0 &&
+        pointInRing(lon, lat, rings[0]) &&
+        !rings.slice(1).some((hole) => pointInRing(lon, lat, hole))
+    );
+}
+
+app.get('/api/country', async (req, res) => {
+    const country = req.query.country;
+
+    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
+        return res.status(400).json({ error: 'Invalid country' });
+    }
+
+    try {
+        const details = await getCountryDetails(country);
+        return res.json({ ...details.location, boundary: details.boundary });
     } catch (error) {
         console.error('Unable to retrieve map location:', error.message);
-        return res.status(502).json({ error: 'Unable to retrieve map location' });
+        return res.status(502).json({ error: error.message || 'Unable to retrieve map location' });
     }
 });
 
@@ -621,33 +676,79 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 
     try {
-        // TODO: bridge approved field-app revisions to their project/business IDs
-        // and persisted GPS coordinates, then select only public work in Solomon
-        // Islands. The public API contract stays stable when that storage query
-        // is implemented. The supplied schema has field_record.gps_location, but
-        // current field-app submissions are stored in field_app.revision.payload.
-        const projectRows = [];
-        const businessRows = [];
+        // The current schema stores coordinates as PostgreSQL points, not as a
+        // country field. Use the cached country polygon to keep only sites and
+        // approved report locations that fall inside the Solomon Islands.
+        const { boundary } = await getCountryDetails(country);
+        const { rows } = await db.raw(`
+            WITH public_work AS (
+                SELECT
+                    p.project_id::text AS entity_id,
+                    'project'::text AS type,
+                    p.project_name AS name,
+                    p.project_description AS summary,
+                    COALESCE(latest_report.gps_location, p.gps_location) AS gps_location
+                FROM public.projects AS p
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.project_id = p.project_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE p.is_published = true
 
-        const locations = [...projectRows, ...businessRows]
-            .filter((row) => row.country === country)
-            .map((row) => ({
-                id: String(row.id),
-                type: row.type,
-                name: row.name,
-                summary: row.summary || '',
-                lat: Number(row.lat),
-                lon: Number(row.lon),
-                country: row.country
-            }))
-            .filter((location) =>
-                ['project', 'business'].includes(location.type) &&
-                location.name &&
-                Number.isFinite(location.lat) &&
-                Number.isFinite(location.lon)
-            );
+                UNION ALL
 
-        return res.json({ locations, source: 'schema-pending' });
+                SELECT
+                    b.business_id::text AS entity_id,
+                    'business'::text AS type,
+                    b.business_name AS name,
+                    b.description AS summary,
+                    COALESCE(latest_report.gps_location, b.gps_location) AS gps_location
+                FROM public.businesses AS b
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.business_id = b.business_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE b.is_published = true
+            )
+            SELECT
+                type || ':' || entity_id AS id,
+                type,
+                name,
+                COALESCE(summary, '') AS summary,
+                (gps_location)[0] AS lon,
+                (gps_location)[1] AS lat
+            FROM public_work
+            WHERE gps_location IS NOT NULL
+            ORDER BY type, name
+        `);
+
+        const locations = rows.map((row) => ({
+            id: String(row.id),
+            type: row.type,
+            name: row.name,
+            summary: row.summary || '',
+            lat: Number(row.lat),
+            lon: Number(row.lon),
+            country
+        })).filter((location) =>
+            ['project', 'business'].includes(location.type) &&
+            location.name &&
+            Number.isFinite(location.lat) &&
+            Number.isFinite(location.lon) &&
+            pointInCountryBoundary(location.lon, location.lat, boundary)
+        );
+
+        return res.json({ locations, source: 'database' });
     } catch (error) {
         console.error('Unable to load impact locations:', error.message);
         return res.status(500).json({ error: 'Unable to load impact locations' });
