@@ -3,7 +3,7 @@
 
 import { syncOutbox } from './sync.js';
 
-const cacheName = 'srca-field-shell-v20';
+const cacheName = 'srca-field-shell-v21';
 const scope = '/fieldapp/';
 const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'sites.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const allowed = new Set(files.map(file => scope + file));
@@ -47,7 +47,9 @@ self.addEventListener('fetch', event => {
 });
 self.addEventListener('sync', event => {
   if (event.tag === 'srca-field-outbox') {
-    event.waitUntil(syncOutbox().catch(error => {
+    event.waitUntil(syncOutbox().then(result => {
+      if (result.failure) throw result.failure;
+    }).catch(error => {
       // The page can ask for sign-in when the worker next opens it.
       if (error.status !== 401 && error.status !== 403) throw error;
     }));
