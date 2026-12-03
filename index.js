@@ -547,26 +547,30 @@ app.use('/admin', session({
 
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
-const mapCountries = { 'Solomon Islands': 5 };
+const mapCountries = { 'Solomon Islands': { zoom: 5, countryCode: 'sb' } };
 let cachedCountryLocation;
+let cachedCountryBoundary;
+let countryLookupPromise;
 
-app.get('/api/country', async (req, res) => {
-    const country = req.query.country;
-
-    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
-        return res.status(400).json({ error: 'Invalid country' });
+async function getCountryDetails(country) {
+    if (cachedCountryLocation && cachedCountryBoundary) {
+        return { location: cachedCountryLocation, boundary: cachedCountryBoundary };
     }
+    if (countryLookupPromise) return countryLookupPromise;
 
-    if (cachedCountryLocation) {
-        return res.json(cachedCountryLocation);
-    }
+    countryLookupPromise = (async () => {
+        const config = mapCountries[country];
+        if (!config) throw new Error('Invalid country');
 
-    try {
         const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
         geocodeUrl.search = new URLSearchParams({
             country,
+            countrycodes: config.countryCode,
+            addressdetails: '1',
             format: 'jsonv2',
-            limit: '1'
+            limit: '1',
+            polygon_geojson: '1',
+            polygon_threshold: '0.001'
         });
         if (process.env.NOMINATIM_EMAIL) {
             geocodeUrl.searchParams.set('email', process.env.NOMINATIM_EMAIL);
@@ -577,36 +581,87 @@ app.get('/api/country', async (req, res) => {
                 'User-Agent': 'SolomonRiseAndCareWebsite/1.0',
                 'Accept-Language': 'en'
             },
-            signal: AbortSignal.timeout(8000)
+            signal: AbortSignal.timeout(20000)
         });
-
-        if (!response.ok) {
-            console.error(`Nominatim returned HTTP ${response.status}`);
-            return res.status(502).json({ error: 'Map location service is unavailable' });
-        }
+        if (!response.ok) throw new Error('Map location service is unavailable');
 
         const places = await response.json();
-        if (!places.length) {
-            return res.status(404).json({ error: 'Country location was not found' });
-        }
+        // `countrycodes` above already hard-filters the result to Solomon Islands.
+        // Avoid relying on `address.country_code`, which is omitted by some
+        // Nominatim installations even when address details are requested.
+        const place = places.find((result) =>
+            ['Polygon', 'MultiPolygon'].includes(result.geojson?.type)
+        );
+        if (!place) throw new Error('Country boundary was not found');
 
-        const place = places[0];
         const location = {
             name: country,
             lat: Number(place.lat),
             lon: Number(place.lon),
-            zoom: mapCountries[country]
+            zoom: config.zoom
         };
-
         if (!Number.isFinite(location.lat) || !Number.isFinite(location.lon)) {
-            return res.status(502).json({ error: 'Map location service returned invalid coordinates' });
+            throw new Error('Country location service returned invalid coordinates');
         }
 
         cachedCountryLocation = location;
-        return res.json(location);
+        cachedCountryBoundary = place.geojson;
+        return { location, boundary: cachedCountryBoundary };
+    })();
+
+    try {
+        return await countryLookupPromise;
+    } finally {
+        countryLookupPromise = null;
+    }
+}
+
+function pointInRing(lon, lat, ring) {
+    let inside = false;
+    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+        const [x1, y1] = ring[previous];
+        const [x2, y2] = ring[index];
+        const cross = (lon - x1) * (y2 - y1) - (lat - y1) * (x2 - x1);
+        if (Math.abs(cross) < 1e-10 &&
+            lon >= Math.min(x1, x2) - 1e-10 && lon <= Math.max(x1, x2) + 1e-10 &&
+            lat >= Math.min(y1, y2) - 1e-10 && lat <= Math.max(y1, y2) + 1e-10) {
+            return true;
+        }
+        if ((y1 > lat) !== (y2 > lat) &&
+            lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+function pointInCountryBoundary(lon, lat, boundary) {
+    const polygons = boundary?.type === 'Polygon'
+        ? [boundary.coordinates]
+        : boundary?.type === 'MultiPolygon'
+            ? boundary.coordinates
+            : [];
+
+    return polygons.some((rings) =>
+        rings.length > 0 &&
+        pointInRing(lon, lat, rings[0]) &&
+        !rings.slice(1).some((hole) => pointInRing(lon, lat, hole))
+    );
+}
+
+app.get('/api/country', async (req, res) => {
+    const country = req.query.country;
+
+    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
+        return res.status(400).json({ error: 'Invalid country' });
+    }
+
+    try {
+        const details = await getCountryDetails(country);
+        return res.json({ ...details.location, boundary: details.boundary });
     } catch (error) {
         console.error('Unable to retrieve map location:', error.message);
-        return res.status(502).json({ error: 'Unable to retrieve map location' });
+        return res.status(502).json({ error: error.message || 'Unable to retrieve map location' });
     }
 });
 
@@ -623,33 +678,79 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 
     try {
-        // TODO: bridge approved field-app revisions to their project/business IDs
-        // and persisted GPS coordinates, then select only public work in Solomon
-        // Islands. The public API contract stays stable when that storage query
-        // is implemented. The supplied schema has field_record.gps_location, but
-        // current field-app submissions are stored in field_app.revision.payload.
-        const projectRows = [];
-        const businessRows = [];
+        // The current schema stores coordinates as PostgreSQL points, not as a
+        // country field. Use the cached country polygon to keep only sites and
+        // approved report locations that fall inside the Solomon Islands.
+        const { boundary } = await getCountryDetails(country);
+        const { rows } = await db.raw(`
+            WITH public_work AS (
+                SELECT
+                    p.project_id::text AS entity_id,
+                    'project'::text AS type,
+                    p.project_name AS name,
+                    p.project_description AS summary,
+                    COALESCE(latest_report.gps_location, p.gps_location) AS gps_location
+                FROM public.projects AS p
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.project_id = p.project_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE p.is_published = true
 
-        const locations = [...projectRows, ...businessRows]
-            .filter((row) => row.country === country)
-            .map((row) => ({
-                id: String(row.id),
-                type: row.type,
-                name: row.name,
-                summary: row.summary || '',
-                lat: Number(row.lat),
-                lon: Number(row.lon),
-                country: row.country
-            }))
-            .filter((location) =>
-                ['project', 'business'].includes(location.type) &&
-                location.name &&
-                Number.isFinite(location.lat) &&
-                Number.isFinite(location.lon)
-            );
+                UNION ALL
 
-        return res.json({ locations, source: 'schema-pending' });
+                SELECT
+                    b.business_id::text AS entity_id,
+                    'business'::text AS type,
+                    b.business_name AS name,
+                    b.description AS summary,
+                    COALESCE(latest_report.gps_location, b.gps_location) AS gps_location
+                FROM public.businesses AS b
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.business_id = b.business_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE b.is_published = true
+            )
+            SELECT
+                type || ':' || entity_id AS id,
+                type,
+                name,
+                COALESCE(summary, '') AS summary,
+                (gps_location)[0] AS lon,
+                (gps_location)[1] AS lat
+            FROM public_work
+            WHERE gps_location IS NOT NULL
+            ORDER BY type, name
+        `);
+
+        const locations = rows.map((row) => ({
+            id: String(row.id),
+            type: row.type,
+            name: row.name,
+            summary: row.summary || '',
+            lat: Number(row.lat),
+            lon: Number(row.lon),
+            country
+        })).filter((location) =>
+            ['project', 'business'].includes(location.type) &&
+            location.name &&
+            Number.isFinite(location.lat) &&
+            Number.isFinite(location.lon) &&
+            pointInCountryBoundary(location.lon, location.lat, boundary)
+        );
+
+        return res.json({ locations, source: 'database' });
     } catch (error) {
         console.error('Unable to load impact locations:', error.message);
         return res.status(500).json({ error: 'Unable to load impact locations' });
@@ -900,34 +1001,39 @@ async function fetchDonorInquiry(inquiryId) {
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
 app.get('/admin', requireLogin, async (req, res) => {
     const role = getSessionRole(req);
+    const tableLoadErrors = {};
+    const loadTableRows = async (key, query) => {
+        try {
+            return await query();
+        } catch (error) {
+            tableLoadErrors[key] = 'This table could not be loaded. Check the database connection and required table columns.';
+            console.error(`Unable to load admin table ${key}:`, error.message);
+            return [];
+        }
+    };
+
     try {
         const [projectTypes, employees, projects, businesses, partners] = await Promise.all([
-            db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name'),
-            db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name'),
-            db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
-                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name'),
-            db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
-                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name'),
-            db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name')
+            loadTableRows('project-types', () => db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name')),
+            loadTableRows('employees', () => db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name')),
+            loadTableRows('projects', () => db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name')),
+            loadTableRows('businesses', () => db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
+                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name')),
+            loadTableRows('partners', () => db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name'))
         ]);
-        let reports = [];
-        let reportsTableAvailable = true;
-        try {
-            reports = await db('reports as r')
+        const reports = await loadTableRows('reports', () => db('reports as r')
                 .select('r.report_id', 'r.page_id', 'r.category', 'r.report_title', 'r.report_year', 'r.is_published')
-                .orderBy('r.report_year', 'desc').orderBy('r.report_title');
-        } catch (error) {
-            reportsTableAvailable = false;
-            console.info('Reports table is not available yet; apply the reports migration to enable it.');
-        }
+                .orderBy('r.report_year', 'desc').orderBy('r.report_title'));
+        const reportsTableAvailable = !tableLoadErrors.reports;
         let donors = [];
         if (['admin', 'viewer'].includes(role)) {
-            donors = await db('inquiries as i')
+            donors = await loadTableRows('donors', () => db('inquiries as i')
                 .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
                 .join('contact as c', 'c.contact_id', 'ic.contact_id')
                 .whereIn('i.inquiry_type', ['donor', 'funder'])
                 .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
-                .orderBy('i.inquiry_id', 'desc');
+                .orderBy('i.inquiry_id', 'desc'));
         }
 
         const makeRows = (resource, rows, idKey, labelOf, cellsOf) => rows.map((row) => ({
@@ -942,31 +1048,31 @@ app.get('/admin', requireLogin, async (req, res) => {
             {
                 id: 'project-types', title: 'Project types', singular: 'project type',
                 description: 'Create the templates that determine which metrics appear on project field reports.',
-                headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
+                loadError: tableLoadErrors['project-types'], headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
                 rows: makeRows('project-types', projectTypes, 'project_type_id', (r) => r.project_type_name, (r) => [r.project_type_id, r.project_type_name, r.project_type_description])
             },
             {
                 id: 'employees', title: 'Employees', singular: 'employee',
                 description: 'Employee identities are linked to AWS Cognito. Passwords are never stored or shown here.',
-                headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
+                loadError: tableLoadErrors.employees, headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
                 rows: makeRows('employees', employees, 'employee_id', (r) => `${r.emp_first_name} ${r.emp_last_name}`, (r) => [r.employee_id, `${r.emp_first_name} ${r.emp_last_name}`, r.emp_username, r.admin_role])
             },
             {
                 id: 'projects', title: 'Projects', singular: 'project',
                 description: 'Public project profiles and their pillar and project type.',
-                headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
+                loadError: tableLoadErrors.projects, headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
                 rows: makeRows('projects', projects, 'project_id', (r) => r.project_name, (r) => [r.project_id, r.project_name, r.pillar_name, r.project_type_name, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'businesses', title: 'Businesses', singular: 'business',
                 description: 'Public business profiles. Approved field reports provide current employees and revenue.',
-                headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
+                loadError: tableLoadErrors.businesses, headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
                 rows: makeRows('businesses', businesses, 'business_id', (r) => r.business_name, (r) => [r.business_id, r.business_name, r.pillar_name, r.num_jobs_created, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'partners', title: 'Partners', singular: 'partner',
                 description: 'Published partner names and logos appear on the Home & About page.',
-                headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
+                loadError: tableLoadErrors.partners, headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
                 rows: makeRows('partners', partners, 'partner_id', (r) => r.partner_name, (r) => [r.partner_id, r.partner_name, r.website_url, r.is_published ? 'Yes' : 'No'])
             },
             {
@@ -974,7 +1080,7 @@ app.get('/admin', requireLogin, async (req, res) => {
                 description: reportsTableAvailable
                     ? 'Published reports appear on the annual, financial, and governance pages. S3 object keys point to private PDFs in the configured reports bucket.'
                     : 'Apply db/migrations/20261202_reports.sql to create the reports table and enable report management.',
-                headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
+                loadError: tableLoadErrors.reports, headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
                 rows: makeRows('reports', reports, 'report_id', (r) => r.report_title, (r) => [REPORT_TYPES[r.category]?.title || r.category, REPORT_TYPES[r.category]?.pageName || '—', r.report_year, r.report_title, r.is_published ? 'Yes' : 'No'])
             }
         ];
@@ -982,7 +1088,7 @@ app.get('/admin', requireLogin, async (req, res) => {
             managedTables.push({
                 id: 'donors', title: 'Donor inquiries', singular: 'donor inquiry',
                 description: 'This list includes only donor and funder inquiries, not partnership or student inquiries.',
-                headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
+                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
                 rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.country, r.status])
             });
         }
@@ -995,7 +1101,8 @@ app.get('/admin', requireLogin, async (req, res) => {
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             adminNotice: projectTypeNotice(code),
-            adminError: projectTypeNotice(errorCode)
+            adminError: projectTypeNotice(errorCode),
+            tableLoadWarning: Object.keys(tableLoadErrors).length > 0
         });
     } catch (error) {
         console.error('Unable to load admin records:', error.message);
