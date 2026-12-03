@@ -6,6 +6,7 @@ const { syncQualifiedInquiry } = require('./db/inquiries');
 const queryField = require('./field/query');
 const { siteDetails, getTypes, saveVisit } = require('./field/sites');
 const { readPhoto, saveAdminPhoto, clonePhotoToRevision } = require('./field/photos');
+const { getFieldDatabaseReliability } = require('./field/cloudwatch-reliability');
 const reportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024, files: 8, fields: 40 } });
 
 const inquiryStatuses = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'];
@@ -34,8 +35,21 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       count('inquiries', () => db('inquiries').where(builder => builder.whereNull('status').orWhereIn('status', ['New', 'In Conversation'])).count({ count: '*' }).first()),
       count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
     ]);
+    let databaseReliability = null;
+    const logGroupName = process.env.FIELD_DB_LOG_GROUP;
+    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2';
+    const databaseReliabilitySourceConfigured = Boolean(logGroupName);
+    if (logGroupName) {
+      try {
+        databaseReliability = await getFieldDatabaseReliability({ logGroupName, region });
+      } catch (error) {
+        console.error('Field database reliability unavailable:', error.name || 'CloudWatchError');
+      }
+    }
     return render(res, 'admin/dashboard.ejs', { ...base(req, 'dashboard'),
       counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent }, errors,
+      databaseReliability,
+      databaseReliabilitySourceConfigured,
       showEmployees: role(req) === 'admin' });
   });
 
