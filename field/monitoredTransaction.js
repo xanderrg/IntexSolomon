@@ -1,47 +1,15 @@
+const { logDatabaseError, withDatabaseOperation } = require('../db/databaseLogger');
 
-const { logDatabaseError } = require('../db/databaseLogger');
-
-async function monitoredTransaction(db, callback, operation) {
-    let queryFailureLogged = false;
-
+// Knex query-error events cover failures inside the transaction. This boundary
+// catches acquisition, begin, commit, and rollback errors that occur without a
+// query event, while the logger suppresses errors already recorded below it.
+module.exports = function monitoredTransaction(db, callback, operation) {
+  return withDatabaseOperation(operation, async () => {
     try {
-        return await db.transaction(async trx => {
-            try {
-                return await callback(trx);
-            } catch (error) {
-                // A query inside this transaction may already
-                // have logged the same error.
-                queryFailureLogged = Boolean(error.fieldDbLogged);
-                throw error;
-            }
-        });
+      return await db.transaction(callback);
     } catch (error) {
-        if (!queryFailureLogged && !error.fieldDbLogged) {
-            logDatabaseError(error, {
-                errorType: classifyError(error),
-                route: operation
-            });
-
-            error.fieldDbLogged = true;
-        }
-
-        throw error;
+      logDatabaseError(error, { operation });
+      throw error;
     }
-}
-
-function classifyError(error) {
-    const code = error.code || '';
-    const message = error.message || '';
-
-    if (
-        ['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND',
-         'EHOSTUNREACH', '08001', '08006'].includes(code) ||
-        /timeout expired|connection terminated|failed to acquire a connection/i.test(message)
-    ) {
-        return 'connection_failure';
-    }
-
-    return 'query_failure';
-}
-
-module.exports = monitoredTransaction;
+  });
+};

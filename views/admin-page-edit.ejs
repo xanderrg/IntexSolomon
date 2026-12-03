@@ -27,7 +27,7 @@
             </h1>
 
             <p>
-                Review the content currently published on this page. Inline editing and draft publication controls are still being built.
+                Edit the published page content and save a draft for review before publication.
             </p>
 
             <p class="admin-role-note">
@@ -102,11 +102,11 @@
                 <!-- Current Image Preview -->
                 <img
                     id="preview-<%= field.content_id %>"
-                    src="<%= field.content_value || '' %>"
+                    src="<%= field.previewUrl || field.content_value || '' %>"
                     alt="Current page image"
                     loading="lazy"
                     class="cms-image-preview"
-                    <% if (!field.content_value) { %>hidden<% } %>
+                    <% if (!field.previewUrl && !field.content_value) { %>hidden<% } %>
                 >
 
                     <!-- S3 photo selection -->
@@ -116,7 +116,7 @@
                         type="hidden"
                         name="photos[<%= field.field_key %>]"
                         id="photo-<%= field.content_id %>"
-                        value="<%= field.photo_id || '' %>"
+                        value=""
                     >
 
                     <!-- Preserve the existing image URL until replaced -->
@@ -182,53 +182,6 @@
 
 <% } %>
 
-</section>
-
-
-<!-- PHOTO LIBRARY -->
-<section class="admin-panel" aria-labelledby="photo-gallery-heading">
-    <div class="admin-panel__heading">
-        <div>
-            <p class="section-eyebrow">Media library</p>
-            <h2 id="photo-gallery-heading">Available Photos</h2>
-            <p>
-                Photos available for use on the website.
-                Use Choose from Photo Library above to select an image.
-            </p>
-        </div>
-    </div>
-
-    <% if (galleryError) { %>
-        <p class="admin-notice admin-notice--error" role="alert">
-            <%= galleryError %>
-        </p>
-    <% } else if (gallery.length) { %>
-
-        <div class="cms-photo-grid">
-            <% gallery.forEach(function(photo) { %>
-                <article class="cms-photo-card">
-
-                    <% if (photo.previewUrl) { %>
-                        <img
-                            src="<%= photo.previewUrl %>"
-                            alt="<%= photo.fileName %>"
-                            loading="lazy"
-                            style="width:100%;height:160px;object-fit:cover;"
-                        >
-                    <% } else { %>
-                        <div class="cms-photo-placeholder">
-                            Preview unavailable
-                        </div>
-                    <% } %>
-
-                    <p><%= photo.fileName %></p>
-                </article>
-            <% }); %>
-        </div>
-
-    <% } else { %>
-        <p>No photos are currently available.</p>
-    <% } %>
 </section>
 
 

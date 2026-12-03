@@ -1,3 +1,5 @@
+const { getPhotoUrl } = require('./photo-gallery');
+
 const approvedReportMetrics = [
     'school_registrations',
     'people_served',
@@ -149,11 +151,34 @@ async function getPublishedPageContent(db, pageName) {
 
     const content = {};
 
-    for (const row of rows) {
-        content[row.field_key] = row.content_value;
-    }
+    await Promise.all(rows.map(async row => {
+        if (row.content_type === 'image') {
+            let resolvedPhotoUrl = null;
+            if (row.photo_id) {
+                try {
+                    resolvedPhotoUrl = await getPhotoUrl(db, row.photo_id);
+                } catch (error) {
+                    console.error(`Unable to resolve CMS image ${row.field_key}:`, error.message);
+                }
+            }
+            content[row.field_key] = resolvedPhotoUrl || safeLegacyImageUrl(row.content_value);
+        } else {
+            content[row.field_key] = row.content_value;
+        }
+    }));
 
     return content;
+}
+
+function safeLegacyImageUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return '';
+        return url.toString();
+    } catch {
+        return '';
+    }
 }
 
 async function getHomeContent(db) {

@@ -2,7 +2,7 @@ require('dotenv').config({ quiet: true });
 const knex = require('knex');
 const fs = require('fs');
 const path = require('path');
-const { logDatabaseError } = require('./databaseLogger');
+const { monitorFieldDatabase } = require('./databaseLogger');
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -43,6 +43,7 @@ if (connectionString) {
             acquireTimeoutMillis: 10000
         }
     });
+    monitorFieldDatabase(db);
 }
 
 module.exports = db;

@@ -1,5 +1,6 @@
 const { createHash } = require('node:crypto');
 const query = require('./query');
+const monitoredTransaction = require('./monitoredTransaction');
 
 let client;
 function storage() {
@@ -31,7 +32,7 @@ async function putPhoto(key, bytes, digest) {
 
 async function savePhoto(db, { revision, photo, bytes, subject }) {
   const digest = createHash('sha256').update(bytes).digest('hex');
-  return db.transaction(async trx => {
+  return monitoredTransaction(db, async trx => {
     const { rows } = await query(trx, `
       SELECT status FROM field_app.revision
       WHERE id = $1 AND $2 = ANY(expected_photos) AND recorded_by = $3
@@ -51,7 +52,7 @@ async function savePhoto(db, { revision, photo, bytes, subject }) {
       .insert({ s3_file_key: key }).returning('photo_id');
     await photos().insert({ ...identity, sha256: digest, photo_library_id: libraryPhoto.photo_id });
     return true;
-  });
+  }, 'save_field_photo');
 }
 
 async function readPhoto(row) {

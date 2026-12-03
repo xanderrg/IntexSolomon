@@ -1,4 +1,4 @@
-//this file uploads the queue'd reports once you connect back to wifi
+// Upload submitted reports only when Sync now is pressed.
 
 import { getRecords, updateRecord } from './store.js';
 
@@ -18,17 +18,16 @@ export async function loadSetup() {
   return (await send('setup')).json();
 }
 
-async function uploadOutbox(setup, retryBlocked) {
-  setup ||= await loadSetup();
+async function uploadOutbox(setup) {
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
   if (setup.preview) return { received: 0 };
   const records = (await getRecords()).filter(item => item.owner === setup.owner);
-  // Older app versions kept a local receipt after a successful upload.
+  // Clear old receipts created by earlier app versions.
   for (const item of records.filter(item => item.state === 'received')) {
     await updateRecord(item.id, current =>
       current?.owner === setup.owner && current.state === 'received' ? null : undefined);
   }
-  const eligible = item => item && (item.state === 'queued' || (retryBlocked && item.state === 'blocked'));
+  const eligible = item => item && ['queued', 'blocked'].includes(item.state);
   const queued = records.filter(eligible);
   let blocked = false;
   let received = 0;
@@ -59,7 +58,7 @@ async function uploadOutbox(setup, retryBlocked) {
         await send('revisions/' + item.payload.revision + '/photos/' + photo.id, { method: 'PUT', headers: { 'X-Field-Owner': item.owner }, body });
       }
       const { status } = await (await send('revisions/' + item.payload.revision + '/complete', { method: 'POST', headers: { 'X-Field-Owner': item.owner } })).json();
-      // Clear the submitted report and its photos only after a valid server receipt.
+      // Keep the local entry until the server confirms a complete revision.
       if (!['pending', 'conflict', 'superseded', 'approved', 'rejected'].includes(status)) {
         throw new Error('Invalid sync receipt');
       }
@@ -69,7 +68,6 @@ async function uploadOutbox(setup, retryBlocked) {
         await finish({});
         if (error.status === 401) throw error;
         failure ||= error;
-        // A failing report should not stop the other submitted reports from syncing.
         continue;
       }
       // Keep rejected uploads on the device so staff can investigate without losing the report.
@@ -80,8 +78,8 @@ async function uploadOutbox(setup, retryBlocked) {
   return { received, blocked, failure };
 }
 
-// A browser lock prevents simultaneous sync attempts from the page and service worker.
-export function syncOutbox(setup, { retryBlocked = false } = {}) {
-  const upload = () => uploadOutbox(setup, retryBlocked);
+// Prevent simultaneous manual sync attempts from separate tabs.
+export function syncOutbox(setup) {
+  const upload = () => uploadOutbox(setup);
   return navigator.locks ? navigator.locks.request('srca-field-sync', upload) : upload();
 }
