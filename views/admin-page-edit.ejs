@@ -60,6 +60,26 @@
 
             <% if (fields.length) { %>
 
+                <form
+    id="cms-edit-form"
+    action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
+    method="post"
+>
+    <input
+        type="hidden"
+        name="_csrf"
+        value="<%= csrfToken %>"
+    >
+
+                <% if (canEditPages) { %>
+    <form id="cms-edit-form" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft" method="post">
+        <input
+            type="hidden"
+            name="_csrf"
+            value="<%= csrfToken %>"
+        >
+<% } %>
+
                 <% fields.forEach(function(field) { %>
 
                     <div class="cms-field"
@@ -88,20 +108,22 @@
                                 >
                             <% } %>
 
-                            <input
-                                id="field-<%= field.content_id %>"
-                                type="text"
-                                value="<%= field.content_value || '' %>"
-                                readonly
-                                style="width:100%;padding:0.75rem;"
-                            >
+            <input
+                id="field-<%= field.content_id %>"
+                name="fields[<%= field.field_key %>]"
+                type="text"
+                value="<%= field.content_value || '' %>"
+                <% if (!canEditPages) { %>readonly<% } %>
+                style="width:100%;padding:0.75rem;"
+                    >
 
                         <% } else { %>
 
                             <textarea
                                 id="field-<%= field.content_id %>"
+                                name="fields[<%= field.field_key %>]"
                                 rows="3"
-                                readonly
+                                <% if (!canEditPages) { %>readonly<% } %>
                                 style="width:100%;padding:0.75rem;"
                             ><%= field.content_value || '' %></textarea>
 
@@ -110,6 +132,37 @@
                     </div>
 
                 <% }); %>
+
+                                        <% } %>
+
+                    </div>
+
+                <% }); %>
+
+                <!-- SAVE DRAFT BUTTON -->
+                <% if (canEditPages) { %>
+                    <div class="cms-form-actions">
+                        <button
+                            class="button button--primary"
+                            type="submit"
+                        >
+                            Save Draft
+                        </button>
+                    </div>
+                <% } %>
+
+            </form>
+
+            <% } else { %>
+
+                <div class="admin-empty-state">
+                    <p>
+                        No published content fields are available
+                        for this page yet.
+                    </p>
+                </div>
+
+            <% } %>
 
             <% } else { %>
 
@@ -123,6 +176,52 @@
             <% } %>
 
         </section>
+
+<!-- PHOTO LIBRARY -->
+<section class="admin-panel" aria-labelledby="photo-gallery-heading">
+    <div class="admin-panel__heading">
+        <div>
+            <p class="section-eyebrow">Media library</p>
+            <h2 id="photo-gallery-heading">Available Photos</h2>
+            <p>
+                Photos available for use on the website.
+                Image selection will be enabled next.
+            </p>
+        </div>
+    </div>
+
+    <% if (galleryError) { %>
+        <p class="admin-notice admin-notice--error" role="alert">
+            <%= galleryError %>
+        </p>
+    <% } else if (gallery.length) { %>
+
+        <div class="cms-photo-grid">
+            <% gallery.forEach(function(photo) { %>
+                <article class="cms-photo-card">
+
+                    <% if (photo.previewUrl) { %>
+                        <img
+                            src="<%= photo.previewUrl %>"
+                            alt="<%= photo.fileName %>"
+                            loading="lazy"
+                            style="width:100%;height:160px;object-fit:cover;"
+                        >
+                    <% } else { %>
+                        <div class="cms-photo-placeholder">
+                            Preview unavailable
+                        </div>
+                    <% } %>
+
+                    <p><%= photo.fileName %></p>
+                </article>
+            <% }); %>
+        </div>
+
+    <% } else { %>
+        <p>No photos are currently available.</p>
+    <% } %>
+</section>
 
     </main>
 
