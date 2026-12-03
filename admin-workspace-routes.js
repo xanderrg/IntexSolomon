@@ -91,7 +91,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         admin_role: formValues.admin_role,
         account_status: 'approved',
         cognito_sub: null,
-        field_access: false,
+        field_access: true,
         field_active: true,
         field_display_name: `${formValues.emp_first_name} ${formValues.emp_last_name}`
       }).returning('employee_id');

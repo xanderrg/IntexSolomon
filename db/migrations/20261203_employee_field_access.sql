@@ -2,9 +2,12 @@
 -- employee-based field login. Leave the old staff table in place during rollout.
 BEGIN;
 
+ALTER TABLE field_app.staff ALTER COLUMN field_access SET DEFAULT true;
+UPDATE field_app.staff SET field_access = true;
+
 ALTER TABLE public.employees
     ADD COLUMN IF NOT EXISTS cognito_sub text,
-    ADD COLUMN field_access boolean NOT NULL DEFAULT false,
+    ADD COLUMN field_access boolean NOT NULL DEFAULT true,
     ADD COLUMN field_active boolean NOT NULL DEFAULT true,
     ADD COLUMN field_display_name text;
 
@@ -38,6 +41,9 @@ SET field_access = s.field_access,
     field_display_name = s.display_name
 FROM field_app.staff AS s
 WHERE e.cognito_sub = s.subject;
+
+-- Enable field access for every current employee.
+UPDATE public.employees SET field_access = true;
 
 ALTER TABLE field_app.assignment
     DROP CONSTRAINT assignment_subject_fkey,

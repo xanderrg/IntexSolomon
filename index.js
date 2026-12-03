@@ -375,7 +375,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('emp_first_name', 'First name', 'text', values, { required: true, maxLength: 30 }),
         field('emp_last_name', 'Last name', 'text', values, { required: true, maxLength: 30 }),
         field('admin_role', 'Role', 'select', values, { required: true, options: employeeRoles.map((value) => ({ value, label: value })) }),
-        field('field_access', 'Can submit field reports', 'checkbox', values),
+        field('field_access', 'Can submit field reports', 'checkbox', values, { value: values?.field_access !== false }),
         field('field_active', 'Field workspace account active', 'checkbox', values, { value: values.field_active !== false }),
         field('field_display_name', 'Field workspace display name (optional)', 'text', values, { maxLength: 100 }),
         field('emp_note', 'Staff note', 'textarea', values, { maxLength: 2000 })
