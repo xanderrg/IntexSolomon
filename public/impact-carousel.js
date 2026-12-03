@@ -19,8 +19,14 @@ function showPillar(index, behavior = 'auto') {
     if (slide) pillarTrack.scrollTo({ left: slide.offsetLeft, behavior });
 }
 
-function openLegacyImpactLink() {
+function openImpactLink() {
     const hash = window.location.hash;
+    const pillarIndex = pillarSlides.findIndex(slide => `#${slide.id}` === hash);
+    if (pillarIndex !== -1) {
+        showPillar(pillarIndex, 'instant');
+        return;
+    }
+
     const isBusinessLink = /^#(?:businesses_section|business_card_\d+)$/.test(hash);
     if (!isBusinessLink && !/^#project_card_\d+$/.test(hash)) return;
 
@@ -31,7 +37,7 @@ function openLegacyImpactLink() {
 previousPillar.addEventListener('click', () => showPillar(currentPillar - 1));
 nextPillar.addEventListener('click', () => showPillar(currentPillar + 1));
 pillarTrack.addEventListener('scroll', updatePillarControls, { passive: true });
-window.addEventListener('hashchange', openLegacyImpactLink);
+window.addEventListener('hashchange', openImpactLink);
 previousPillar.parentElement.hidden = false;
-openLegacyImpactLink();
+openImpactLink();
 updatePillarControls();
