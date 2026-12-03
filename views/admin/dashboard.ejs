@@ -5,7 +5,7 @@
   <title>Dashboard | Solomon Rise &amp; Care</title>
 </head><body class="admin-site">
   <%- include('../partials/header.ejs') %>
-  <div class="admin-workspace">
+  <div class="admin-workspace admin-workspace--dashboard">
     <%- include('side-nav.ejs') %>
     <main class="admin-workspace__main" id="main-content">
       <header class="admin-workspace__heading"><h1>Dashboard</h1><p>Welcome, <%= currentEmployee.emp_first_name %>. Here is what needs attention.</p></header>
@@ -15,7 +15,6 @@
         <a class="admin-count-card" href="/admin/inquiries"><span>Open inquiries</span><strong><%= counts.openInquiries %></strong></a>
         <a class="admin-count-card" href="/admin/stories-photos"><span>Stories and photos to review</span><strong><%= counts.pendingStoriesPhotos %></strong></a>
       </section>
-      <section class="admin-workspace__note"><h2>How publishing works</h2><p>Approving a field report updates public metrics. Approved stories and photos go to the page editor’s gallery; they are not published automatically.</p></section>
     </main>
   </div>
   <%- include('../partials/footer.ejs') %>

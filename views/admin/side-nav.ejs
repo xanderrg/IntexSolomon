@@ -11,9 +11,11 @@
     <a class="<%= activePage === 'inquiries' ? 'is-active' : '' %>" href="/admin/inquiries">Inquiries</a>
     <a class="<%= activePage === 'field-reports' ? 'is-active' : '' %>" href="/admin/field-reports">Field Reports</a>
     <a class="<%= activePage === 'stories-photos' ? 'is-active' : '' %>" href="/admin/stories-photos">Stories/Photos</a>
+    <a class="<%= activePage === 'tables' ? 'is-active' : '' %>" href="/admin/tables">Tables</a>
     <% if (['admin', 'editor'].includes(String(currentRole).toLowerCase())) { %>
       <a class="<%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
     <% } %>
+    <a class="admin-side-nav__public-link" href="/">View Public Site</a>
   </nav>
   <div class="admin-side-nav__footer">
     <span><%= currentEmployee.emp_first_name %> <%= currentEmployee.emp_last_name %></span>
