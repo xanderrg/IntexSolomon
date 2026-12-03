@@ -75,7 +75,14 @@ module.exports = function createRoutes(db, auth) {
   field.get('/records/new', (req, res) => res.redirect('/fieldapp/' + new URL(req.originalUrl, 'http://localhost').search));
   field.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, fieldGuard);
   field.get('/api/setup', async (req, res) => {
-    res.json(await getSetup(db, req.staff, req.fieldSessionUntil));
+    try {
+      res.json(await getSetup(db, req.staff, req.fieldSessionUntil));
+    } catch (error) {
+      // Report schema and permission failures without logging the signed-in worker.
+      console.error('Field workspace setup failed:', error.code || error.name);
+      const databaseSetup = ['42P01', '42703', '42P10', '42501'].includes(error.code);
+      res.status(503).json({ error: databaseSetup ? 'field_database_setup' : 'field_workspace_unavailable' });
+    }
   });
 
   field.post('/api/businesses', auth.sameOrigin, correctOwner, async (req, res) => {
@@ -244,9 +251,11 @@ module.exports = function createRoutes(db, auth) {
   admin.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   admin.get('/', adminGuard, async (req, res) => {
     const { rows } = await query(db,
-      `SELECT v.*, w.name, w.pillar, s.display_name, r.current_revision, active_version.payload AS current_payload
+      `SELECT v.*, w.name, w.pillar, r.current_revision, active_version.payload AS current_payload,
+              COALESCE(NULLIF(e.field_display_name, ''),
+                NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name
        FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id
-       JOIN field_app.work w ON w.id = r.work_id JOIN field_app.staff s ON s.subject = v.recorded_by
+       JOIN field_app.work w ON w.id = r.work_id JOIN public.employees e ON e.cognito_sub = v.recorded_by
        LEFT JOIN field_app.revision active_version ON active_version.id = r.current_revision
        WHERE v.status IN ('pending','conflict') ORDER BY v.submitted_at LIMIT 100`
     );

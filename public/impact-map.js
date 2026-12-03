@@ -1,5 +1,6 @@
 let impactMap;
 let locationMarkers;
+let countryBoundaryLayer;
 
 async function loadImpactMap() {
     const country = 'Solomon Islands';
@@ -16,18 +17,11 @@ async function loadImpactMap() {
     loadButton.disabled = true;
 
     try {
-        const [countryResponse, locationsResponse] = await Promise.all([
-            fetch('/api/country?country=' + encodeURIComponent(country)),
-            fetch('/api/impact-locations?country=' + encodeURIComponent(country))
-        ]);
+        const countryResponse = await fetch('/api/country?country=' + encodeURIComponent(country));
         const countryData = await countryResponse.json();
-        const locationData = await locationsResponse.json();
 
         if (!countryResponse.ok) {
             throw new Error(countryData.error || 'Unable to retrieve map location');
-        }
-        if (!locationsResponse.ok) {
-            throw new Error(locationData.error || 'Unable to retrieve project locations');
         }
 
         countryName.textContent = countryData.name || country;
@@ -42,8 +36,30 @@ async function loadImpactMap() {
             locationMarkers = L.layerGroup().addTo(impactMap);
         }
 
-        impactMap.setView([countryData.lat, countryData.lon], countryData.zoom);
+        if (countryBoundaryLayer) countryBoundaryLayer.removeFrom(impactMap);
+        countryBoundaryLayer = L.geoJSON(countryData.boundary, {
+            interactive: false,
+            style: { color: '#086B79', weight: 2, opacity: 0.9, fill: false }
+        }).addTo(impactMap);
+
+        const countryBounds = countryBoundaryLayer.getBounds();
+        if (countryBounds.isValid()) {
+            impactMap.setMaxBounds(countryBounds.pad(0.12));
+            impactMap.fitBounds(countryBounds, { padding: [16, 16] });
+        } else {
+            impactMap.setView([countryData.lat, countryData.lon], countryData.zoom);
+        }
         impactMap.invalidateSize();
+
+        // Keep the basemap visible even when Aurora is unavailable or its schema
+        // is not ready yet. In that case the outer handler reports the locations
+        // error without hiding the country map.
+        const locationsResponse = await fetch('/api/impact-locations?country=' + encodeURIComponent(country));
+        const locationData = await locationsResponse.json();
+        if (!locationsResponse.ok) {
+            throw new Error(locationData.error || 'Unable to retrieve project locations');
+        }
+
         locationMarkers.clearLayers();
 
         // The API only returns Solomon Islands records; validate the country again

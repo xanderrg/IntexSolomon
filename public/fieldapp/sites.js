@@ -49,7 +49,10 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
 
   function showPlacement(point) {
     lat.value = Number(point[0].toFixed(6));
-    lon.value = Number(point[1].toFixed(6));
+    // Leaflet repeats the world horizontally. Keep the pin on the visible copy
+    // and save the equivalent longitude in the range accepted by the API.
+    const longitude = ((point[1] + 180) % 360 + 360) % 360 - 180;
+    lon.value = Number(longitude.toFixed(6));
     if (!map) return;
     if (placement) placement.setLatLng(point);
     else {

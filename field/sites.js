@@ -2,13 +2,13 @@ const query = require('./query');
 
 const siteDetails = `
   SELECT w.id::text, w.kind, COALESCE(p.project_name, b.business_name, w.name) AS name,
-    w.project_id::text, w.business_id::text, s.employee_id::text,
+    w.project_id::text, w.business_id::text, e.employee_id::text,
     t.project_type_id::text, COALESCE(t.project_type_id::text, 'unclassified') AS site_type_id,
     t.project_type_name,
     (COALESCE(p.gps_location, b.gps_location))[0] AS lon,
     (COALESCE(p.gps_location, b.gps_location))[1] AS lat
   FROM field_app.work w
-  JOIN field_app.staff s ON s.subject = $1
+  JOIN public.employees e ON e.cognito_sub = $1
   LEFT JOIN public.projects p ON p.project_id = w.project_id
   LEFT JOIN public.businesses b ON b.business_id = w.business_id
   LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id

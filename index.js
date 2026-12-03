@@ -26,7 +26,16 @@ function getReportsS3Client() {
     return reportsS3Client;
 }
 
-const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
+const {
+    createInquiry,
+    ensureInquiryReferences,
+    COUNTRY_OPTIONS,
+    PILLAR_OPTIONS,
+    SUPPORT_TYPE_OPTIONS,
+    GIVING_RANGE_OPTIONS,
+    InquiryValidationError,
+    InquiryReferenceDataError
+} = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
@@ -320,6 +329,9 @@ function fieldsForResource(resource, values, options = {}) {
         field('emp_first_name', 'First name', 'text', values, { required: true, maxLength: 30 }),
         field('emp_last_name', 'Last name', 'text', values, { required: true, maxLength: 30 }),
         field('admin_role', 'Role', 'select', values, { required: true, options: employeeRoles.map((value) => ({ value, label: value })) }),
+        field('field_access', 'Can submit field reports', 'checkbox', values),
+        field('field_active', 'Field workspace account active', 'checkbox', values, { value: values.field_active !== false }),
+        field('field_display_name', 'Field workspace display name (optional)', 'text', values, { maxLength: 100 }),
         field('emp_note', 'Staff note', 'textarea', values, { maxLength: 2000 })
     ];
     if (resource === 'projects') return [
@@ -365,10 +377,22 @@ function fieldsForResource(resource, values, options = {}) {
         field('contact_first_name', 'First name', 'text', values, { required: true, maxLength: 100 }),
         field('contact_last_name', 'Last name', 'text', values, { required: true, maxLength: 100 }),
         field('email', 'Email', 'email', values, { required: true, maxLength: 254 }),
-        field('contact_phone_number', 'Phone', 'tel', values, { maxLength: 80 }),
-        field('country', 'Country', 'text', values, { maxLength: 100 }),
+        field('contact_phone_number', 'Phone', 'tel', values, { required: true, maxLength: 80 }),
+        field('organization', 'Organization (if applicable)', 'text', values, { maxLength: 100 }),
+        field('organization_role', 'Role (if applicable)', 'text', values, { maxLength: 200 }),
+        field('country_code', 'Country', 'select', values, { required: true, placeholder: 'Choose a country', options: [
+            ...COUNTRY_OPTIONS.map((value) => ({ value, label: value })),
+            { value: 'other', label: 'Other' }
+        ] }),
+        field('other_country', 'Other country (if selected above)', 'text', values, { maxLength: 100 }),
+        field('state_province', 'State/province', 'text', values, { maxLength: 100 }),
+        field('giving_range', 'Approximate giving range (USD)', 'select', values, { options: GIVING_RANGE_OPTIONS.map((value) => ({ value, label: value })), placeholder: 'Choose a range or leave blank' }),
+        field('pillar_code', 'Pillar of interest', 'select', values, { required: true, placeholder: 'Choose one pillar', options: Object.entries(PILLAR_OPTIONS).map(([value, label]) => ({ value, label })) }),
+        field('support_type_code', 'Type of support', 'select', values, { required: true, placeholder: 'Choose one type of support', options: Object.entries(SUPPORT_TYPE_OPTIONS).map(([value, label]) => ({ value, label })) }),
         field('status', 'Status', 'select', values, { required: true, options: ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].map((value) => ({ value, label: value })) }),
-        field('inquiry_message', 'Inquiry note', 'textarea', values, { maxLength: 5000 })
+        field('inquiry_message', 'Message', 'textarea', values, { maxLength: 5000 }),
+        field('contact_consent', 'The contact gave permission for SR&C to contact them', 'checkbox', values),
+        field('newsletter_opt_in', 'The contact opted in to occasional updates', 'checkbox', values)
     ];
     return [];
 }
@@ -429,6 +453,9 @@ function parseAdminRecord(resource, body = {}) {
         values.admin_role = normalizeEmployeeRole(body.admin_role);
         if (!values.admin_role) errors.admin_role = 'Choose a role.';
         values.emp_note = stringValue('emp_note', 2000, 'Staff note');
+        values.field_access = body.field_access === 'true' || body.field_access === 'on';
+        values.field_active = body.field_active === 'true' || body.field_active === 'on';
+        values.field_display_name = stringValue('field_display_name', 100, 'Field workspace display name') || null;
         if (values.cognito_sub && !/^[a-zA-Z0-9-]{8,80}$/.test(values.cognito_sub)) errors.cognito_sub = 'Enter the stable AWS Cognito user ID.';
         return { values, errors };
     }
@@ -490,11 +517,25 @@ function parseAdminRecord(resource, body = {}) {
         values.contact_last_name = stringValue('contact_last_name', 100, 'Last name', true);
         values.email = stringValue('email', 254, 'Email', true).toLowerCase();
         if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = 'Enter a valid email address.';
-        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone');
-        values.country = stringValue('country', 100, 'Country');
+        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone', true);
+        values.organization = stringValue('organization', 100, 'Organization');
+        values.organization_role = stringValue('organization_role', 200, 'Role');
+        values.country_code = stringValue('country_code', 100, 'Country', true);
+        values.other_country = stringValue('other_country', 100, 'Other country');
+        if (values.country_code !== 'other' && !COUNTRY_OPTIONS.includes(values.country_code)) errors.country_code = 'Choose one of the available countries.';
+        if (values.country_code === 'other' && !values.other_country) errors.other_country = 'Enter the country name.';
+        values.country = values.country_code === 'other' ? values.other_country : values.country_code;
+        values.state_province = stringValue('state_province', 100, 'State/province');
+        values.giving_range = stringValue('giving_range', 40, 'Giving range');
+        values.pillar_code = Object.hasOwn(PILLAR_OPTIONS, body.pillar_code) ? body.pillar_code : '';
+        if (!values.pillar_code) errors.pillar_code = 'Choose one pillar.';
+        values.support_type_code = Object.hasOwn(SUPPORT_TYPE_OPTIONS, body.support_type_code) ? body.support_type_code : '';
+        if (!values.support_type_code) errors.support_type_code = 'Choose one type of support.';
         values.status = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].includes(body.status) ? body.status : '';
         if (!values.status) errors.status = 'Choose a status.';
         values.inquiry_message = stringValue('inquiry_message', 5000, 'Inquiry note');
+        values.contact_consent = body.contact_consent === 'true' || body.contact_consent === 'on';
+        values.newsletter_opt_in = body.newsletter_opt_in === 'true' || body.newsletter_opt_in === 'on';
         return { values, errors };
     }
     return { values, errors: { general: 'Unknown record type.' } };
@@ -512,7 +553,9 @@ const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
 if (!missingFieldSettings.length) {
     const createFieldAuth = require('./field/auth');
     const createFieldRoutes = require('./field/routes');
-    if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+    // Elastic Beanstalk terminates HTTPS at the proxy. Field cookies follow the
+    // public origin even when NODE_ENV has not been set to production.
+    if (new URL(process.env.APP_ORIGIN).protocol === 'https:') app.set('trust proxy', 1);
     const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
     app.use('/admin/field-records', fieldReview);
@@ -558,26 +601,30 @@ app.use('/admin', session({
 
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
-const mapCountries = { 'Solomon Islands': 5 };
+const mapCountries = { 'Solomon Islands': { zoom: 5, countryCode: 'sb' } };
 let cachedCountryLocation;
+let cachedCountryBoundary;
+let countryLookupPromise;
 
-app.get('/api/country', async (req, res) => {
-    const country = req.query.country;
-
-    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
-        return res.status(400).json({ error: 'Invalid country' });
+async function getCountryDetails(country) {
+    if (cachedCountryLocation && cachedCountryBoundary) {
+        return { location: cachedCountryLocation, boundary: cachedCountryBoundary };
     }
+    if (countryLookupPromise) return countryLookupPromise;
 
-    if (cachedCountryLocation) {
-        return res.json(cachedCountryLocation);
-    }
+    countryLookupPromise = (async () => {
+        const config = mapCountries[country];
+        if (!config) throw new Error('Invalid country');
 
-    try {
         const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
         geocodeUrl.search = new URLSearchParams({
             country,
+            countrycodes: config.countryCode,
+            addressdetails: '1',
             format: 'jsonv2',
-            limit: '1'
+            limit: '1',
+            polygon_geojson: '1',
+            polygon_threshold: '0.001'
         });
         if (process.env.NOMINATIM_EMAIL) {
             geocodeUrl.searchParams.set('email', process.env.NOMINATIM_EMAIL);
@@ -588,36 +635,87 @@ app.get('/api/country', async (req, res) => {
                 'User-Agent': 'SolomonRiseAndCareWebsite/1.0',
                 'Accept-Language': 'en'
             },
-            signal: AbortSignal.timeout(8000)
+            signal: AbortSignal.timeout(20000)
         });
-
-        if (!response.ok) {
-            console.error(`Nominatim returned HTTP ${response.status}`);
-            return res.status(502).json({ error: 'Map location service is unavailable' });
-        }
+        if (!response.ok) throw new Error('Map location service is unavailable');
 
         const places = await response.json();
-        if (!places.length) {
-            return res.status(404).json({ error: 'Country location was not found' });
-        }
+        // `countrycodes` above already hard-filters the result to Solomon Islands.
+        // Avoid relying on `address.country_code`, which is omitted by some
+        // Nominatim installations even when address details are requested.
+        const place = places.find((result) =>
+            ['Polygon', 'MultiPolygon'].includes(result.geojson?.type)
+        );
+        if (!place) throw new Error('Country boundary was not found');
 
-        const place = places[0];
         const location = {
             name: country,
             lat: Number(place.lat),
             lon: Number(place.lon),
-            zoom: mapCountries[country]
+            zoom: config.zoom
         };
-
         if (!Number.isFinite(location.lat) || !Number.isFinite(location.lon)) {
-            return res.status(502).json({ error: 'Map location service returned invalid coordinates' });
+            throw new Error('Country location service returned invalid coordinates');
         }
 
         cachedCountryLocation = location;
-        return res.json(location);
+        cachedCountryBoundary = place.geojson;
+        return { location, boundary: cachedCountryBoundary };
+    })();
+
+    try {
+        return await countryLookupPromise;
+    } finally {
+        countryLookupPromise = null;
+    }
+}
+
+function pointInRing(lon, lat, ring) {
+    let inside = false;
+    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+        const [x1, y1] = ring[previous];
+        const [x2, y2] = ring[index];
+        const cross = (lon - x1) * (y2 - y1) - (lat - y1) * (x2 - x1);
+        if (Math.abs(cross) < 1e-10 &&
+            lon >= Math.min(x1, x2) - 1e-10 && lon <= Math.max(x1, x2) + 1e-10 &&
+            lat >= Math.min(y1, y2) - 1e-10 && lat <= Math.max(y1, y2) + 1e-10) {
+            return true;
+        }
+        if ((y1 > lat) !== (y2 > lat) &&
+            lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+function pointInCountryBoundary(lon, lat, boundary) {
+    const polygons = boundary?.type === 'Polygon'
+        ? [boundary.coordinates]
+        : boundary?.type === 'MultiPolygon'
+            ? boundary.coordinates
+            : [];
+
+    return polygons.some((rings) =>
+        rings.length > 0 &&
+        pointInRing(lon, lat, rings[0]) &&
+        !rings.slice(1).some((hole) => pointInRing(lon, lat, hole))
+    );
+}
+
+app.get('/api/country', async (req, res) => {
+    const country = req.query.country;
+
+    if (typeof country !== 'string' || !Object.hasOwn(mapCountries, country)) {
+        return res.status(400).json({ error: 'Invalid country' });
+    }
+
+    try {
+        const details = await getCountryDetails(country);
+        return res.json({ ...details.location, boundary: details.boundary });
     } catch (error) {
         console.error('Unable to retrieve map location:', error.message);
-        return res.status(502).json({ error: 'Unable to retrieve map location' });
+        return res.status(502).json({ error: error.message || 'Unable to retrieve map location' });
     }
 });
 
@@ -634,33 +732,79 @@ app.get('/api/impact-locations', async (req, res) => {
     }
 
     try {
-        // TODO: bridge approved field-app revisions to their project/business IDs
-        // and persisted GPS coordinates, then select only public work in Solomon
-        // Islands. The public API contract stays stable when that storage query
-        // is implemented. The supplied schema has field_record.gps_location, but
-        // current field-app submissions are stored in field_app.revision.payload.
-        const projectRows = [];
-        const businessRows = [];
+        // The current schema stores coordinates as PostgreSQL points, not as a
+        // country field. Use the cached country polygon to keep only sites and
+        // approved report locations that fall inside the Solomon Islands.
+        const { boundary } = await getCountryDetails(country);
+        const { rows } = await db.raw(`
+            WITH public_work AS (
+                SELECT
+                    p.project_id::text AS entity_id,
+                    'project'::text AS type,
+                    p.project_name AS name,
+                    p.project_description AS summary,
+                    COALESCE(latest_report.gps_location, p.gps_location) AS gps_location
+                FROM public.projects AS p
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.project_id = p.project_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE p.is_published = true
 
-        const locations = [...projectRows, ...businessRows]
-            .filter((row) => row.country === country)
-            .map((row) => ({
-                id: String(row.id),
-                type: row.type,
-                name: row.name,
-                summary: row.summary || '',
-                lat: Number(row.lat),
-                lon: Number(row.lon),
-                country: row.country
-            }))
-            .filter((location) =>
-                ['project', 'business'].includes(location.type) &&
-                location.name &&
-                Number.isFinite(location.lat) &&
-                Number.isFinite(location.lon)
-            );
+                UNION ALL
 
-        return res.json({ locations, source: 'schema-pending' });
+                SELECT
+                    b.business_id::text AS entity_id,
+                    'business'::text AS type,
+                    b.business_name AS name,
+                    b.description AS summary,
+                    COALESCE(latest_report.gps_location, b.gps_location) AS gps_location
+                FROM public.businesses AS b
+                LEFT JOIN LATERAL (
+                    SELECT fr.gps_location
+                    FROM public.field_record AS fr
+                    WHERE fr.business_id = b.business_id
+                      AND LOWER(fr.review_status) = 'approved'
+                      AND fr.gps_location IS NOT NULL
+                    ORDER BY fr.entry_date DESC NULLS LAST, fr.field_record_id DESC
+                    LIMIT 1
+                ) AS latest_report ON true
+                WHERE b.is_published = true
+            )
+            SELECT
+                type || ':' || entity_id AS id,
+                type,
+                name,
+                COALESCE(summary, '') AS summary,
+                (gps_location)[0] AS lon,
+                (gps_location)[1] AS lat
+            FROM public_work
+            WHERE gps_location IS NOT NULL
+            ORDER BY type, name
+        `);
+
+        const locations = rows.map((row) => ({
+            id: String(row.id),
+            type: row.type,
+            name: row.name,
+            summary: row.summary || '',
+            lat: Number(row.lat),
+            lon: Number(row.lon),
+            country
+        })).filter((location) =>
+            ['project', 'business'].includes(location.type) &&
+            location.name &&
+            Number.isFinite(location.lat) &&
+            Number.isFinite(location.lon) &&
+            pointInCountryBoundary(location.lon, location.lat, boundary)
+        );
+
+        return res.json({ locations, source: 'database' });
     } catch (error) {
         console.error('Unable to load impact locations:', error.message);
         return res.status(500).json({ error: 'Unable to load impact locations' });
@@ -896,49 +1040,80 @@ async function renderAdminRecordForm(req, res, { resource, record = {}, fieldErr
 }
 
 async function fetchDonorInquiry(inquiryId) {
-    return db('inquiries as i')
+    const record = await db('inquiries as i')
         .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
         .join('contact as c', 'c.contact_id', 'ic.contact_id')
+        .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+        .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+        .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+        .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
         .where('i.inquiry_id', inquiryId)
         .whereIn('i.inquiry_type', ['donor', 'funder'])
         .select(
-            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country',
-            'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country', 'i.state_province',
+            'i.organization', 'i.organization_role', 'i.giving_range', 'i.contact_consent', 'i.newsletter_opt_in',
+            'p.pillar_name', 'st.support_type', 'c.contact_id', 'c.contact_first_name', 'c.contact_last_name',
+            'c.email', 'c.contact_phone_number'
         )
         .first();
+    if (!record) return record;
+    record.pillar_code = Object.entries(PILLAR_OPTIONS).find(([, label]) => label === record.pillar_name)?.[0] || '';
+    record.support_type_code = Object.entries(SUPPORT_TYPE_OPTIONS).find(([, label]) => label === record.support_type)?.[0] || '';
+    if (COUNTRY_OPTIONS.includes(record.country)) {
+        record.country_code = record.country;
+        record.other_country = '';
+    } else {
+        record.country_code = record.country ? 'other' : '';
+        record.other_country = record.country || '';
+    }
+    return record;
 }
 
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
 app.get('/admin', requireLogin, async (req, res) => {
     const role = getSessionRole(req);
+    const tableLoadErrors = {};
+    const loadTableRows = async (key, query) => {
+        try {
+            return await query();
+        } catch (error) {
+            tableLoadErrors[key] = 'This table could not be loaded. Check the database connection and required table columns.';
+            console.error(`Unable to load admin table ${key}:`, error.message);
+            return [];
+        }
+    };
+
     try {
         const [projectTypes, employees, projects, businesses, partners] = await Promise.all([
-            db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name'),
-            db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name'),
-            db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
-                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name'),
-            db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
-                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name'),
-            db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name')
+            loadTableRows('project-types', () => db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name')),
+            loadTableRows('employees', () => db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name')),
+            loadTableRows('projects', () => db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name')),
+            loadTableRows('businesses', () => db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
+                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name')),
+            loadTableRows('partners', () => db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name'))
         ]);
-        let reports = [];
-        let reportsTableAvailable = true;
-        try {
-            reports = await db('reports as r')
+        const reports = await loadTableRows('reports', () => db('reports as r')
                 .select('r.report_id', 'r.page_id', 'r.category', 'r.report_title', 'r.report_year', 'r.is_published')
-                .orderBy('r.report_year', 'desc').orderBy('r.report_title');
-        } catch (error) {
-            reportsTableAvailable = false;
-            console.info('Reports table is not available yet; apply the reports migration to enable it.');
-        }
+                .orderBy('r.report_year', 'desc').orderBy('r.report_title'));
+        const reportsTableAvailable = !tableLoadErrors.reports;
         let donors = [];
         if (['admin', 'viewer'].includes(role)) {
-            donors = await db('inquiries as i')
+            donors = await loadTableRows('donors', () => db('inquiries as i')
                 .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
                 .join('contact as c', 'c.contact_id', 'ic.contact_id')
+                .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+                .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+                .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+                .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
                 .whereIn('i.inquiry_type', ['donor', 'funder'])
-                .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
-                .orderBy('i.inquiry_id', 'desc');
+                .select(
+                    'i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'i.state_province', 'i.organization',
+                    'i.giving_range', 'i.inquiry_message', 'i.organization_role', 'i.contact_consent', 'i.newsletter_opt_in',
+                    'p.pillar_name', 'st.support_type',
+                    'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+                )
+                .orderBy('i.inquiry_id', 'desc'));
         }
 
         const makeRows = (resource, rows, idKey, labelOf, cellsOf) => rows.map((row) => ({
@@ -953,31 +1128,31 @@ app.get('/admin', requireLogin, async (req, res) => {
             {
                 id: 'project-types', title: 'Project types', singular: 'project type',
                 description: 'Create the templates that determine which metrics appear on project field reports.',
-                headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
+                loadError: tableLoadErrors['project-types'], headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
                 rows: makeRows('project-types', projectTypes, 'project_type_id', (r) => r.project_type_name, (r) => [r.project_type_id, r.project_type_name, r.project_type_description])
             },
             {
                 id: 'employees', title: 'Employees', singular: 'employee',
                 description: 'Employee identities are linked to AWS Cognito. Passwords are never stored or shown here.',
-                headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
+                loadError: tableLoadErrors.employees, headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
                 rows: makeRows('employees', employees, 'employee_id', (r) => `${r.emp_first_name} ${r.emp_last_name}`, (r) => [r.employee_id, `${r.emp_first_name} ${r.emp_last_name}`, r.emp_username, r.admin_role])
             },
             {
                 id: 'projects', title: 'Projects', singular: 'project',
                 description: 'Public project profiles and their pillar and project type.',
-                headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
+                loadError: tableLoadErrors.projects, headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
                 rows: makeRows('projects', projects, 'project_id', (r) => r.project_name, (r) => [r.project_id, r.project_name, r.pillar_name, r.project_type_name, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'businesses', title: 'Businesses', singular: 'business',
                 description: 'Public business profiles. Approved field reports provide current employees and revenue.',
-                headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
+                loadError: tableLoadErrors.businesses, headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
                 rows: makeRows('businesses', businesses, 'business_id', (r) => r.business_name, (r) => [r.business_id, r.business_name, r.pillar_name, r.num_jobs_created, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'partners', title: 'Partners', singular: 'partner',
                 description: 'Published partner names and logos appear on the Home & About page.',
-                headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
+                loadError: tableLoadErrors.partners, headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
                 rows: makeRows('partners', partners, 'partner_id', (r) => r.partner_name, (r) => [r.partner_id, r.partner_name, r.website_url, r.is_published ? 'Yes' : 'No'])
             },
             {
@@ -985,16 +1160,16 @@ app.get('/admin', requireLogin, async (req, res) => {
                 description: reportsTableAvailable
                     ? 'Published reports appear on the annual, financial, and governance pages. S3 object keys point to private PDFs in the configured reports bucket.'
                     : 'Apply db/migrations/20261202_reports.sql to create the reports table and enable report management.',
-                headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
+                loadError: tableLoadErrors.reports, headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
                 rows: makeRows('reports', reports, 'report_id', (r) => r.report_title, (r) => [REPORT_TYPES[r.category]?.title || r.category, REPORT_TYPES[r.category]?.pageName || '—', r.report_year, r.report_title, r.is_published ? 'Yes' : 'No'])
             }
         ];
         if (['admin', 'viewer'].includes(role)) {
             managedTables.push({
                 id: 'donors', title: 'Donor inquiries', singular: 'donor inquiry',
-                description: 'This list includes only donor and funder inquiries, not partnership or student inquiries.',
-                headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
-                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.country, r.status])
+                description: 'This list includes donor and funder inquiries with the key details collected by the public inquiry form.',
+                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Phone', 'Organization', 'Role', 'Giving range', 'Pillar', 'Support', 'Location', 'Contact consent', 'Updates', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
+                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.contact_phone_number, r.organization, r.organization_role, r.giving_range, r.pillar_name, r.support_type, [r.country, r.state_province].filter(Boolean).join(', '), r.contact_consent ? 'Yes' : 'No', r.newsletter_opt_in ? 'Yes' : 'No', r.status])
             });
         }
 
@@ -1006,7 +1181,8 @@ app.get('/admin', requireLogin, async (req, res) => {
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             adminNotice: projectTypeNotice(code),
-            adminError: projectTypeNotice(errorCode)
+            adminError: projectTypeNotice(errorCode),
+            tableLoadWarning: Object.keys(tableLoadErrors).length > 0
         });
     } catch (error) {
         console.error('Unable to load admin records:', error.message);
@@ -1033,12 +1209,15 @@ async function getProjectRoster(id) {
 app.get(projectWorkersPath, requireLogin, async (req, res) => {
     const roster = await getProjectRoster(req.params.id);
     if (!roster) return res.sendStatus(404);
-    const workers = await db.withSchema('field_app').from('staff as s')
-        .leftJoin('assignment as a', function joinAssignment() {
-            this.on('a.subject', 's.subject').andOnVal('a.work_id', roster.work.id);
+    const workers = await db('public.employees as e')
+        .leftJoin('field_app.assignment as a', function joinAssignment() {
+            this.on('a.subject', 'e.cognito_sub').andOnVal('a.work_id', roster.work.id);
         })
-        .select('s.subject', 's.display_name', 's.active', 's.field_access', 'a.work_id')
-        .orderBy('s.display_name');
+        .whereNotNull('e.cognito_sub')
+        .select('e.cognito_sub as subject', 'e.field_active as active', 'e.field_access', 'a.work_id')
+        .select(db.raw(`COALESCE(NULLIF(e.field_display_name, ''),
+            NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name`))
+        .orderBy('display_name');
     res.render('admin/project-workers.ejs', {
         project: roster.project, workers,
         canManage: canManageResource('projects', getSessionRole(req)),
@@ -1056,8 +1235,8 @@ app.post(projectWorkersPath, requireLogin, requireAdminCsrf, async (req, res) =>
     const assignments = () => db.withSchema('field_app').table('assignment');
     const assignment = { subject, work_id: roster.work.id };
     if (action === 'assign') {
-        const worker = await db.withSchema('field_app').table('staff')
-            .where({ subject, active: true, field_access: true }).first('subject');
+        const worker = await db.withSchema('public').table('employees')
+            .where({ cognito_sub: subject, field_active: true, field_access: true }).first('employee_id');
         if (!worker) return res.sendStatus(422);
         await assignments().insert(assignment).onConflict(['subject', 'work_id']).ignore();
     } else {
@@ -1094,6 +1273,7 @@ app.get('/admin/manage/:resource/:id/edit', requireLogin, requireResourceManager
 
 async function saveDonorInquiry(values, inquiryId = null) {
     return db.transaction(async (trx) => {
+        const { pillarId, supportTypeId } = await ensureInquiryReferences(trx, values.pillar_code, values.support_type_code);
         let contactId;
         if (inquiryId) {
             const linked = await trx('inquiry_contact').where({ inquiry_id: inquiryId }).first('contact_id');
@@ -1115,9 +1295,18 @@ async function saveDonorInquiry(values, inquiryId = null) {
                 inquiry_type: values.inquiry_type,
                 inquiry_message: values.inquiry_message || null,
                 status: values.status,
+                organization: values.organization || null,
+                organization_role: values.organization_role || null,
                 country: values.country || null,
-                updated_at: trx.fn.now()
+                state_province: values.state_province || null,
+                giving_range: values.giving_range || null,
+                contact_consent: values.contact_consent,
+                newsletter_opt_in: values.newsletter_opt_in
             });
+            await trx('inquiry_pillar').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_support').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillarId });
+            await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportTypeId });
             return inquiryId;
         }
 
@@ -1143,16 +1332,26 @@ async function saveDonorInquiry(values, inquiryId = null) {
             inquiry_type: values.inquiry_type,
             inquiry_message: values.inquiry_message || 'Added by an administrator.',
             status: values.status,
+            organization: values.organization || null,
+            organization_role: values.organization_role || null,
             country: values.country || null,
+            state_province: values.state_province || null,
+            giving_range: values.giving_range || null,
+            contact_consent: values.contact_consent,
+            newsletter_opt_in: values.newsletter_opt_in,
             source_page: '/admin'
         }).returning('inquiry_id');
         await trx('inquiry_contact').insert({ inquiry_id: createdInquiry.inquiry_id, contact_id: contactId });
+        await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillarId });
+        await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportTypeId });
         return createdInquiry.inquiry_id;
     });
 }
 
 function adminFormError(error) {
     if (error?.code === '23505' || error?.code === 'DUPLICATE_CONTACT_EMAIL') return 'That name, username, Cognito ID, or email is already in use.';
+    if (error?.code === 'INVALID_INQUIRY_REFERENCE') return 'Choose a valid pillar and type of support.';
+    if (error?.code === '42P01' || error?.code === '42703') return 'The Aurora inquiry tables do not match this form yet. Check that the inquiry and lookup tables include the current fields.';
     return 'The record could not be saved. Check the values and database configuration, then try again.';
 }
 
@@ -1287,7 +1486,10 @@ app.post('/api/inquiries', async (req, res) => {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
         }
 
-        console.error('Unable to save inquiry:', error.message);
+        console.error('Unable to save inquiry:', error.code || error.name, error.message);
+        if (error.code === '42P01' || error.code === '42703') {
+            return res.status(503).json({ error: 'Inquiry storage is not configured for the current form. Please contact the site administrator.' });
+        }
         return res.status(500).json({ error: 'Unable to save your inquiry right now.' });
     }
 });
