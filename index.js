@@ -499,7 +499,9 @@ const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
 if (!missingFieldSettings.length) {
     const createFieldAuth = require('./field/auth');
     const createFieldRoutes = require('./field/routes');
-    if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+    // Elastic Beanstalk terminates HTTPS at the proxy. Field cookies follow the
+    // public origin even when NODE_ENV has not been set to production.
+    if (new URL(process.env.APP_ORIGIN).protocol === 'https:') app.set('trust proxy', 1);
     const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
     app.use('/admin/field-records', fieldReview);
