@@ -206,10 +206,12 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
 
   router.get('/field-reports', async (req, res) => {
     try {
-      const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar, s.display_name, r.current_revision,
-        active_version.payload AS current_payload FROM field_app.revision v
+      const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar,
+        COALESCE(NULLIF(e.field_display_name, ''), NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name,
+        r.current_revision, active_version.payload AS current_payload
+        FROM field_app.revision v
         JOIN field_app.record r ON r.id = v.record_id JOIN field_app.work w ON w.id = r.work_id
-        JOIN field_app.staff s ON s.subject = v.recorded_by
+        JOIN public.employees e ON e.cognito_sub = v.recorded_by
         LEFT JOIN field_app.revision active_version ON active_version.id = r.current_revision
         WHERE v.status IN ('pending','conflict')
            OR (v.status IN ('approved','rejected') AND r.current_revision = v.id)
