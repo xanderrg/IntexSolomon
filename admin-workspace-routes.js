@@ -42,7 +42,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     return res.status(options.status || 200).render('admin/users.ejs', { ...base(req, 'employees'), employees,
       formValues: options.formValues || {}, canInvite: Boolean(process.env.COGNITO_USER_POOL_ID),
       pageError: options.pageError || null,
-      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : '') });
+      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : req.query.notice === 'field_access_removed' ? 'Field access removed.' : req.query.notice === 'employee_deleted' ? 'Employee deleted.' : '') });
   };
 
   router.get('/users', requireAdminRoles('admin'), (req, res) => res.redirect(303, '/admin/employees'));
@@ -145,6 +145,17 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
           'actor.emp_first_name as actor_first_name', 'actor.emp_last_name as actor_last_name').orderBy('a.created_at', 'desc');
       return res.json(rows);
     } catch (error) { console.error('Unable to load employee history:', error.message); return res.status(503).json({ error: 'Employee history is unavailable until the admin access migration is applied.' }); }
+  });
+
+  router.post('/employees/:id/field-access/remove', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    try { const count = await db('employees').where({employee_id:req.params.id}).update({field_access:false}); if (!count) return res.sendStatus(404); return res.redirect(303,'/admin/employees?notice=field_access_removed'); }
+    catch (error) { console.error('Unable to remove field access:',error.message); return res.status(503).send('Unable to remove Field access.'); }
+  });
+  router.post('/employees/:id/delete', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id) || actor(req)===req.params.id) return res.sendStatus(409);
+    try { const employee=await db('employees').where({employee_id:req.params.id}).first('emp_username'); if(!employee)return res.sendStatus(404); await db('employees').where({employee_id:req.params.id}).delete(); if(process.env.COGNITO_USER_POOL_ID) await cognito.send(new AdminDeleteUserCommand({UserPoolId:process.env.COGNITO_USER_POOL_ID,Username:employee.emp_username})); return res.redirect(303,'/admin/employees?notice=employee_deleted'); }
+    catch(error) { console.error('Unable to delete employee:',error.message); if(error.code==='23503')return res.status(409).send('This employee is referenced by existing records and cannot be deleted.'); return res.status(503).send('Unable to delete this employee.'); }
   });
 
   router.post(['/users/:id/role', '/employees/:id/role'], requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
