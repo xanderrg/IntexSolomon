@@ -145,7 +145,7 @@ class KnexAdminSessionStore extends session.Store {
 const headerLogoPhotoId = '1e83bd75-0f37-486e-9ad4-b9142f247dec';
 
 app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
-    if (db) {
+    if (db && req.query.fallback !== '1') {
         try {
             const url = await getPhotoUrl(db, headerLogoPhotoId, { allowSvg: true });
             if (url) {
@@ -156,7 +156,7 @@ app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
             console.error('Unable to load header logo:', error.message);
         }
     }
-    // Let static middleware serve the bundled PNG if the S3 logo is unavailable.
+    // Serve the bundled PNG for fallback requests and unavailable S3 URLs.
     next();
 });
 

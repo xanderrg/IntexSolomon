@@ -27,7 +27,7 @@ export const getRecord = id => access('records', 'readonly', store => store.get(
 export const getRecords = () => access('records', 'readonly', store => store.getAll());
 export const putRecord = record => access('records', 'readwrite', store => store.put(record));
 
-// Update atomically. A null result deletes the record; undefined leaves it alone.
+// Update atomically. Return null to delete the record or undefined to leave it alone.
 export async function updateRecord(id, change) {
   const db = await opened;
   return new Promise((resolve, reject) => {

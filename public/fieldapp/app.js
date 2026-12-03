@@ -102,7 +102,7 @@ async function openSaved() {
   }
 }
 
-async function sync({ loadOnly = false, retryBlocked = false } = {}) {
+async function refreshWorkspace({ upload = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
     const originalOwner = profile?.owner;
@@ -120,8 +120,8 @@ async function sync({ loadOnly = false, retryBlocked = false } = {}) {
         location.replace('/fieldapp/');
         return;
       }
-      if (!loadOnly) {
-        result = await syncOutbox(setup, { retryBlocked });
+      if (upload) {
+        result = await syncOutbox(setup);
         if (result.failure) throw result.failure;
         if (result.blocked) status.textContent += ' Some reports need attention and are still on this device.';
       }
@@ -169,10 +169,10 @@ async function syncNow() {
   syncButton.textContent = 'Syncing…';
   savedStatus.textContent = 'Checking saved reports…';
   try {
-    // A startup refresh can share the sync promise. Wait for it before starting
-    // an explicit upload so a click never ends after only refreshing the profile.
+    // An automatic workspace refresh may already be running. Wait for it, then
+    // start a separate request that explicitly authorizes uploading the queue.
     if (syncing) await syncing;
-    const result = await sync({ retryBlocked: true });
+    const result = await refreshWorkspace({ upload: true });
     if (!result) return;
     const records = (await getRecords()).filter(record => record.owner === profile?.owner);
     const messages = [];
@@ -632,11 +632,9 @@ async function initializeForm() {
     submitting = true;
     try {
       await writes.catch(() => {});
-      // Commit to the outbox before attempting the network or leaving this form.
+      // Save locally even on Wi-Fi. Only the drawer's Sync now button uploads.
       await writeDraft({ ...item, state: 'queued' });
       queued = true;
-      const worker = registration || await navigator.serviceWorker.getRegistration('/fieldapp/');
-      try { if (!profile.preview) await worker?.sync?.register('srca-field-outbox'); } catch { /* Reopening the app also triggers sync. */ }
       location.assign('/fieldapp/#saved');
     } catch {
       message.textContent = queued ? 'Record queued. Open Saved records to sync.' : 'Could not queue the record. Check storage or whether it is open in another tab.';
@@ -659,7 +657,7 @@ async function start() {
   if (bootstrap) {
     login.hidden = true;
     status.textContent = 'Loading the field form…';
-    await sync({ loadOnly: true });
+    await refreshWorkspace();
   } else {
     showReadiness();
   }
@@ -690,10 +688,14 @@ async function start() {
     }
   };
   if (location.hash === '#saved' || params.get('view') === 'saved') await openSaved();
-  if (navigator.onLine && offlineReady() && !profile.preview) void sync().catch(() => {});
-  window.addEventListener('online', sync);
-  window.addEventListener('pageshow', event => { if (event.persisted && navigator.onLine) sync(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) sync(); });
+  // Connectivity and page events refresh assignments and sign-in only.
+  const refreshIfOnline = () => {
+    if (navigator.onLine && !profile?.preview) void refreshWorkspace().catch(() => {});
+  };
+  if (!bootstrap && offlineReady()) refreshIfOnline();
+  window.addEventListener('online', refreshIfOnline);
+  window.addEventListener('pageshow', event => { if (event.persisted) refreshIfOnline(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfOnline(); });
   if (navigator.storage?.persist && profile) {
     navigator.storage.persist().catch(() => { /* Offline storage still works when persistence is unavailable. */ });
   }
