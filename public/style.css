@@ -693,6 +693,11 @@ main p { line-height: 1.75; }
     padding-bottom: 78px;
     padding-top: 94px;
 }
+#impact_intro_section {
+    /* Replace the removed eyebrow's line and margin, then add 24px below. */
+    padding-top: calc(106px + 1.365rem);
+    padding-bottom: 102px;
+}
 #impact_intro_section > *, #get_involved_hero_section > * { max-width: 1180px; }
 #impact_intro_text, #get_involved_intro_text { max-width: 660px; font-size: 1.06rem; }
 #impact_intro_section h1, #get_involved_hero_section h1 { max-width: 850px; }
