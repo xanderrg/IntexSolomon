@@ -12,6 +12,7 @@ const { logDatabaseError } =
     require("./db/databaseLogger");
 const { fieldRequest } = require('./db/databaseLogger');
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
+const { addImpactPageDefaults } = require('./db/impact-page-fields');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
 
 const REPORT_TYPES = {
@@ -137,7 +138,7 @@ const {
     InquiryValidationError,
     InquiryReferenceDataError
 } = require('./db/inquiries');
-const { getHomeContent, getImpactContent } = require('./db/public-content');
+const { getHomeContent, getImpactContent, getImpactPageContent } = require('./db/public-content');
 const createAdminWorkspace = require('./admin-workspace-routes');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
@@ -1913,17 +1914,17 @@ app.post('/api/inquiries', async (req, res) => {
 // Public impact page; published businesses and approved field activity are database-driven.
 app.get('/our_impact', async (req, res) => {
     if (!db) return res.render('our_impact.ejs');
-    const [content, impactHeroPhotoUrl] = await Promise.all([
+    const [content, impactData] = await Promise.all([
+        getImpactPageContent(db).catch(error => {
+            console.error('Unable to load impact page CMS content:', error.message);
+            return {};
+        }),
         getImpactContent(db).catch(error => {
             console.error('Unable to load impact page content:', error.message);
             return {};
-        }),
-        getPhotoUrl(db, process.env.IMPACT_HERO_PHOTO_ID).catch(error => {
-            console.error('Unable to load impact hero photo:', error.message);
-            return null;
         })
     ]);
-    return res.render('our_impact.ejs', { ...content, impactHeroPhotoUrl });
+    return res.render('our_impact.ejs', { content, ...impactData });
 });
 
 // Public report indexes. The database controls which reports are public;
@@ -2191,6 +2192,9 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                     HEADER_LOGO_FALLBACK_PHOTO_ID
             });
         }
+        if (pageName === 'our_impact') {
+            fields = addImpactPageDefaults(fields, process.env.IMPACT_HERO_PHOTO_ID || null);
+        }
 
         for (const field of fields) {
             if (field.content_type === 'image' && field.photo_id) {
@@ -2291,7 +2295,7 @@ app.get(
     requireLogin,
     async (req, res) => {
         const { pageName, revisionId } = req.params;
-        if (!validRecordId(revisionId) || pageName !== 'home') return res.sendStatus(404);
+        if (!validRecordId(revisionId) || !['home', 'our_impact'].includes(pageName)) return res.sendStatus(404);
         const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
         const editorMode = req.query.mode === 'edit';
         if (editorMode && !canEdit) return res.sendStatus(403);
@@ -2329,12 +2333,31 @@ app.get(
             }
 
             res.set('Cache-Control', 'no-store');
-            const content = await getHomeContent(db, { revisionId: revision.revision_id });
-            return res.render('index.ejs', {
-                ...content,
+            if (pageName === 'home') {
+                const content = await getHomeContent(db, { revisionId: revision.revision_id });
+                return res.render('index.ejs', {
+                    ...content,
+                    isDraftPreview: revision.status === 'draft',
+                    isCmsEditorFrame: editorMode && canEdit,
+                    cmsEditableKeys: Object.keys(content.content || {}),
+                    previewRevision: revision,
+                    previewPageName: pageName
+                });
+            }
+
+            const [content, impactData] = await Promise.all([
+                getImpactPageContent(db, { revisionId: revision.revision_id }),
+                getImpactContent(db).catch(error => {
+                    console.error('Unable to load impact data for CMS preview:', error.message);
+                    return {};
+                })
+            ]);
+            return res.render('our_impact.ejs', {
+                content,
+                ...impactData,
                 isDraftPreview: revision.status === 'draft',
                 isCmsEditorFrame: editorMode && canEdit,
-                cmsEditableKeys: Object.keys(content.content || {}),
+                cmsEditableKeys: Object.keys(content),
                 previewRevision: revision,
                 previewPageName: pageName
             });
@@ -2523,6 +2546,13 @@ app.post(
                         photo_id: await findPhotoIdForS3Key(trx, HOME_LOGO_S3_KEY) ||
                             HEADER_LOGO_FALLBACK_PHOTO_ID
                     });
+                }
+                if (pageName === 'our_impact') {
+                    const impactFields = addImpactPageDefaults(
+                        editableFields,
+                        process.env.IMPACT_HERO_PHOTO_ID || null
+                    );
+                    editableFields.splice(0, editableFields.length, ...impactFields);
                 }
 
                 const submitted = req.body?.fields;

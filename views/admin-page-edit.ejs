@@ -13,6 +13,7 @@
 </head>
 <body class="admin-site">
     <%- include('partials/header.ejs') %>
+    <% const usesInlinePreview = ['home', 'our_impact'].includes(page.page_name); %>
     <div class="admin-workspace">
     <%- include('admin/side-nav.ejs', { activePage: 'page-editor', currentRole, currentEmployee, csrfToken }) %>
 
@@ -58,7 +59,7 @@
                 <% if (canEditPages) { %>
                     <button class="button button--primary" type="submit" form="cms-edit-form">Save Draft</button>
                 <% } %>
-                <% if (page.page_name === 'home' && sourceRevisionId) { %>
+                <% if (usesInlinePreview && sourceRevisionId) { %>
                     <a class="button button--secondary"
                        href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %>"
                        target="_blank" rel="noopener"><%= draftRevision ? 'Preview Draft' : 'Open Full Preview' %></a>
@@ -72,7 +73,7 @@
             </div>
         </div>
 
-        <% if (page.page_name === 'home' && sourceRevisionId) { %>
+        <% if (usesInlinePreview && sourceRevisionId) { %>
             <section class="admin-panel cms-preview-panel" aria-labelledby="cms-preview-heading">
                 <div class="admin-panel__heading">
                     <div>
@@ -82,12 +83,12 @@
                     </div>
                 </div>
                 <iframe id="cms-live-preview" class="cms-preview-frame"
-                        title="Homepage preview"
+                        title="<%= page.page_name.replace(/_/g, ' ') %> preview"
                         src="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %><%= canEditPages ? '?mode=edit' : '' %>"></iframe>
             </section>
         <% } %>
 
-        <% if (page.page_name !== 'home') { %>
+        <% if (!usesInlinePreview) { %>
         <section class="admin-panel cms-field-panel"
                  aria-labelledby="page-content-heading">
 
@@ -228,7 +229,7 @@
         <% } else { %>
             <form id="cms-edit-form" class="cms-hidden-form"
                   action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
-                  method="post" aria-label="Homepage draft content">
+                  method="post" aria-label="<%= page.page_name.replace(/_/g, ' ') %> draft content">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <% fields.forEach(function(field) { %>
                     <% if (field.content_type === 'image') { %>

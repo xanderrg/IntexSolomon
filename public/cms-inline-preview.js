@@ -11,8 +11,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const targets = new Map();
     const buttons = new Map();
-    document.querySelectorAll('[data-cms-field], [data-dynamic-field]').forEach(element => {
-        const fieldKey = element.dataset.cmsField || element.dataset.dynamicField;
+    document.querySelectorAll('[data-cms-field], [data-dynamic-field], [data-cms-image-field]').forEach(element => {
+        const fieldKey = element.dataset.cmsField || element.dataset.dynamicField || element.dataset.cmsImageField;
         if (!editableKeys.has(fieldKey)) return;
         element.classList.add('cms-inline-edit-target');
         if (!targets.has(fieldKey)) targets.set(fieldKey, []);
@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
-            if (element instanceof HTMLImageElement) {
+            if (element instanceof HTMLImageElement || element.dataset.cmsImageField) {
                 window.parent.postMessage({ type: 'cms-edit-image', fieldKey }, window.location.origin);
             } else {
                 beginTextEdit(fieldKey, element);
@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!target || target.isContentEditable) return;
         event.preventDefault();
         event.stopPropagation();
-        const fieldKey = target.dataset.cmsField || target.dataset.dynamicField;
+        const fieldKey = target.dataset.cmsField || target.dataset.dynamicField || target.dataset.cmsImageField;
         setActive(fieldKey);
     }, true);
 
@@ -119,7 +119,12 @@ document.addEventListener('DOMContentLoaded', () => {
             fieldTargets.forEach(target => { target.textContent = message.value; });
         } else if (message.type === 'cms-image-value' && typeof message.value === 'string') {
             fieldTargets.forEach(target => {
-                if (target instanceof HTMLImageElement) target.src = message.value;
+                if (target instanceof HTMLImageElement) {
+                    target.src = message.value;
+                } else if (target.dataset.cmsImageField) {
+                    target.style.backgroundImage = `url("${message.value.replace(/["\\]/g, '')}")`;
+                    target.textContent = '';
+                }
             });
         }
     });
