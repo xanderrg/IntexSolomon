@@ -1,0 +1,50 @@
+
+document.addEventListener('DOMContentLoaded', () => {
+    const dialog = document.getElementById('cms-photo-dialog');
+    const closeButton = document.getElementById(
+        'cms-close-photo-dialog'
+    );
+
+    if (!dialog || !closeButton) return;
+
+    let activeInput = null;
+    let activePreview = null;
+
+    // Open the gallery for the selected image field.
+    document.querySelectorAll('.cms-choose-photo').forEach(button => {
+        button.addEventListener('click', () => {
+            activeInput = document.getElementById(
+                button.dataset.photoInput
+            );
+
+            activePreview = document.getElementById(
+                button.dataset.previewId
+            );
+
+            dialog.showModal();
+        });
+    });
+
+    // Select an S3 photo.
+    document.querySelectorAll('.cms-photo-option').forEach(button => {
+        button.addEventListener('click', () => {
+            if (!activeInput) return;
+
+            const photoId = button.dataset.photoId;
+            const photoUrl = button.dataset.photoUrl;
+
+            activeInput.value = photoId;
+
+            if (activePreview && photoUrl) {
+                activePreview.src = photoUrl;
+            }
+
+            dialog.close();
+        });
+    });
+
+    // Close without selecting.
+    closeButton.addEventListener('click', () => {
+        dialog.close();
+    });
+});

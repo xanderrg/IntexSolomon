@@ -99,6 +99,7 @@
                     <!-- Current Image Preview -->
                     <% if (field.content_value) { %>
                         <img
+                            id="preview-<%= field.content_id %>"
                             src="<%= field.content_value %>"
                             alt="Current page image"
                             loading="lazy"
@@ -107,6 +108,46 @@
                     <% } %>
 
                     <!-- Image URL (temporary until S3 gallery selection) -->
+                    
+                    <!-- Selected photo UUID -->
+                    <input
+                        type="hidden"
+                        name="photos[<%= field.field_key %>]"
+                        id="photo-<%= field.content_id %>"
+                        value="<%= field.photo_id || '' %>"
+                    >
+
+                    <!-- Preserve the existing image URL until replaced -->
+                    <input
+                        type="hidden"
+                        name="fields[<%= field.field_key %>]"
+                        value="<%= field.content_value || '' %>"
+                    >
+
+                    <!-- Choose Photo button -->
+                    <% if (canEditPages) { %>
+                        <button
+                            type="button"
+                            class="button button--secondary cms-choose-photo"
+                            data-photo-input="photo-<%= field.content_id %>"
+                            data-preview-id="preview-<%= field.content_id %>"
+                        >
+                            Choose from Photo Library
+                        </button>
+                    <% } %>
+
+
+                <!-- TEXT FIELD -->
+                <% } else { %>
+
+                    <textarea
+                        id="field-<%= field.content_id %>"
+                        name="fields[<%= field.field_key %>]"
+                        rows="3"
+                        <% if (!canEditPages) { %>readonly<% } %>
+                        style="width:100%;padding:0.75rem;"
+                    ><%= field.content_value || '' %></textarea>
+
                     <input
                         id="field-<%= field.content_id %>"
                         name="fields[<%= field.field_key %>]"
