@@ -89,14 +89,14 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
         <!-- PILLARS: add approved descriptions and, when available, links to related work. -->
         <section id="pillars_section" aria-labelledby="pillars_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow"><%= cms('home.pillars_eyebrow', 'Our focus') %></p>
-                <h2 id="pillars_main_heading"><%= cms('home.pillars_heading', 'Three ways we work alongside communities') %></h2>
-                <p id="pillars_intro_text"><%= cms('home.pillars_intro', 'SR&C focuses on education, clean water and safe homes, and pathways into work and enterprise.') %></p>
+                <p class="section-eyebrow" data-cms-field="home.pillars_eyebrow"><%= cms('home.pillars_eyebrow', 'Our focus') %></p>
+                <h2 id="pillars_main_heading" data-cms-field="home.pillars_heading"><%= cms('home.pillars_heading', 'Three ways we work alongside communities') %></h2>
+                <p id="pillars_intro_text" data-cms-field="home.pillars_intro"><%= cms('home.pillars_intro', 'SR&C focuses on education, clean water and safe homes, and pathways into work and enterprise.') %></p>
             </div>
 
             <div class="pillar-grid">
                 <article id="education_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="Students learning in a classroom" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.education_image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="Students learning in a classroom" loading="lazy">
                     <p class="pillar-card__number">01</p>
                     <h3 id="education_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.education.name"><%= cms('pillars.education.name', 'Education') %></h3>
                     <p id="education_pillar_description" class="dynamic-data" data-dynamic-field="pillars.education.description"><%= cms('pillars.education.description', 'SR&C helps families cover school fees, uniforms, books, and supplies. Its education support spans nursery through Form 7 and includes mentoring for students.') %></p>
@@ -104,7 +104,7 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
                 </article>
 
                 <article id="basic_needs_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="Fresh water flowing through nature" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.basic_needs_image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="Fresh water flowing through nature" loading="lazy">
                     <p class="pillar-card__number">02</p>
                     <h3 id="basic_needs_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.basic_needs.name"><%= cms('pillars.basic_needs.name', 'Basic human needs') %></h3>
                     <p id="basic_needs_pillar_description" class="dynamic-data" data-dynamic-field="pillars.basic_needs.description"><%= cms('pillars.basic_needs.description', 'SR&C builds household water and sanitation stations, repairs homes, and provides food support to widows and single mothers who have no other way to earn a living or receive family help.') %></p>
@@ -112,7 +112,7 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
                 </article>
 
                 <article id="job_creation_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="Workers building a local project" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.job_creation_image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="Workers building a local project" loading="lazy">
                     <p class="pillar-card__number">03</p>
                     <h3 id="job_creation_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.job_creation.name"><%= cms('pillars.job_creation.name', 'Job creation') %></h3>
                     <p id="job_creation_pillar_description" class="dynamic-data" data-dynamic-field="pillars.job_creation.description"><%= cms('pillars.job_creation.description', 'SR&C’s job-first model gives community members work experience in SR&C-owned businesses before they try running a business of their own.') %></p>
@@ -121,7 +121,7 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
             </div>
 
             <div class="section-cta">
-                <p id="pillars_cta_text"><%= cms('home.pillars_cta', 'Interested in supporting this work, sharing expertise, or exploring a partnership?') %></p>
+                <p id="pillars_cta_text" data-cms-field="home.pillars_cta"><%= cms('home.pillars_cta', 'Interested in supporting this work, sharing expertise, or exploring a partnership?') %></p>
                 <a id="pillars_get_involved_button" class="button button--primary button--prominent" href="/get_involved">Get Involved</a>
             </div>
         </section>
@@ -154,9 +154,9 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
         <!-- FEATURED WORK: later query the three most recently updated approved projects/businesses. -->
         <section id="featured_work_section" aria-labelledby="featured_work_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow"><%= cms('home.featured_eyebrow', 'From the field') %></p>
-                <h2 id="featured_work_main_heading"><%= cms('home.featured_heading', 'Featured work') %></h2>
-                <p id="featured_work_intro_text"><%= cms('home.featured_intro', 'A selection of SR&C’s recent projects and published businesses.') %></p>
+                <p class="section-eyebrow" data-cms-field="home.featured_eyebrow"><%= cms('home.featured_eyebrow', 'From the field') %></p>
+                <h2 id="featured_work_main_heading" data-cms-field="home.featured_heading"><%= cms('home.featured_heading', 'Featured work') %></h2>
+                <p id="featured_work_intro_text" data-cms-field="home.featured_intro"><%= cms('home.featured_intro', 'A selection of SR&C’s recent projects and published businesses.') %></p>
             </div>
 
             <div id="featured_work_cards" class="featured-grid">
@@ -200,8 +200,8 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
 
         <section id="partners_section" aria-labelledby="partners_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow"><%= cms('home.partners_eyebrow', 'Working together') %></p>
-                <h2 id="partners_main_heading"><%= cms('home.partners_heading', 'Our partners') %></h2>
+                <p class="section-eyebrow" data-cms-field="home.partners_eyebrow"><%= cms('home.partners_eyebrow', 'Working together') %></p>
+                <h2 id="partners_main_heading" data-cms-field="home.partners_heading"><%= cms('home.partners_heading', 'Our partners') %></h2>
                 <p id="partners_intro_text" class="dynamic-data" data-dynamic-field="current_partners.introduction"><%= cms('current_partners.introduction', 'SR&C works with partners to expand educational opportunity and support communities. BYU–Pathway is identified as an education partner. Orchard Charities has been SR&C’s main funding source to date.') %></p>
             </div>
             <div id="partner_list" class="partner-list">
@@ -225,5 +225,9 @@ Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, ho
 
     </main>
     <%- include('partials/footer.ejs') %>
+    <% if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
+        <script id="cms-editor-keys" type="application/json"><%- JSON.stringify(cmsEditableKeys).replace(/</g, '\\u003c') %></script>
+        <script src="/cms-inline-preview.js" defer></script>
+    <% } %>
 </body>
 </html>

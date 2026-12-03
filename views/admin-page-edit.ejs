@@ -46,7 +46,26 @@
             </a>
         </header>
 
-        <section class="admin-panel"
+        <div class="cms-editor-layout">
+        <% if (page.page_name === 'home' && sourceRevisionId) { %>
+            <section class="admin-panel cms-preview-panel" aria-labelledby="cms-preview-heading">
+                <div class="admin-panel__heading">
+                    <div>
+                        <p class="section-eyebrow">Page preview</p>
+                        <h2 id="cms-preview-heading">Click a pencil to edit</h2>
+                        <p>Choose a pencil over any highlighted field, or select it in the editor panel.</p>
+                    </div>
+                    <a class="button button--secondary"
+                       href="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %>"
+                       target="_blank" rel="noopener">Open Full Preview</a>
+                </div>
+                <iframe id="cms-live-preview" class="cms-preview-frame"
+                        title="Homepage preview"
+                        src="/admin/pages/<%= encodeURIComponent(page.page_name) %>/preview/<%= sourceRevisionId %><%= canEditPages ? '?mode=edit' : '' %>"></iframe>
+            </section>
+        <% } %>
+
+        <section class="admin-panel cms-field-panel"
                  aria-labelledby="page-content-heading">
 
             <div class="admin-panel__heading">
@@ -106,7 +125,10 @@
         <!-- LOOP THROUGH PAGE CONTENT FIELDS -->
         <% fields.forEach(function(field) { %>
 
-            <div class="cms-field" style="margin-bottom: 1.5rem;">
+            <div id="cms-field-<%= field.content_id %>"
+                 class="cms-field"
+                 data-field-key="<%= field.field_key %>"
+                 style="margin-bottom: 1.5rem;">
 
                 <!-- Field Label -->
                 <label for="field-<%= field.content_id %>">
@@ -143,6 +165,7 @@
                         type="hidden"
                         name="photos[<%= field.field_key %>]"
                         id="photo-<%= field.content_id %>"
+                        data-field-key="<%= field.field_key %>"
                         value=""
                     >
 
@@ -210,6 +233,7 @@
 <% } %>
 
 </section>
+        </div>
 
 
 <!-- PHOTO SELECTION DIALOG -->
@@ -273,6 +297,7 @@
 </dialog>
 
 <script src="/cms-photo-gallery.js" defer></script>
+<script src="/cms-editor.js" defer></script>
 
 
     </main>
