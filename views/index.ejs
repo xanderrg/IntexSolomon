@@ -30,7 +30,10 @@
     <main id="main-content" class="home-about-main" tabindex="-1">
         <!-- HERO: mission wording drawn from the supplied organization materials. -->
         <section id="mission_section" aria-labelledby="mission_main_heading">
-            <p id="mission_eyebrow_text" class="dynamic-data" data-dynamic-field="home.mission_eyebrow"><%= cms('home.mission_eyebrow', 'Solomon Rise & Care') %></p>
+            <% const heroPhoto = cms('home.hero_image'); %>
+            <% if (heroPhoto) { %>
+                <img class="mission-hero__photo" src="<%= heroPhoto %>" alt="" fetchpriority="high" onerror="this.remove();">
+            <% } %>
            <h1
     id="mission_main_heading"
     class="dynamic-data"
@@ -45,26 +48,43 @@
             <a id="mission_get_involved_button" class="button button--primary button--prominent" href="/get_involved">Get Involved</a>
         </section>
 
-        <section id="legal_status_section" aria-labelledby="legal_status_main_heading">
-            <div class="section-heading">
-                <p class="section-eyebrow"><%= cms('home.legal_eyebrow', 'About the organization') %></p>
-                <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
-            </div>
-            <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
-            <a id="legal_status_accountability_link" href="#accountability_section">View transparency information <span aria-hidden="true">→</span></a>
-        </section>
+        <div id="home_about_section">
+            <section id="legal_status_section" aria-labelledby="legal_status_main_heading">
+                <div class="section-heading">
+                    <p class="section-eyebrow"><%= cms('home.legal_eyebrow', 'About the organization') %></p>
+                    <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
+                </div>
+                <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
+                <a id="legal_status_accountability_link" href="#accountability_section">View transparency information <span aria-hidden="true">→</span></a>
+            </section>
 
-        <!-- ABOUT: the organization overview is followed by its story, then the three pillars. -->
-        <section id="our_story_section" aria-labelledby="our_story_main_heading">
-            <div class="our-story-copy">
-              <div class="section-heading">
-                <p class="section-eyebrow"><%= cms('home.story_eyebrow', 'About SR&C') %></p>
-                <h2 id="our_story_main_heading"><%= cms('home.story_heading', 'Our story') %></h2>
-              </div>
-              <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
-            </div>
-            <img class="our-story-image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
-        </section>
+            <section id="our_story_section" aria-labelledby="our_story_main_heading">
+                <div class="our-story-copy">
+                  <div class="section-heading">
+                    <p class="section-eyebrow"><%= cms('home.story_eyebrow', 'About SR&C') %></p>
+                    <h2 id="our_story_main_heading"><%= cms('home.story_heading', 'Our story') %></h2>
+                  </div>
+                  <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
+                </div>
+                <img class="our-story-image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
+            </section>
+
+            <section id="home_founders_section" aria-labelledby="home_founders_heading">
+                <h3 id="home_founders_heading" class="dynamic-data" data-dynamic-field="home.founders_heading"><%= cms('home.founders_heading', 'Our Founders') %></h3>
+                <% const foundersBio = cms('home.founders_bio', `Corey and Janis Lindley have spent decades helping families around the world build lives of dignity and self-reliance. Together, and with support of local Solomon Islander citizens, they founded and continue to fund Solomon Rise & Care Association (SRCA) to solve the complex set of humanitarian issues they observed while living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints.
+
+Corey built his career scaling multiple billion-dollar businesses in the wellness industry, including Nu Skin Enterprises (NYSE: NUS) where he was CFO and doTERRA International where he served as both CFO and CEO. Janis previously founded and supports several charities including Bridle Up Hope Mapleton, an equine therapy non-profit focused entity that blends the healing power of connecting with horses with the proven principles of The 7 Habits® to create life-changing experiences for girls and women.
+
+They love the people in the Solomon Islands and know that God loves them too. They feel a deep sense of stewardship over the resources that God has blessed them with and are committed to using a portion of those resources to help uplift communities in the Solomon Islands.
+
+Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, horse riding, golf, and spending time with their family.`); %>
+                <div class="dynamic-data" data-dynamic-field="home.founders_bio">
+                    <% for (const paragraph of foundersBio.split(/\r?\n\s*\r?\n/)) { %>
+                        <p><%= paragraph %></p>
+                    <% } %>
+                </div>
+            </section>
+        </div>
 
         <!-- PILLARS: add approved descriptions and, when available, links to related work. -->
         <section id="pillars_section" aria-labelledby="pillars_main_heading">
