@@ -8,7 +8,7 @@ const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
-const { getPhotoGallery } = require('./db/photo-gallery');
+const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -1513,12 +1513,17 @@ app.post('/api/inquiries', async (req, res) => {
 // Public impact page; published businesses and approved field activity are database-driven.
 app.get('/our_impact', async (req, res) => {
     if (!db) return res.render('our_impact.ejs');
-    try {
-        return res.render('our_impact.ejs', await getImpactContent(db));
-    } catch (error) {
-        console.error('Unable to load impact page content:', error.message);
-        return res.render('our_impact.ejs');
-    }
+    const [content, impactHeroPhotoUrl] = await Promise.all([
+        getImpactContent(db).catch(error => {
+            console.error('Unable to load impact page content:', error.message);
+            return {};
+        }),
+        getPhotoUrl(db, process.env.IMPACT_HERO_PHOTO_ID).catch(error => {
+            console.error('Unable to load impact hero photo:', error.message);
+            return null;
+        })
+    ]);
+    return res.render('our_impact.ejs', { ...content, impactHeroPhotoUrl });
 });
 
 // Public report indexes. The database controls which reports are public;

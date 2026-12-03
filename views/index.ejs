@@ -43,7 +43,7 @@
                 <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
             </div>
             <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
-            <a id="legal_status_accountability_link" href="/our_impact">View transparency information <span aria-hidden="true">→</span></a>
+            <a id="legal_status_accountability_link" href="#accountability_section">View transparency information <span aria-hidden="true">→</span></a>
         </section>
 
         <!-- ABOUT: the organization overview is followed by its story, then the three pillars. -->
@@ -95,6 +95,31 @@
             <div class="section-cta">
                 <p id="pillars_cta_text"><%= cms('home.pillars_cta', 'Interested in supporting this work, sharing expertise, or exploring a partnership?') %></p>
                 <a id="pillars_get_involved_button" class="button button--primary button--prominent" href="/get_involved">Get Involved</a>
+            </div>
+        </section>
+
+        <section id="accountability_section" aria-labelledby="accountability_main_heading">
+            <div class="section-heading">
+                <p class="section-eyebrow">Transparency</p>
+                <h2 id="accountability_main_heading">Our Transparency Commitment</h2>
+                <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
+            </div>
+            <div id="accountability_cards" class="impact-grid accountability-grid">
+                <article id="funds_use_card" class="impact-card">
+                    <h3 id="funds_use_heading" class="dynamic-data" data-dynamic-field="accountability.funds_use.heading">Where the money goes</h3>
+                    <p id="funds_use_description" class="dynamic-data" data-dynamic-field="accountability.funds_use.description">SR&amp;C’s programs address education, clean water and shelter, food support, and job creation. [PLACEHOLDER: Add an approved breakdown of how funds are allocated across this work.]</p>
+                    <p id="funds_use_link" class="content-note dynamic-data" data-dynamic-field="accountability.funds_use.url"><a href="/reports/financial">Browse financial reports</a></p>
+                </article>
+                <article id="annual_reports_card" class="impact-card">
+                    <h3 id="annual_reports_heading" class="dynamic-data" data-dynamic-field="accountability.annual_reports.heading">Annual reports</h3>
+                    <p id="annual_reports_description" class="dynamic-data" data-dynamic-field="accountability.annual_reports.description">[PLACEHOLDER: Add the latest approved annual report and prior reports.]</p>
+                    <p id="annual_reports_link" class="content-note dynamic-data" data-dynamic-field="accountability.annual_reports.url"><a href="/reports/annual">Browse annual reports</a></p>
+                </article>
+                <article id="governance_documents_card" class="impact-card">
+                    <h3 id="governance_documents_heading" class="dynamic-data" data-dynamic-field="accountability.governance.heading">Governance</h3>
+                    <p id="governance_documents_description" class="dynamic-data" data-dynamic-field="accountability.governance.description">[PLACEHOLDER: Add approved governance documents for institutional funders and partners.]</p>
+                    <p id="governance_documents_link" class="content-note dynamic-data" data-dynamic-field="accountability.governance.url"><a href="/reports/governance">Browse governance reports</a></p>
+                </article>
             </div>
         </section>
 
