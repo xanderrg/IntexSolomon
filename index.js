@@ -12,6 +12,7 @@ const { logDatabaseError } =
     require("./db/databaseLogger");
 const { fieldRequest } = require('./db/databaseLogger');
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
+const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -96,7 +97,7 @@ if (fieldPreview) {
         readyUntil: Date.now() + 45 * 86400000,
         types: [
             { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
-            { id: '2', name: 'School Fee Support', metrics: [] },
+            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer' }, { id: '2', name: 'School Registrations', type: 'integer' }] },
             { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
         ],
         works: [
@@ -142,6 +143,24 @@ class KnexAdminSessionStore extends session.Store {
 }
 
 // Serve shared CSS, uploaded media, and other browser assets from /public.
+const headerLogoPhotoId = '1e83bd75-0f37-486e-9ad4-b9142f247dec';
+
+app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
+    if (db && req.query.fallback !== '1') {
+        try {
+            const url = await getPhotoUrl(db, headerLogoPhotoId, { allowSvg: true });
+            if (url) {
+                res.set('Cache-Control', 'private, max-age=120');
+                return res.redirect(url);
+            }
+        } catch (error) {
+            console.error('Unable to load header logo:', error.message);
+        }
+    }
+    // Serve the bundled PNG for fallback requests and unavailable S3 URLs.
+    next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Restrict post-Cognito redirects to pages inside the admin site.
@@ -212,6 +231,9 @@ function requireAdminRoles(...allowedRoles) {
     return (req, res, next) => {
         if (!req.session?.loggedIn) return res.redirect('/');
         if (!allowedRoles.includes(getSessionRole(req))) {
+            if (req.method === 'GET' || req.method === 'HEAD') {
+                return res.redirect(303, '/admin/dashboard');
+            }
             return res.status(403).render('admin/forbidden.ejs');
         }
         next();
@@ -229,6 +251,18 @@ function requireAdminCsrf(req, res, next) {
     const expected = Buffer.from(String(req.session?.adminCsrfToken || ''));
     const supplied = Buffer.from(String(req.body?._csrf || ''));
     if (!expected.length || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+        if (req.method === 'POST' && req.path === '/admin/logout') {
+            return req.session.destroy((error) => {
+                if (error) console.error('Unable to end stale admin session:', error.message)
+                res.clearCookie('srca.admin', {
+                    httpOnly: true,
+                    secure: process.env.NODE_ENV === 'production',
+                    sameSite: 'lax',
+                    path: '/'
+                })
+                return res.redirect(303, '/admin/login')
+            })
+        }
         return res.status(403).send('Your form session expired. Return to the admin page and try again.');
     }
     next();
@@ -369,7 +403,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('emp_first_name', 'First name', 'text', values, { required: true, maxLength: 30 }),
         field('emp_last_name', 'Last name', 'text', values, { required: true, maxLength: 30 }),
         field('admin_role', 'Role', 'select', values, { required: true, options: employeeRoles.map((value) => ({ value, label: value })) }),
-        field('field_access', 'Can submit field reports', 'checkbox', values),
+        field('field_access', 'Can submit field reports', 'checkbox', values, { value: values?.field_access !== false }),
         field('field_active', 'Field workspace account active', 'checkbox', values, { value: values.field_active !== false }),
         field('field_display_name', 'Field workspace display name (optional)', 'text', values, { maxLength: 100 }),
         field('emp_note', 'Staff note', 'textarea', values, { maxLength: 2000 })
@@ -1649,6 +1683,8 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 
     try {
         const proposalId = await db.transaction(async (trx) => {
+            await enforceWeeklySubmissionLimit(trx, email, 'university_proposal');
+
             let contact = await trx('contact')
                 .whereRaw('LOWER(email) = LOWER(?)', [email])
                 .first('contact_id');
@@ -1705,17 +1741,22 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
             proposalId
         });
     } catch (error) {
-        console.error('Unable to save university proposal:', {
-            code: error.code || error.name,
-            table: error.table,
-            column: error.column,
-            constraint: error.constraint,
-            message: error.message
-        });
+        if (!(error instanceof SubmissionRateLimitError)) {
+            console.error('Unable to save university proposal:', {
+                code: error.code || error.name,
+                table: error.table,
+                column: error.column,
+                constraint: error.constraint,
+                message: error.message
+            });
+        }
         try {
             await getUniversityProposalsS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
         } catch (cleanupError) {
             console.error('Unable to remove unlinked university proposal object:', cleanupError.name || cleanupError.code);
+        }
+        if (error instanceof SubmissionRateLimitError) {
+            return res.status(429).json({ error: error.message });
         }
         return res.status(500).json({ error: 'The proposal could not be saved. Please try again.' });
     }
@@ -1737,6 +1778,9 @@ app.post('/api/inquiries', async (req, res) => {
     } catch (error) {
         if (error instanceof InquiryValidationError) {
             return res.status(400).json({ error: error.message, fields: error.fields });
+        }
+        if (error instanceof SubmissionRateLimitError) {
+            return res.status(429).json({ error: error.message });
         }
         if (error instanceof InquiryReferenceDataError) {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
@@ -1882,7 +1926,7 @@ app.get('/reports-file/:id', async (req, res) => {
     //res.render('businesses.ejs');
 //});
 
-app.get('/admin/pages', requireLogin, async (req, res) => {
+app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
 
     try {
@@ -1945,7 +1989,7 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
 });
 
 
-app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
+app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
 

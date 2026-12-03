@@ -102,9 +102,15 @@ module.exports = function createRoutes(db, auth) {
         !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
       return res.sendStatus(422);
     }
-    const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
-    if (!site) return res.sendStatus(409);
-    res.status(201).json(site);
+    try {
+      const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
+      if (!site) return res.sendStatus(409);
+      return res.status(201).json(site);
+    } catch (error) {
+      if (error.code === 'field_business_pillar_missing') return res.status(503).json({ error: error.code });
+      if (error.code === '23505') return res.status(409).json({ error: 'field_business_conflict' });
+      throw error;
+    }
   });
 
   field.post('/api/projects', auth.sameOrigin, correctOwner, async (req, res) => {

@@ -42,7 +42,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     return res.status(options.status || 200).render('admin/users.ejs', { ...base(req, 'employees'), employees,
       formValues: options.formValues || {}, canInvite: Boolean(process.env.COGNITO_USER_POOL_ID),
       pageError: options.pageError || null,
-      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : '') });
+      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : req.query.notice === 'field_access_removed' ? 'Field access removed.' : req.query.notice === 'field_access_granted' ? 'Field access granted.' : req.query.notice === 'employee_deleted' ? 'Employee deleted.' : '') });
   };
 
   router.get('/users', requireAdminRoles('admin'), (req, res) => res.redirect(303, '/admin/employees'));
@@ -91,7 +91,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         admin_role: formValues.admin_role,
         account_status: 'approved',
         cognito_sub: null,
-        field_access: false,
+        field_access: true,
         field_active: true,
         field_display_name: `${formValues.emp_first_name} ${formValues.emp_last_name}`
       }).returning('employee_id');
@@ -147,6 +147,26 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     } catch (error) { console.error('Unable to load employee history:', error.message); return res.status(503).json({ error: 'Employee history is unavailable until the admin access migration is applied.' }); }
   });
 
+  router.post('/employees/:id/field-access/remove', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    try { const count = await db('employees').where({employee_id:req.params.id}).update({field_access:false}); if (!count) return res.sendStatus(404); return res.redirect(303,'/admin/employees?notice=field_access_removed'); }
+    catch (error) { console.error('Unable to remove field access:',error.message); return res.status(503).send('Unable to remove Field access.'); }
+  });
+  router.post('/employees/:id/field-access/grant', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    try {
+      const count = await db('employees').where({ employee_id: req.params.id }).update({ field_access: true, field_active: true });
+      if (!count) return res.sendStatus(404);
+      return res.redirect(303, '/admin/employees?notice=field_access_granted');
+    } catch (error) { console.error('Unable to grant employee Field access:', error.message); return res.status(503).send('Unable to grant Field access.'); }
+  });
+
+  router.post('/employees/:id/delete', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id) || actor(req)===req.params.id) return res.sendStatus(409);
+    try { const employee=await db('employees').where({employee_id:req.params.id}).first('emp_username'); if(!employee)return res.sendStatus(404); await db('employees').where({employee_id:req.params.id}).delete(); if(process.env.COGNITO_USER_POOL_ID) await cognito.send(new AdminDeleteUserCommand({UserPoolId:process.env.COGNITO_USER_POOL_ID,Username:employee.emp_username})); return res.redirect(303,'/admin/employees?notice=employee_deleted'); }
+    catch(error) { console.error('Unable to delete employee:',error.message); if(error.code==='23503')return res.status(409).send('This employee is referenced by existing records and cannot be deleted.'); return res.status(503).send('Unable to delete this employee.'); }
+  });
+
   router.post(['/users/:id/role', '/employees/:id/role'], requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     const nextRole = String(req.body?.admin_role || '');
@@ -186,10 +206,12 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
 
   router.get('/field-reports', async (req, res) => {
     try {
-      const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar, s.display_name, r.current_revision,
-        active_version.payload AS current_payload FROM field_app.revision v
+      const { rows } = await queryField(db, `SELECT v.*, w.name, w.pillar,
+        COALESCE(NULLIF(e.field_display_name, ''), NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name,
+        r.current_revision, active_version.payload AS current_payload
+        FROM field_app.revision v
         JOIN field_app.record r ON r.id = v.record_id JOIN field_app.work w ON w.id = r.work_id
-        JOIN field_app.staff s ON s.subject = v.recorded_by
+        JOIN public.employees e ON e.cognito_sub = v.recorded_by
         LEFT JOIN field_app.revision active_version ON active_version.id = r.current_revision
         WHERE v.status IN ('pending','conflict')
            OR (v.status IN ('approved','rejected') AND r.current_revision = v.id)

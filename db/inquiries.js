@@ -30,6 +30,8 @@ const SUPPORT_TYPE_OPTIONS = {
     in_kind: 'In-kind support'
 };
 
+const { enforceWeeklySubmissionLimit } = require('./submission-limits');
+
 const GIVING_RANGE_OPTIONS = [
     'Under $100',
     '$100–$499',
@@ -180,6 +182,7 @@ async function createInquiry(db, payload) {
     const inquiry = validateInquiry(payload);
 
     return db.transaction(async (trx) => {
+        await enforceWeeklySubmissionLimit(trx, inquiry.email, 'inquiry');
         const { pillarId, supportTypeId } = await ensureInquiryReferences(trx, inquiry.pillarCode, inquiry.supportTypeCode);
 
         const contactValues = {

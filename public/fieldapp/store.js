@@ -27,7 +27,7 @@ export const getRecord = id => access('records', 'readonly', store => store.get(
 export const getRecords = () => access('records', 'readonly', store => store.getAll());
 export const putRecord = record => access('records', 'readwrite', store => store.put(record));
 
-// Change an existing record atomically so a stale screen cannot claim the same queue entry twice.
+// Update atomically. Return null to delete the record or undefined to leave it alone.
 export async function updateRecord(id, change) {
   const db = await opened;
   return new Promise((resolve, reject) => {
@@ -37,7 +37,8 @@ export async function updateRecord(id, change) {
     let updated;
     request.onsuccess = () => {
       updated = change(request.result);
-      if (updated) store.put(updated);
+      if (updated === null) store.delete(id);
+      else if (updated !== undefined) store.put(updated);
     };
     transaction.oncomplete = () => resolve(updated);
     transaction.onabort = () => reject(transaction.error);
