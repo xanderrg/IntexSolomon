@@ -19,7 +19,8 @@ require the configuration below.
    [the metrics migration](field/migrate-field-record-metrics.sql) if it has not
    already been applied, [the field sites migration](field/migrate-field-sites.sql),
    [the project creation migration](field/migrate-project-creation.sql), and
-   [the employee field access migration](db/migrations/20261203_employee_field_access.sql).
+   [the employee field access migration](db/migrations/20261203_employee_field_access.sql), and
+   [the field photo storage migration](db/migrations/20261203_field_photo_storage.sql).
 2. Create a Cognito user pool and app client with managed login, authorization-code
    grant, PKCE, the `openid` scope, MFA required, and self-registration disabled.
    Enable refresh-token rotation with a short retry grace period and set refresh
@@ -46,7 +47,8 @@ It uses the same Cognito app client as admin sign-in and returns workers to
 remove the legacy table with `DROP TABLE field_app.staff;`. Submit a report to queue
 it, then select **Sync** under **Saved records**. Sync uses the same
 `DATABASE_URL` as the public and admin pages. It saves the report revision and
-photos under `field_app` and writes the visit and metrics to
+photo references under `field_app`, stores new JPEGs in the private S3 photo
+bucket, and writes their keys to `public.photo_library.s3_file_key`. It writes the visit and metrics to
 `public.field_record` and `public.field_record_metric`. Review pending reports at
 `/admin/field-records`. Edits to approved reports go through review before
 replacing the approved visit.
@@ -96,6 +98,15 @@ seed expects existing `pages` rows named either `reports/annual`,
 sample report rows to them by `page_id`. When adding reports in `/admin`, the
 selected category resolves to the matching page row automatically; the app does
 not create or modify page records.
+
+### Field photo storage
+
+Set `FIELD_PHOTOS_S3_BUCKET` to the private photo bucket name. If that bucket
+is in a different region from the app, set `FIELD_PHOTOS_S3_REGION` too. Grant
+the Elastic Beanstalk instance role `s3:PutObject` and `s3:GetObject` on
+`arn:aws:s3:::YOUR_PRIVATE_FIELD_PHOTOS_BUCKET/field-photos/*`. Keep the bucket
+private. Review and edit routes read photos through the app after authorizing
+the request. Existing JPEGs already in PostgreSQL remain readable.
 
 ### Public inquiry storage
 

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css">
+  <title>Dashboard | Solomon Rise &amp; Care</title>
+</head><body class="admin-site">
+  <%- include('../partials/header.ejs') %>
+  <div class="admin-workspace">
+    <%- include('side-nav.ejs') %>
+    <main class="admin-workspace__main" id="main-content">
+      <header class="admin-workspace__heading"><p class="section-eyebrow">Staff workspace</p><h1>Dashboard</h1><p>Welcome, <%= currentEmployee.emp_first_name %>. Here is what needs attention.</p></header>
+      <% if (errors.length) { %><p class="admin-notice">Some counts are unavailable until the admin workspace migration is applied.</p><% } %>
+      <section class="admin-count-grid" aria-label="Items needing attention">
+        <a class="admin-count-card" href="/admin/field-reports"><span>Pending field reports</span><strong><%= counts.pendingReports %></strong></a>
+        <a class="admin-count-card" href="/admin/inquiries"><span>Open inquiries</span><strong><%= counts.openInquiries %></strong></a>
+        <a class="admin-count-card" href="/admin/stories-photos"><span>Stories and photos to review</span><strong><%= counts.pendingStoriesPhotos %></strong></a>
+        <% if (showUsers) { %><a class="admin-count-card" href="/admin/users"><span>Accounts awaiting approval</span><strong><%= counts.pendingAccounts %></strong></a><% } %>
+      </section>
+      <section class="admin-workspace__note"><h2>How publishing works</h2><p>Approving a field report updates public metrics. Approved stories and photos go to the page editor’s gallery; they are not published automatically.</p></section>
+    </main>
+  </div>
+  <%- include('../partials/footer.ejs') %>
+</body></html>

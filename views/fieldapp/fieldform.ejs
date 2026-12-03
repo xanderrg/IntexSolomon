@@ -107,12 +107,11 @@
         <label>Photo or story <select data-key="content" required></select></label>
         <label>Subject first name <input data-key="subject_first" maxlength="150" required></label>
         <label>Subject last name <input data-key="subject_last" maxlength="150" required></label>
-        <label>Consent given by <input data-key="grantedBy" maxlength="150" required></label>
         <label><input data-key="minor" type="checkbox"> Child</label>
-        <label><input data-key="guardian" type="checkbox"> Guardian gave consent</label>
         <div data-guardian-fields hidden>
-          <label>Guardian first name <input data-key="guardian_first" maxlength="150"></label>
-          <label>Guardian last name <input data-key="guardian_last" maxlength="150"></label>
+          <label>Consent giver first name <input data-key="guardian_first" maxlength="150"></label>
+          <label>Consent giver last name <input data-key="guardian_last" maxlength="150"></label>
+          <label><input data-key="guardian" type="checkbox"> Guardian gave consent</label>
         </div>
         <label><input data-key="granted" type="checkbox" required> Consent recorded</label>
         <button type="button">Remove consent</button>
