@@ -999,34 +999,39 @@ async function fetchDonorInquiry(inquiryId) {
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
 app.get('/admin', requireLogin, async (req, res) => {
     const role = getSessionRole(req);
+    const tableLoadErrors = {};
+    const loadTableRows = async (key, query) => {
+        try {
+            return await query();
+        } catch (error) {
+            tableLoadErrors[key] = 'This table could not be loaded. Check the database connection and required table columns.';
+            console.error(`Unable to load admin table ${key}:`, error.message);
+            return [];
+        }
+    };
+
     try {
         const [projectTypes, employees, projects, businesses, partners] = await Promise.all([
-            db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name'),
-            db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name'),
-            db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
-                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name'),
-            db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
-                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name'),
-            db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name')
+            loadTableRows('project-types', () => db('project_type').select('project_type_id', 'project_type_name', 'project_type_description').orderBy('project_type_name')),
+            loadTableRows('employees', () => db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name', 'admin_role').orderBy('emp_last_name').orderBy('emp_first_name')),
+            loadTableRows('projects', () => db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+                .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name')),
+            loadTableRows('businesses', () => db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
+                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name')),
+            loadTableRows('partners', () => db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name'))
         ]);
-        let reports = [];
-        let reportsTableAvailable = true;
-        try {
-            reports = await db('reports as r')
+        const reports = await loadTableRows('reports', () => db('reports as r')
                 .select('r.report_id', 'r.page_id', 'r.category', 'r.report_title', 'r.report_year', 'r.is_published')
-                .orderBy('r.report_year', 'desc').orderBy('r.report_title');
-        } catch (error) {
-            reportsTableAvailable = false;
-            console.info('Reports table is not available yet; apply the reports migration to enable it.');
-        }
+                .orderBy('r.report_year', 'desc').orderBy('r.report_title'));
+        const reportsTableAvailable = !tableLoadErrors.reports;
         let donors = [];
         if (['admin', 'viewer'].includes(role)) {
-            donors = await db('inquiries as i')
+            donors = await loadTableRows('donors', () => db('inquiries as i')
                 .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
                 .join('contact as c', 'c.contact_id', 'ic.contact_id')
                 .whereIn('i.inquiry_type', ['donor', 'funder'])
                 .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
-                .orderBy('i.inquiry_id', 'desc');
+                .orderBy('i.inquiry_id', 'desc'));
         }
 
         const makeRows = (resource, rows, idKey, labelOf, cellsOf) => rows.map((row) => ({
@@ -1041,31 +1046,31 @@ app.get('/admin', requireLogin, async (req, res) => {
             {
                 id: 'project-types', title: 'Project types', singular: 'project type',
                 description: 'Create the templates that determine which metrics appear on project field reports.',
-                headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
+                loadError: tableLoadErrors['project-types'], headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
                 rows: makeRows('project-types', projectTypes, 'project_type_id', (r) => r.project_type_name, (r) => [r.project_type_id, r.project_type_name, r.project_type_description])
             },
             {
                 id: 'employees', title: 'Employees', singular: 'employee',
                 description: 'Employee identities are linked to AWS Cognito. Passwords are never stored or shown here.',
-                headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
+                loadError: tableLoadErrors.employees, headers: ['ID', 'Name', 'Username', 'Role'], canManage: mayEdit('employees'), createUrl: '/admin/manage/employees/new',
                 rows: makeRows('employees', employees, 'employee_id', (r) => `${r.emp_first_name} ${r.emp_last_name}`, (r) => [r.employee_id, `${r.emp_first_name} ${r.emp_last_name}`, r.emp_username, r.admin_role])
             },
             {
                 id: 'projects', title: 'Projects', singular: 'project',
                 description: 'Public project profiles and their pillar and project type.',
-                headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
+                loadError: tableLoadErrors.projects, headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
                 rows: makeRows('projects', projects, 'project_id', (r) => r.project_name, (r) => [r.project_id, r.project_name, r.pillar_name, r.project_type_name, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'businesses', title: 'Businesses', singular: 'business',
                 description: 'Public business profiles. Approved field reports provide current employees and revenue.',
-                headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
+                loadError: tableLoadErrors.businesses, headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
                 rows: makeRows('businesses', businesses, 'business_id', (r) => r.business_name, (r) => [r.business_id, r.business_name, r.pillar_name, r.num_jobs_created, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'partners', title: 'Partners', singular: 'partner',
                 description: 'Published partner names and logos appear on the Home & About page.',
-                headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
+                loadError: tableLoadErrors.partners, headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
                 rows: makeRows('partners', partners, 'partner_id', (r) => r.partner_name, (r) => [r.partner_id, r.partner_name, r.website_url, r.is_published ? 'Yes' : 'No'])
             },
             {
@@ -1073,7 +1078,7 @@ app.get('/admin', requireLogin, async (req, res) => {
                 description: reportsTableAvailable
                     ? 'Published reports appear on the annual, financial, and governance pages. S3 object keys point to private PDFs in the configured reports bucket.'
                     : 'Apply db/migrations/20261202_reports.sql to create the reports table and enable report management.',
-                headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
+                loadError: tableLoadErrors.reports, headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
                 rows: makeRows('reports', reports, 'report_id', (r) => r.report_title, (r) => [REPORT_TYPES[r.category]?.title || r.category, REPORT_TYPES[r.category]?.pageName || '—', r.report_year, r.report_title, r.is_published ? 'Yes' : 'No'])
             }
         ];
@@ -1081,7 +1086,7 @@ app.get('/admin', requireLogin, async (req, res) => {
             managedTables.push({
                 id: 'donors', title: 'Donor inquiries', singular: 'donor inquiry',
                 description: 'This list includes only donor and funder inquiries, not partnership or student inquiries.',
-                headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
+                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
                 rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.country, r.status])
             });
         }
@@ -1094,7 +1099,8 @@ app.get('/admin', requireLogin, async (req, res) => {
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             adminNotice: projectTypeNotice(code),
-            adminError: projectTypeNotice(errorCode)
+            adminError: projectTypeNotice(errorCode),
+            tableLoadWarning: Object.keys(tableLoadErrors).length > 0
         });
     } catch (error) {
         console.error('Unable to load admin records:', error.message);
