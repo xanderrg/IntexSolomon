@@ -139,7 +139,6 @@ const {
     InquiryReferenceDataError
 } = require('./db/inquiries');
 const { getHomeContent, getImpactContent, getImpactPageContent } = require('./db/public-content');
-const createAdminWorkspace = require('./admin-workspace-routes');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
 
@@ -184,6 +183,7 @@ if (fieldPreview) {
 
 
 
+const createAdminWorkspace = require('./admin-workspace-routes');
 const db = require('./db/connection');
 
 class KnexAdminSessionStore extends session.Store {
