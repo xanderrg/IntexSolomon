@@ -189,3 +189,10 @@ ten complete reports without duplicates. Separately, download the same report
 to two phones signed into the same field account, edit both offline, and
 confirm the later upload appears as a conflict. Expire a field session and
 verify the queue survives sign-in and is uploaded only for its original owner.
+
+
+### Admin-created employee invitations
+
+Apply `db/migrations/20261203_employee_invites.sql` once before deploying the employee invitation page. It adds `employees.emp_email`, restores the employee ID sequence default, and adds case-insensitive uniqueness for usernames and email addresses. Existing account-approval columns remain for compatibility; accounts created by an Admin are active immediately.
+
+Set `COGNITO_USER_POOL_ID` to the pool ID in the Beanstalk environment. Grant the Beanstalk instance role `cognito-idp:AdminCreateUser` and `cognito-idp:AdminDeleteUser` on that user pool. Cognito sends its invitation through the user pool's configured SES email service. Cognito generates the temporary password and requires a password change at first sign-in. The app never stores the password.

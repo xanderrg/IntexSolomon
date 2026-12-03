@@ -1,4 +1,15 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const emailInput = document.querySelector('#new-employee-email');
+  const usernameInput = document.querySelector('#new-employee-username');
+  if (emailInput && usernameInput) {
+    const prefillUsername = () => {
+      if (usernameInput.dataset.edited === 'true') return;
+      usernameInput.value = emailInput.value.split('@')[0] || '';
+    };
+    if (!usernameInput.value) prefillUsername();
+    emailInput.addEventListener('input', prefillUsername);
+    usernameInput.addEventListener('input', () => { usernameInput.dataset.edited = 'true'; });
+  }
   document.querySelectorAll('.admin-user-history[data-history-url]').forEach(details => {
     let loaded = false;
     details.addEventListener('toggle', async () => {
@@ -9,7 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const response = await fetch(details.dataset.historyUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'History could not be loaded.');
-        if (!payload.length) { body.textContent = 'No account approvals or role changes recorded.'; return; }
+        if (!payload.length) { body.textContent = 'No employee creation or role changes recorded.'; return; }
         const list = document.createElement('ul');
         payload.forEach(item => {
           const row = document.createElement('li');
@@ -17,7 +28,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const date = item.created_at ? new Date(item.created_at).toLocaleString() : 'Time unavailable';
           row.textContent = item.event_type === 'role_changed'
             ? `${actor} changed role from ${item.old_role || '—'} to ${item.new_role || '—'} · ${date}`
-            : `${actor} approved account access · ${date}`;
+            : item.event_type === 'employee_created'
+              ? `${actor} created this employee with the ${item.new_role || 'Viewer'} role · ${date}`
+              : `${actor} approved account access · ${date}`;
           list.append(row);
         });
         body.replaceChildren(list);

@@ -36,3 +36,13 @@
 
 .admin-site .site-nav { display:none; }
 .admin-workspace > .admin-main { margin:0; max-width:none; width:100%; padding:clamp(22px,4vw,56px); }
+
+.employee-create-card { margin:0 0 24px; padding:20px; border:1px solid #d8e0da; border-radius:12px; background:#fff; }
+.employee-create-card h2 { margin-top:0; }
+.employee-create-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; align-items:end; }
+.employee-create-form label { display:grid; gap:6px; font-weight:650; }
+.employee-create-form input,.employee-create-form select { min-height:40px; padding:8px 10px; border:1px solid #9caaa0; border-radius:6px; font:inherit; }
+.employee-create-form label small,.employee-create-form__help { color:#53665c; font-size:.88rem; font-weight:400; }
+.employee-create-form__help { grid-column:1/-1; margin:0; }
+.employee-create-form button { justify-self:start; min-height:40px; padding:8px 14px; border:0; border-radius:6px; background:#173c31; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.employee-create-form button:disabled { opacity:.55; cursor:not-allowed; }
