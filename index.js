@@ -25,7 +25,16 @@ function getReportsS3Client() {
     return reportsS3Client;
 }
 
-const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
+const {
+    createInquiry,
+    ensureInquiryReferences,
+    COUNTRY_OPTIONS,
+    PILLAR_OPTIONS,
+    SUPPORT_TYPE_OPTIONS,
+    GIVING_RANGE_OPTIONS,
+    InquiryValidationError,
+    InquiryReferenceDataError
+} = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
@@ -355,13 +364,15 @@ function fieldsForResource(resource, values, options = {}) {
         field('contact_phone_number', 'Phone', 'tel', values, { required: true, maxLength: 80 }),
         field('organization', 'Organization (if applicable)', 'text', values, { maxLength: 100 }),
         field('organization_role', 'Role (if applicable)', 'text', values, { maxLength: 200 }),
-        field('country', 'Country', 'text', values, { maxLength: 100 }),
+        field('country_code', 'Country', 'select', values, { required: true, placeholder: 'Choose a country', options: [
+            ...COUNTRY_OPTIONS.map((value) => ({ value, label: value })),
+            { value: 'other', label: 'Other' }
+        ] }),
+        field('other_country', 'Other country (if selected above)', 'text', values, { maxLength: 100 }),
         field('state_province', 'State/province', 'text', values, { maxLength: 100 }),
-        field('giving_range', 'Approximate giving range (USD)', 'select', values, { options: [
-            'Under $100', '$100–$499', '$500–$999', '$1,000–$4,999', '$5,000–$9,999', '$10,000 or more', 'Prefer not to say'
-        ].map((value) => ({ value, label: value })), placeholder: 'Choose a range or leave blank' }),
-        field('pillar_id', 'Pillar of interest', 'select', values, { required: true, placeholder: 'Choose one pillar', options: options.pillars || [] }),
-        field('support_type_id', 'Type of support', 'select', values, { required: true, placeholder: 'Choose one type of support', options: options.supportTypes || [] }),
+        field('giving_range', 'Approximate giving range (USD)', 'select', values, { options: GIVING_RANGE_OPTIONS.map((value) => ({ value, label: value })), placeholder: 'Choose a range or leave blank' }),
+        field('pillar_code', 'Pillar of interest', 'select', values, { required: true, placeholder: 'Choose one pillar', options: Object.entries(PILLAR_OPTIONS).map(([value, label]) => ({ value, label })) }),
+        field('support_type_code', 'Type of support', 'select', values, { required: true, placeholder: 'Choose one type of support', options: Object.entries(SUPPORT_TYPE_OPTIONS).map(([value, label]) => ({ value, label })) }),
         field('status', 'Status', 'select', values, { required: true, options: ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].map((value) => ({ value, label: value })) }),
         field('inquiry_message', 'Message', 'textarea', values, { maxLength: 5000 }),
         field('contact_consent', 'The contact gave permission for SR&C to contact them', 'checkbox', values),
@@ -490,11 +501,17 @@ function parseAdminRecord(resource, body = {}) {
         values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone', true);
         values.organization = stringValue('organization', 100, 'Organization');
         values.organization_role = stringValue('organization_role', 200, 'Role');
-        values.country = stringValue('country', 100, 'Country');
+        values.country_code = stringValue('country_code', 100, 'Country', true);
+        values.other_country = stringValue('other_country', 100, 'Other country');
+        if (values.country_code !== 'other' && !COUNTRY_OPTIONS.includes(values.country_code)) errors.country_code = 'Choose one of the available countries.';
+        if (values.country_code === 'other' && !values.other_country) errors.other_country = 'Enter the country name.';
+        values.country = values.country_code === 'other' ? values.other_country : values.country_code;
         values.state_province = stringValue('state_province', 100, 'State/province');
         values.giving_range = stringValue('giving_range', 40, 'Giving range');
-        values.pillar_id = idValue('pillar_id', 'Pillar', true);
-        values.support_type_id = idValue('support_type_id', 'Type of support', true);
+        values.pillar_code = Object.hasOwn(PILLAR_OPTIONS, body.pillar_code) ? body.pillar_code : '';
+        if (!values.pillar_code) errors.pillar_code = 'Choose one pillar.';
+        values.support_type_code = Object.hasOwn(SUPPORT_TYPE_OPTIONS, body.support_type_code) ? body.support_type_code : '';
+        if (!values.support_type_code) errors.support_type_code = 'Choose one type of support.';
         values.status = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].includes(body.status) ? body.status : '';
         if (!values.status) errors.status = 'Choose a status.';
         values.inquiry_message = stringValue('inquiry_message', 5000, 'Inquiry note');
@@ -944,10 +961,6 @@ async function formOptionsFor(resource) {
             .select('project_type_id as value', 'project_type_name as label')
             .orderBy('project_type_name');
     }
-    if (resource === 'donors') {
-        options.pillars = await db('pillars').select('pillar_id as value', 'pillar_name as label').orderBy('pillar_name');
-        options.supportTypes = await db('support_type').select('support_type_id as value', 'support_type as label').orderBy('support_type');
-    }
     return options;
 }
 
@@ -1006,7 +1019,7 @@ async function renderAdminRecordForm(req, res, { resource, record = {}, fieldErr
 }
 
 async function fetchDonorInquiry(inquiryId) {
-    return db('inquiries as i')
+    const record = await db('inquiries as i')
         .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
         .join('contact as c', 'c.contact_id', 'ic.contact_id')
         .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
@@ -1018,10 +1031,21 @@ async function fetchDonorInquiry(inquiryId) {
         .select(
             'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country', 'i.state_province',
             'i.organization', 'i.organization_role', 'i.giving_range', 'i.contact_consent', 'i.newsletter_opt_in',
-            'p.pillar_id', 'st.support_type_id', 'c.contact_id', 'c.contact_first_name', 'c.contact_last_name',
+            'p.pillar_name', 'st.support_type', 'c.contact_id', 'c.contact_first_name', 'c.contact_last_name',
             'c.email', 'c.contact_phone_number'
         )
         .first();
+    if (!record) return record;
+    record.pillar_code = Object.entries(PILLAR_OPTIONS).find(([, label]) => label === record.pillar_name)?.[0] || '';
+    record.support_type_code = Object.entries(SUPPORT_TYPE_OPTIONS).find(([, label]) => label === record.support_type)?.[0] || '';
+    if (COUNTRY_OPTIONS.includes(record.country)) {
+        record.country_code = record.country;
+        record.other_country = '';
+    } else {
+        record.country_code = record.country ? 'other' : '';
+        record.other_country = record.country || '';
+    }
+    return record;
 }
 
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
@@ -1225,13 +1249,7 @@ app.get('/admin/manage/:resource/:id/edit', requireLogin, requireResourceManager
 
 async function saveDonorInquiry(values, inquiryId = null) {
     return db.transaction(async (trx) => {
-        const pillar = await trx('pillars').where({ pillar_id: values.pillar_id }).first('pillar_id');
-        const supportType = await trx('support_type').where({ support_type_id: values.support_type_id }).first('support_type_id');
-        if (!pillar || !supportType) {
-            const error = new Error('Choose a valid pillar and type of support.');
-            error.code = 'INVALID_INQUIRY_REFERENCE';
-            throw error;
-        }
+        const { pillarId, supportTypeId } = await ensureInquiryReferences(trx, values.pillar_code, values.support_type_code);
         let contactId;
         if (inquiryId) {
             const linked = await trx('inquiry_contact').where({ inquiry_id: inquiryId }).first('contact_id');
@@ -1263,8 +1281,8 @@ async function saveDonorInquiry(values, inquiryId = null) {
             });
             await trx('inquiry_pillar').where({ inquiry_id: inquiryId }).delete();
             await trx('inquiry_support').where({ inquiry_id: inquiryId }).delete();
-            await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillar.pillar_id });
-            await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportType.support_type_id });
+            await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillarId });
+            await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportTypeId });
             return inquiryId;
         }
 
@@ -1300,8 +1318,8 @@ async function saveDonorInquiry(values, inquiryId = null) {
             source_page: '/admin'
         }).returning('inquiry_id');
         await trx('inquiry_contact').insert({ inquiry_id: createdInquiry.inquiry_id, contact_id: contactId });
-        await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillar.pillar_id });
-        await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportType.support_type_id });
+        await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillarId });
+        await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportTypeId });
         return createdInquiry.inquiry_id;
     });
 }
