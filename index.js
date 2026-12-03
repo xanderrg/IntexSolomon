@@ -722,7 +722,11 @@ app.get('/admin/auth/callback', async (req, res) => {
             }),
             signal: AbortSignal.timeout(12000)
         });
-        if (!tokenResponse.ok) throw new Error('The sign-in code expired. Please try again.');
+        if (!tokenResponse.ok) {
+            const tokenError = await tokenResponse.json().catch(() => ({}));
+            const errorCode = typeof tokenError.error === 'string' ? tokenError.error : 'unknown_error';
+            throw new Error(`Cognito token exchange failed (HTTP ${tokenResponse.status}, ${errorCode}).`);
+        }
         const tokens = await tokenResponse.json();
         const userInfoResponse = await fetch(`${config.cognitoOrigin}/oauth2/userInfo`, {
             headers: { Authorization: `Bearer ${tokens.access_token}` },
