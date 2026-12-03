@@ -1234,6 +1234,26 @@ main:focus { outline: none; }
 .cms-draft-actions p,
 .cms-draft-actions form { margin: 0; }
 
+.cms-editor-shell { display: grid; gap: 16px; }
+
+.cms-editor-toolbar {
+    align-items: center;
+    background: #fff;
+    border: 1px solid var(--sr-line);
+    border-radius: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 20px;
+    justify-content: space-between;
+    padding: 14px 18px;
+}
+
+.cms-editor-toolbar__status p { margin: 0; }
+.cms-editor-toolbar__status .admin-notice { margin-bottom: 6px; }
+.cms-editor-toolbar__actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; }
+.cms-editor-toolbar__actions form { margin: 0; }
+.cms-hidden-form { display: none !important; }
+
 .cms-editor-layout {
     align-items: start;
     display: grid;
@@ -1304,6 +1324,13 @@ main:focus { outline: none; }
 }
 
 .cms-inline-edit-active { outline-color: #d79b2b; }
+.cms-inline-edit-target { cursor: pointer; }
+.cms-inline-editing {
+    background: rgb(255 244 214 / 70%);
+    cursor: text;
+    outline-color: #d79b2b;
+    white-space: pre-wrap;
+}
 
 .cms-inline-edit-button {
     align-items: center;
