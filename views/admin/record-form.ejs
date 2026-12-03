@@ -40,7 +40,7 @@
                         </label>
                     <% } else { %>
                         <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
-                            <input id="<%= field.name %>" name="<%= field.name %>" type="<%= field.type || 'text' %>" value="<%= field.value || '' %>" maxlength="<%= field.maxLength || 254 %>" <%= field.required ? 'required' : '' %> <%= field.min !== undefined ? 'min="' + field.min + '"' : '' %> <%= field.step ? 'step="' + field.step + '"' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
+                            <input id="<%= field.name %>" name="<%= field.name %>" type="<%= field.type || 'text' %>" value="<%= field.value || '' %>" maxlength="<%= field.maxLength || 254 %>" <%= field.required ? 'required' : '' %> <%= field.min !== undefined ? 'min="' + field.min + '"' : '' %> <%= field.max !== undefined ? 'max="' + field.max + '"' : '' %> <%= field.step ? 'step="' + field.step + '"' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
                         </label>
                     <% } %>
                     <% if (field.help) { %><p class="admin-field-help"><%= field.help %></p><% } %>

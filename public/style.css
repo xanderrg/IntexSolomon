@@ -344,7 +344,12 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
 
         .pillar-card__number { color: var(--sr-green); font-size: .8rem; font-weight: 800; letter-spacing: .1em; margin: 0 0 18px; }
         .pillar-card h3, .featured-card h3, .leadership-card h3 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 10px; }
-        .pillar-card > p:not(.pillar-card__number), .featured-card > p:not(.featured-card__type), .leadership-card p { color: var(--sr-muted); margin: 0 0 16px; }
+        .pillar-card > p:not(.pillar-card__number), .featured-card > p:not(.featured-card__type) {
+            color: var(--sr-muted);
+            line-height: 1.75;
+            margin: 0 26px 16px;
+        }
+        .leadership-card p { color: var(--sr-muted); margin: 0 0 16px; }
         .pillar-card a, .featured-card a, #legal_status_accountability_link, #partners_get_involved_link {
             color: var(--sr-green-dark);
             font-weight: 750;
@@ -717,7 +722,7 @@ main p { line-height: 1.75; }
 #projects_section, #accountability_section { background: #fff; }
 #businesses_section { background: var(--sr-sand); }
 .project-card, .business-card, .impact-card { min-height: 100%; }
-.accountability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.accountability-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 #ways_to_get_involved_section { background: var(--sr-sand); }
 #ways_to_get_involved_section > * { margin-left: auto; margin-right: auto; max-width: 1180px; }
@@ -945,4 +950,45 @@ main:focus { outline: none; }
     .admin-table th, .admin-table td { padding: 12px; }
     .admin-form-actions { align-items: stretch; flex-direction: column-reverse; }
     .admin-form-actions .button { width: 100%; }
+}
+
+/* Public transparency report library and embedded PDF viewer. */
+.reports-main { padding-bottom: 52px; }
+.reports-main > section { margin: 0 auto; }
+.reports-main .reports-intro,
+.reports-main .report-view-intro { max-width: 1180px; }
+.reports-main .reports-list,
+.reports-main .report-viewer-section { max-width: 1180px; }
+.reports-intro > p:last-child,
+.report-view-intro > p:not(.section-eyebrow) { max-width: 780px; }
+.reports-list .section-heading { margin-bottom: 26px; }
+.report-year-group + .report-year-group { margin-top: 38px; }
+.report-year-heading { border-bottom: 1px solid var(--sr-line); margin: 0 0 20px; padding-bottom: 10px; }
+.reports-grid { align-items: stretch; }
+.report-card { display: flex; flex-direction: column; }
+.report-card h4 { font-size: 1.15rem; margin: 0 0 10px; }
+.report-card .button { align-self: flex-start; margin-top: auto; }
+.report-dialog { background: var(--sr-paper); border: 1px solid var(--sr-line); border-radius: 16px; box-shadow: 0 24px 80px rgb(0 0 0 / 28%); color: var(--sr-ink); max-height: 94vh; max-width: 1180px; padding: 22px; width: calc(100% - 32px); }
+.report-dialog::backdrop { background: rgb(6 28 29 / 76%); }
+.report-dialog__header { align-items: center; display: flex; gap: 20px; justify-content: space-between; margin-bottom: 12px; padding-right: 2px; }
+.report-dialog__header h2 { font-size: 1.25rem; margin: 0; }
+.report-dialog__close { align-items: center; background: var(--sr-sea); border: 0; border-radius: 50%; color: #fff; cursor: pointer; display: inline-flex; flex: 0 0 44px; font: inherit; font-size: 1.8rem; height: 44px; justify-content: center; line-height: 1; width: 44px; }
+.report-dialog__close:hover { background: var(--sr-ink); }
+.report-dialog__close:focus-visible { outline: 3px solid var(--sr-gold); outline-offset: 3px; }
+.report-dialog__actions { margin-bottom: 12px; }
+.report-viewer-heading { align-items: end; display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; margin-bottom: 22px; }
+.report-viewer-heading h2 { margin: 0; }
+.report-pdf-viewer { background: #fff; border: 1px solid var(--sr-line); border-radius: 14px; display: block; min-height: min(78vh, 900px); width: 100%; }
+.report-back-link { font-weight: 700; }
+
+/* Keep the home page's long card descriptions comfortably inside each card. */
+#pillars_section .pillar-card > p:not(.pillar-card__number),
+#featured_work_section .featured-card > p:not(.featured-card__type) {
+    line-height: 1.75;
+    margin: 0 26px 18px;
+}
+
+@media (max-width: 700px) {
+    .reports-main > section { padding-left: 20px; padding-right: 20px; }
+    .report-pdf-viewer { min-height: 70vh; }
 }

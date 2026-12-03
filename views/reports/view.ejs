@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <title><%= report.title %> | Solomon Rise &amp; Care</title>
+</head>
+<body>
+    <%- include('../partials/header.ejs') %>
+    <main id="main-content" class="reports-main" tabindex="-1">
+        <section class="report-view-intro" aria-labelledby="report-title">
+            <p class="section-eyebrow"><a href="/reports/<%= report.report_type %>"><%= typeConfig.title %></a> / <%= report.report_year %></p>
+            <h1 id="report-title"><%= report.title %></h1>
+            <p><a class="report-back-link" href="/reports/<%= report.report_type %>">← Back to <%= typeConfig.title.toLowerCase() %></a></p>
+        </section>
+        <section class="report-viewer-section" aria-labelledby="report-viewer-heading">
+            <div class="report-viewer-heading">
+                <div>
+                    <p class="section-eyebrow">Document viewer</p>
+                    <h2 id="report-viewer-heading">Read the report</h2>
+                </div>
+                <a class="button button--secondary" href="<%= fileUrl %>" target="_blank" rel="noopener">Open PDF in a new tab</a>
+            </div>
+            <iframe class="report-pdf-viewer" src="<%= fileUrl %>" title="PDF viewer: <%= report.title %>" loading="lazy"></iframe>
+            <p class="content-note">If the PDF does not appear in your browser, use “Open PDF in a new tab.”</p>
+        </section>
+    </main>
+    <%- include('../partials/footer.ejs') %>
+</body>
+</html>

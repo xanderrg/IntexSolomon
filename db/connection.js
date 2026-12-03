@@ -1,3 +1,4 @@
+require('dotenv').config({ quiet: true });
 const knex = require('knex');
 const fs = require('fs');
 const path = require('path');
