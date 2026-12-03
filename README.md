@@ -18,17 +18,18 @@ require the configuration below.
 1. Run [field/schema.sql](field/schema.sql), then
    [the metrics migration](field/migrate-field-record-metrics.sql) if it has not
    already been applied, [the field sites migration](field/migrate-field-sites.sql),
-   and [the project creation migration](field/migrate-project-creation.sql).
+   [the project creation migration](field/migrate-project-creation.sql), and
+   [the employee field access migration](db/migrations/20261203_employee_field_access.sql).
 2. Create a Cognito user pool and app client with managed login, authorization-code
    grant, PKCE, the `openid` scope, MFA required, and self-registration disabled.
    Enable refresh-token rotation with a short retry grace period and set refresh
    token validity to 90 days. Register the callback URLs on your app origin:
    `/fieldapp/auth/callback`, `/admin/auth/callback`, and
    `/admin/field-records/auth/callback`.
-3. Create each user in Cognito and add their immutable `sub`, display name, and
-   matching `public.employees.employee_id` to `field_app.staff`. Enable
-   `field_access` for workers. Field review uses the linked employee's `admin`
-   role. In Admin → Projects → Workers, manage project staffing independently
+3. Create each user in Cognito and record their immutable `sub` in
+   `public.employees.cognito_sub`. In Admin → Employees, enable **Can submit
+   field reports** and **Field workspace account active** for field workers.
+   Field review uses the employee's `admin` role. In Admin → Projects → Workers, manage project staffing independently
    of who can submit a visit.
 4. Set these environment variables and run `npm ci` and `npm start`. Use HTTPS in
    production and supply secrets via your deployment's secret configuration.
@@ -41,7 +42,8 @@ pin, starting at your current location when available. The metric inputs come fr
 
 Open `/fieldapp` on the configured origin and choose **Continue with AWS sign-in**.
 It uses the same Cognito app client as admin sign-in and returns workers to
-`/fieldapp/` after checking field access. Submit a report to queue
+`/fieldapp/` after checking field access. Once the new login and report sync work in Aurora,
+remove the legacy table with `DROP TABLE field_app.staff;`. Submit a report to queue
 it, then select **Sync** under **Saved records**. Sync uses the same
 `DATABASE_URL` as the public and admin pages. It saves the report revision and
 photos under `field_app` and writes the visit and metrics to

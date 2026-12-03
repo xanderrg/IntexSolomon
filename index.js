@@ -316,6 +316,9 @@ function fieldsForResource(resource, values, options = {}) {
         field('emp_first_name', 'First name', 'text', values, { required: true, maxLength: 30 }),
         field('emp_last_name', 'Last name', 'text', values, { required: true, maxLength: 30 }),
         field('admin_role', 'Role', 'select', values, { required: true, options: employeeRoles.map((value) => ({ value, label: value })) }),
+        field('field_access', 'Can submit field reports', 'checkbox', values),
+        field('field_active', 'Field workspace account active', 'checkbox', values, { value: values.field_active !== false }),
+        field('field_display_name', 'Field workspace display name (optional)', 'text', values, { maxLength: 100 }),
         field('emp_note', 'Staff note', 'textarea', values, { maxLength: 2000 })
     ];
     if (resource === 'projects') return [
@@ -437,6 +440,9 @@ function parseAdminRecord(resource, body = {}) {
         values.admin_role = normalizeEmployeeRole(body.admin_role);
         if (!values.admin_role) errors.admin_role = 'Choose a role.';
         values.emp_note = stringValue('emp_note', 2000, 'Staff note');
+        values.field_access = body.field_access === 'true' || body.field_access === 'on';
+        values.field_active = body.field_active === 'true' || body.field_active === 'on';
+        values.field_display_name = stringValue('field_display_name', 100, 'Field workspace display name') || null;
         if (values.cognito_sub && !/^[a-zA-Z0-9-]{8,80}$/.test(values.cognito_sub)) errors.cognito_sub = 'Enter the stable AWS Cognito user ID.';
         return { values, errors };
     }
@@ -534,7 +540,9 @@ const missingFieldSettings = ['DATABASE_URL', 'APP_ORIGIN', 'COGNITO_DOMAIN',
 if (!missingFieldSettings.length) {
     const createFieldAuth = require('./field/auth');
     const createFieldRoutes = require('./field/routes');
-    if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+    // Elastic Beanstalk terminates HTTPS at the proxy. Field cookies follow the
+    // public origin even when NODE_ENV has not been set to production.
+    if (new URL(process.env.APP_ORIGIN).protocol === 'https:') app.set('trust proxy', 1);
     const { field, admin: fieldReview } = createFieldRoutes(db, createFieldAuth(db, process.env));
     app.use('/fieldapp', field);
     app.use('/admin/field-records', fieldReview);
@@ -1188,12 +1196,15 @@ async function getProjectRoster(id) {
 app.get(projectWorkersPath, requireLogin, async (req, res) => {
     const roster = await getProjectRoster(req.params.id);
     if (!roster) return res.sendStatus(404);
-    const workers = await db.withSchema('field_app').from('staff as s')
-        .leftJoin('assignment as a', function joinAssignment() {
-            this.on('a.subject', 's.subject').andOnVal('a.work_id', roster.work.id);
+    const workers = await db('public.employees as e')
+        .leftJoin('field_app.assignment as a', function joinAssignment() {
+            this.on('a.subject', 'e.cognito_sub').andOnVal('a.work_id', roster.work.id);
         })
-        .select('s.subject', 's.display_name', 's.active', 's.field_access', 'a.work_id')
-        .orderBy('s.display_name');
+        .whereNotNull('e.cognito_sub')
+        .select('e.cognito_sub as subject', 'e.field_active as active', 'e.field_access', 'a.work_id')
+        .select(db.raw(`COALESCE(NULLIF(e.field_display_name, ''),
+            NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name`))
+        .orderBy('display_name');
     res.render('admin/project-workers.ejs', {
         project: roster.project, workers,
         canManage: canManageResource('projects', getSessionRole(req)),
@@ -1211,8 +1222,8 @@ app.post(projectWorkersPath, requireLogin, requireAdminCsrf, async (req, res) =>
     const assignments = () => db.withSchema('field_app').table('assignment');
     const assignment = { subject, work_id: roster.work.id };
     if (action === 'assign') {
-        const worker = await db.withSchema('field_app').table('staff')
-            .where({ subject, active: true, field_access: true }).first('subject');
+        const worker = await db.withSchema('public').table('employees')
+            .where({ cognito_sub: subject, field_active: true, field_access: true }).first('employee_id');
         if (!worker) return res.sendStatus(422);
         await assignments().insert(assignment).onConflict(['subject', 'work_id']).ignore();
     } else {
