@@ -15,6 +15,33 @@
         <a class="admin-count-card" href="/admin/inquiries"><span>Open inquiries</span><strong><%= counts.openInquiries %></strong></a>
         <a class="admin-count-card" href="/admin/stories-photos"><span>Stories and photos to review</span><strong><%= counts.pendingStoriesPhotos %></strong></a>
       </section>
+      <section class="database-reliability" aria-labelledby="database-reliability-title">
+        <div class="database-reliability__heading">
+          <div><h2 id="database-reliability-title">Field App database reliability</h2><p>Successful and failed database queries over the last 7 days</p></div>
+          <% if (databaseReliability?.total) { %>
+            <span class="database-reliability__okr <%= databaseReliability.okrMet ? 'is-met' : 'is-missed' %>"><%= databaseReliability.okrMet ? 'OKR met' : 'OKR not met' %> · under 5% failures</span>
+          <% } %>
+        </div>
+        <% if (databaseReliability?.total) { %>
+          <% const successPercent = databaseReliability.successPercent; const failurePercent = databaseReliability.failurePercent; %>
+          <div class="database-reliability__content">
+            <div class="database-reliability__pie" role="img" aria-label="<%= successPercent.toFixed(1) %>% successful queries and <%= failurePercent.toFixed(1) %>% failed queries" style="--success-percent:<%= successPercent %>%">
+              <div><strong><%= failurePercent.toFixed(1) %>%</strong><span>failed</span></div>
+            </div>
+            <div class="database-reliability__stats">
+              <div><span class="database-reliability__key database-reliability__key--success"></span><span>Successful</span><strong><%= databaseReliability.successful.toLocaleString() %> · <%= successPercent.toFixed(1) %>%</strong></div>
+              <div><span class="database-reliability__key database-reliability__key--failure"></span><span>Failed</span><strong><%= databaseReliability.failed.toLocaleString() %> · <%= failurePercent.toFixed(1) %>%</strong></div>
+              <p><%= databaseReliability.total.toLocaleString() %> database operations counted</p>
+            </div>
+          </div>
+        <% } else { %>
+          <p class="database-reliability__empty">
+            <% if (!databaseReliabilitySourceConfigured) { %>CloudWatch log group is not configured for this environment.<% }
+               else if (databaseReliability) { %>No Field App database operations were found in the last 7 days.<% }
+               else { %>CloudWatch data is unavailable. Check the log group setting and the app’s read permissions.<% } %>
+          </p>
+        <% } %>
+      </section>
       <section class="admin-workspace__note"><h2>How publishing works</h2><p>Approving a field report updates public metrics. Approved stories and photos go to the page editor’s gallery; they are not published automatically.</p></section>
     </main>
   </div>

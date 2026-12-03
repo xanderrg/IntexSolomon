@@ -16,6 +16,26 @@
 .admin-count-card { display:grid; gap:14px; color:#193e32; text-decoration:none; }
 .admin-count-card:hover { border-color:#507c63; box-shadow:0 5px 20px #173c3112; }
 .admin-count-card strong { font-size:2.2rem; }
+.database-reliability { margin-top:20px; padding:22px; border:1px solid #d8e0da; border-radius:12px; background:#fff; }
+.database-reliability__heading { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
+.database-reliability__heading h2 { margin:0; color:#193e32; font-size:1.25rem; }
+.database-reliability__heading p,.database-reliability__empty { margin:6px 0 0; color:#53665c; }
+.database-reliability__okr { display:inline-flex; align-items:center; min-height:34px; padding:5px 11px; border:1px solid; border-radius:999px; font-weight:750; }
+.database-reliability__okr.is-met { color:#176b52; background:#edf7f1; border-color:#9fcdb5; }
+.database-reliability__okr.is-missed { color:#8b3027; background:#fff1ef; border-color:#d9a29b; }
+.database-reliability__content { display:flex; align-items:center; flex-wrap:wrap; gap:28px; padding:24px 4px 4px; }
+.database-reliability__pie { display:grid; width:174px; aspect-ratio:1; flex:none; place-items:center; border-radius:50%; background:conic-gradient(#397858 0 var(--success-percent),#ba4f43 var(--success-percent) 100%); }
+.database-reliability__pie > div { display:grid; width:112px; aspect-ratio:1; align-content:center; justify-items:center; border-radius:50%; background:#fff; }
+.database-reliability__pie strong { color:#193e32; font-size:1.6rem; }
+.database-reliability__pie span { color:#53665c; font-size:.9rem; }
+.database-reliability__stats { display:grid; gap:12px; min-width:min(100%,300px); }
+.database-reliability__stats > div { display:grid; grid-template-columns:14px minmax(90px,1fr) auto; align-items:center; gap:9px; }
+.database-reliability__stats strong { color:#193e32; }
+.database-reliability__stats p { margin:4px 0 0 23px; color:#53665c; font-size:.9rem; }
+.database-reliability__key { width:12px; height:12px; border-radius:3px; }
+.database-reliability__key--success { background:#397858; }
+.database-reliability__key--failure { background:#ba4f43; }
+.database-reliability__empty { padding:20px 4px 4px; }
 .admin-workspace__note { margin-top:24px; max-width:850px; }
 .admin-workspace-table { min-width:850px; }
 .admin-workspace-table td { vertical-align:top; }

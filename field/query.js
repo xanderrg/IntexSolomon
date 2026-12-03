@@ -1,4 +1,6 @@
 
+const { logDatabaseError } = require('../db/databaseLogger');
+
 // The field SQL uses numbered PostgreSQL placeholders.
 // Pass their values separately through Knex.
 module.exports = async function query(db, sql, values = []) {
@@ -9,5 +11,11 @@ module.exports = async function query(db, sql, values = []) {
         return '?';
     });
 
-    return db.raw(statement, bindings);
+    try {
+        return await db.raw(statement, bindings);
+    } catch (error) {
+        // Covers failures before Knex emits query-error, such as pool acquisition.
+        logDatabaseError(error);
+        throw error;
+    }
 }
