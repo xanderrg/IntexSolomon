@@ -30,10 +30,16 @@ if (connectionString) {
         client: 'pg',
         connection: {
             connectionString: url.toString(),
+            connectionTimeoutMillis: 8000,
             ssl: {
                 ca,
                 rejectUnauthorized: true
             }
+        },
+        pool: {
+            min: 0,
+            max: 10,
+            acquireTimeoutMillis: 10000
         }
     });
 }
