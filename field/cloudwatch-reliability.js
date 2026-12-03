@@ -10,10 +10,10 @@ const CACHE_MS = 60_000;
 const QUERY_TIMEOUT_MS = 12_000;
 const QUERY = [
   'fields @message',
-  'parse @message /"event":"(?<event>[^\"]+)"/',
-  'parse @message /"outcome":"(?<outcome>[^\"]+)"/',
-  'filter event = "database_operation" or event = "database_error"',
-  'stats count(*) as eventCount by event, outcome',
+  '| parse @message /"event":"(?<event>[^\"]+)"/',
+  '| parse @message /"outcome":"(?<outcome>[^\"]+)"/',
+  '| filter event = "database_operation" or event = "database_error"',
+  '| stats count(*) as eventCount by event, outcome',
 ].join('\n');
 
 let client;
