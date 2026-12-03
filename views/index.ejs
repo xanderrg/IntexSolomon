@@ -13,11 +13,16 @@
 <body>
     <%- include('partials/header.ejs') %>
 
+    <% const cms = (key, fallback = '') =>
+        typeof content !== 'undefined' && content && typeof content[key] === 'string'
+            ? content[key]
+            : fallback; %>
+
     <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
     <main id="main-content" class="home-about-main" tabindex="-1">
         <!-- HERO: mission wording drawn from the supplied organization materials. -->
         <section id="mission_section" aria-labelledby="mission_main_heading">
-            <p id="mission_eyebrow_text" class="dynamic-data" data-dynamic-field="home.mission_eyebrow">Solomon Rise &amp; Care</p>
+            <p id="mission_eyebrow_text" class="dynamic-data" data-dynamic-field="home.mission_eyebrow"><%= cms('home.mission_eyebrow', 'Solomon Rise & Care') %></p>
            <h1
     id="mission_main_heading"
     class="dynamic-data"
@@ -28,18 +33,16 @@
            'Bridging the gap between need and opportunity')
         : 'Bridging the gap between need and opportunity' %>
 </h1>
-            <p id="mission_intro_text" class="dynamic-data" data-dynamic-field="home.mission_summary">
-                Solomon Rise &amp; Care works with families in Solomon Islands to build dignity, faith, and self-reliance through education, essential support, and local jobs.
-            </p>
+            <p id="mission_intro_text" class="dynamic-data" data-dynamic-field="home.mission_summary"><%= cms('home.mission_summary', 'Solomon Rise & Care works with families in Solomon Islands to build dignity, faith, and self-reliance through education, essential support, and local jobs.') %></p>
             <a id="mission_get_involved_button" class="button button--primary button--prominent" href="/get_involved">Get Involved</a>
         </section>
 
         <section id="legal_status_section" aria-labelledby="legal_status_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">About the organization</p>
-                <h2 id="legal_status_main_heading">Solomon Rise &amp; Care</h2>
+                <p class="section-eyebrow"><%= cms('home.legal_eyebrow', 'About the organization') %></p>
+                <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
             </div>
-            <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status">Solomon Rise &amp; Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]</p>
+            <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
             <a id="legal_status_accountability_link" href="/our_impact">View transparency information <span aria-hidden="true">→</span></a>
         </section>
 
@@ -47,50 +50,50 @@
         <section id="our_story_section" aria-labelledby="our_story_main_heading">
             <div class="our-story-copy">
               <div class="section-heading">
-                <p class="section-eyebrow">About SR&amp;C</p>
-                <h2 id="our_story_main_heading">Our story</h2>
+                <p class="section-eyebrow"><%= cms('home.story_eyebrow', 'About SR&C') %></p>
+                <h2 id="our_story_main_heading"><%= cms('home.story_heading', 'Our story') %></h2>
               </div>
-              <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about">Solomon Rise &amp; Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&amp;C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&amp;C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.</p>
+              <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
             </div>
-            <img class="our-story-image" src="https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&amp;q=85" alt="Lush tropical landscape" loading="lazy">
+            <img class="our-story-image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
         </section>
 
         <!-- PILLARS: add approved descriptions and, when available, links to related work. -->
         <section id="pillars_section" aria-labelledby="pillars_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Our focus</p>
-                <h2 id="pillars_main_heading">Three ways we work alongside communities</h2>
-                <p id="pillars_intro_text">SR&amp;C focuses on education, clean water and safe homes, and pathways into work and enterprise.</p>
+                <p class="section-eyebrow"><%= cms('home.pillars_eyebrow', 'Our focus') %></p>
+                <h2 id="pillars_main_heading"><%= cms('home.pillars_heading', 'Three ways we work alongside communities') %></h2>
+                <p id="pillars_intro_text"><%= cms('home.pillars_intro', 'SR&C focuses on education, clean water and safe homes, and pathways into work and enterprise.') %></p>
             </div>
 
             <div class="pillar-grid">
                 <article id="education_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&amp;q=85" alt="Students learning in a classroom" loading="lazy">
+                    <img class="pillar-card__image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="Students learning in a classroom" loading="lazy">
                     <p class="pillar-card__number">01</p>
-                    <h3 id="education_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.education.name">Education</h3>
-                    <p id="education_pillar_description" class="dynamic-data" data-dynamic-field="pillars.education.description">SR&amp;C helps families cover school fees, uniforms, books, and supplies. Its education support spans nursery through Form 7 and includes mentoring for students.</p>
+                    <h3 id="education_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.education.name"><%= cms('pillars.education.name', 'Education') %></h3>
+                    <p id="education_pillar_description" class="dynamic-data" data-dynamic-field="pillars.education.description"><%= cms('pillars.education.description', 'SR&C helps families cover school fees, uniforms, books, and supplies. Its education support spans nursery through Form 7 and includes mentoring for students.') %></p>
                     <a id="education_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="basic_needs_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&amp;q=85" alt="Fresh water flowing through nature" loading="lazy">
+                    <img class="pillar-card__image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="Fresh water flowing through nature" loading="lazy">
                     <p class="pillar-card__number">02</p>
-                    <h3 id="basic_needs_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.basic_needs.name">Basic human needs</h3>
-                    <p id="basic_needs_pillar_description" class="dynamic-data" data-dynamic-field="pillars.basic_needs.description">SR&amp;C builds household water and sanitation stations, repairs homes, and provides food support to widows and single mothers who have no other way to earn a living or receive family help.</p>
+                    <h3 id="basic_needs_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.basic_needs.name"><%= cms('pillars.basic_needs.name', 'Basic human needs') %></h3>
+                    <p id="basic_needs_pillar_description" class="dynamic-data" data-dynamic-field="pillars.basic_needs.description"><%= cms('pillars.basic_needs.description', 'SR&C builds household water and sanitation stations, repairs homes, and provides food support to widows and single mothers who have no other way to earn a living or receive family help.') %></p>
                     <a id="basic_needs_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="job_creation_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=85" alt="Workers building a local project" loading="lazy">
+                    <img class="pillar-card__image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="Workers building a local project" loading="lazy">
                     <p class="pillar-card__number">03</p>
-                    <h3 id="job_creation_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.job_creation.name">Job creation</h3>
-                    <p id="job_creation_pillar_description" class="dynamic-data" data-dynamic-field="pillars.job_creation.description">SR&amp;C’s job-first model gives community members work experience in SR&amp;C-owned businesses before they try running a business of their own.</p>
+                    <h3 id="job_creation_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.job_creation.name"><%= cms('pillars.job_creation.name', 'Job creation') %></h3>
+                    <p id="job_creation_pillar_description" class="dynamic-data" data-dynamic-field="pillars.job_creation.description"><%= cms('pillars.job_creation.description', 'SR&C’s job-first model gives community members work experience in SR&C-owned businesses before they try running a business of their own.') %></p>
                     <a id="job_creation_pillar_link" href="/our_impact">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
             </div>
 
             <div class="section-cta">
-                <p id="pillars_cta_text">Interested in supporting this work, sharing expertise, or exploring a partnership?</p>
+                <p id="pillars_cta_text"><%= cms('home.pillars_cta', 'Interested in supporting this work, sharing expertise, or exploring a partnership?') %></p>
                 <a id="pillars_get_involved_button" class="button button--primary button--prominent" href="/get_involved">Get Involved</a>
             </div>
         </section>
@@ -98,9 +101,9 @@
         <!-- FEATURED WORK: later query the three most recently updated approved projects/businesses. -->
         <section id="featured_work_section" aria-labelledby="featured_work_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">From the field</p>
-                <h2 id="featured_work_main_heading">Featured work</h2>
-                <p id="featured_work_intro_text">A selection of SR&amp;C’s recent projects and published businesses.</p>
+                <p class="section-eyebrow"><%= cms('home.featured_eyebrow', 'From the field') %></p>
+                <h2 id="featured_work_main_heading"><%= cms('home.featured_heading', 'Featured work') %></h2>
+                <p id="featured_work_intro_text"><%= cms('home.featured_intro', 'A selection of SR&C’s recent projects and published businesses.') %></p>
             </div>
 
             <div id="featured_work_cards" class="featured-grid">
@@ -119,20 +122,20 @@
                 <% } else { %>
                     <article id="featured_work_card_1" class="featured-card">
                     <p class="featured-card__type">Education</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.education.title">977 children kept in school</h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.education.summary">School fee support helps children attend school, with uniforms, books, and supplies also provided to families with no income.</p>
+                        <h3 class="dynamic-data" data-dynamic-field="featured_work.education.title"><%= cms('featured_work.education.title', '977 children kept in school') %></h3>
+                        <p class="dynamic-data" data-dynamic-field="featured_work.education.summary"><%= cms('featured_work.education.summary', 'School fee support helps children attend school, with uniforms, books, and supplies also provided to families with no income.') %></p>
                         <a href="/our_impact">Explore education impact <span aria-hidden="true">→</span></a>
                     </article>
                     <article id="featured_work_card_2" class="featured-card">
                         <p class="featured-card__type">Clean water and shelter</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.wash.title">105 WASH stations built</h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.wash.summary">Household stations combine a water tank, toilet, shower, and sink, serving more than 450 people.</p>
+                        <h3 class="dynamic-data" data-dynamic-field="featured_work.wash.title"><%= cms('featured_work.wash.title', '105 WASH stations built') %></h3>
+                        <p class="dynamic-data" data-dynamic-field="featured_work.wash.summary"><%= cms('featured_work.wash.summary', 'Household stations combine a water tank, toilet, shower, and sink, serving more than 450 people.') %></p>
                         <a href="/our_impact">Explore clean water and shelter impact <span aria-hidden="true">→</span></a>
                     </article>
                     <article id="featured_work_card_3" class="featured-card">
                         <p class="featured-card__type">Job creation</p>
-                        <h3 class="dynamic-data" data-dynamic-field="featured_work.job_creation.title">A job-first approach</h3>
-                        <p class="dynamic-data" data-dynamic-field="featured_work.job_creation.summary">After learning that many microloan businesses struggled, SR&amp;C is piloting businesses it owns so people can gain work experience first.</p>
+                        <h3 class="dynamic-data" data-dynamic-field="featured_work.job_creation.title"><%= cms('featured_work.job_creation.title', 'A job-first approach') %></h3>
+                        <p class="dynamic-data" data-dynamic-field="featured_work.job_creation.summary"><%= cms('featured_work.job_creation.summary', 'After learning that many microloan businesses struggled, SR&C is piloting businesses it owns so people can gain work experience first.') %></p>
                         <a href="/our_impact">Explore job creation impact <span aria-hidden="true">→</span></a>
                     </article>
                 <% } %>
@@ -144,9 +147,9 @@
 
         <section id="partners_section" aria-labelledby="partners_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Working together</p>
-                <h2 id="partners_main_heading">Our partners</h2>
-                <p id="partners_intro_text" class="dynamic-data" data-dynamic-field="current_partners.introduction">SR&amp;C works with partners to expand educational opportunity and support communities. BYU–Pathway is identified as an education partner. Orchard Charities has been SR&amp;C’s main funding source to date.</p>
+                <p class="section-eyebrow"><%= cms('home.partners_eyebrow', 'Working together') %></p>
+                <h2 id="partners_main_heading"><%= cms('home.partners_heading', 'Our partners') %></h2>
+                <p id="partners_intro_text" class="dynamic-data" data-dynamic-field="current_partners.introduction"><%= cms('current_partners.introduction', 'SR&C works with partners to expand educational opportunity and support communities. BYU–Pathway is identified as an education partner. Orchard Charities has been SR&C’s main funding source to date.') %></p>
             </div>
             <div id="partner_list" class="partner-list">
                 <% if (typeof currentPartners !== 'undefined' && currentPartners.length) { %>
@@ -161,7 +164,7 @@
                     <% }); %>
                 <% } else { %>
                     <!-- Known partner from the Fall 2026 project materials; database-driven list can replace this fallback. -->
-                    <article id="partner_card_1" class="partner-card"><p class="partner-card__name dynamic-data" data-dynamic-field="current_partners.name">BYU–Pathway</p></article>
+                    <article id="partner_card_1" class="partner-card"><p class="partner-card__name dynamic-data" data-dynamic-field="current_partners.name"><%= cms('current_partners.name', 'BYU–Pathway') %></p></article>
                 <% } %>
             </div>
             <a id="partners_get_involved_link" href="/get_involved">Explore a partnership with SR&amp;C <span aria-hidden="true">→</span></a>
