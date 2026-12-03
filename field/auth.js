@@ -46,6 +46,17 @@ module.exports = function createAuth(db, env) {
     return bytes.length === reference.length && timingSafeEqual(bytes, reference);
   };
   const random = () => randomBytes(32).toString('base64url');
+  const safeReturnTo = (value, prefix) => {
+    if (typeof value !== 'string' || value.startsWith('//')) return null;
+    try {
+      const target = new URL(value, origin);
+      if (target.origin !== origin ||
+          (target.pathname !== prefix && !target.pathname.startsWith(prefix + '/'))) return null;
+      return target.pathname + target.search + target.hash;
+    } catch {
+      return null;
+    }
+  };
   const cookieSettings = { httpOnly: true, secure, sameSite: 'lax' };
   const sessions = (path, name) => session({
     name, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
@@ -76,7 +87,8 @@ module.exports = function createAuth(db, env) {
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
       `SELECT s.subject, s.display_name, s.field_access, LOWER(TRIM(e.admin_role)) AS admin_role
-       FROM field_app.staff s LEFT JOIN public.employees e ON e.employee_id = s.employee_id
+       FROM field_app.staff s JOIN public.employees e
+         ON e.employee_id = s.employee_id AND e.cognito_sub = $1
        WHERE s.subject = $1 AND s.active`,
       [subject]
     );
@@ -117,7 +129,10 @@ module.exports = function createAuth(db, env) {
       await wrap('regenerate', req);
       const state = random();
       const verifier = random();
-      req.session.oauth = { state, verifier };
+      req.session.oauth = {
+        state, verifier,
+        returnTo: safeReturnTo(req.query.returnTo, prefix) || prefix + '/',
+      };
       await wrap('save', req);
       const url = new URL('/oauth2/authorize', provider);
       url.search = new URLSearchParams({
@@ -153,19 +168,25 @@ module.exports = function createAuth(db, env) {
       };
       req.session.cookie.maxAge = maxAge;
       await wrap('save', req);
-      res.redirect(prefix + '/');
+      res.redirect(safeReturnTo(flow.returnTo, prefix) || prefix + '/');
     });
     return async (req, res, next) => {
       const identity = req.session.identity;
       if (identity?.kind !== kind) {
-        if (kind === 'admin' && req.method === 'GET' && req.accepts(['html','json']) === 'html') return res.redirect(prefix + '/login');
+        if (req.method === 'GET' && req.accepts(['html','json']) === 'html' && !req.baseUrl.endsWith('/api')) {
+          const returnTo = safeReturnTo(req.originalUrl, prefix) || prefix + '/';
+          return res.redirect(prefix + '/login?returnTo=' + encodeURIComponent(returnTo));
+        }
         return res.sendStatus(401);
       }
       const staff = await staffMember(identity.subject, kind);
       if (!staff) return res.sendStatus(403);
       const sessionUntil = req.session.cookie.expires?.getTime();
       if (identity.accessUntil <= Date.now() && !await refreshSession(req)) {
-        if (kind === 'admin' && req.method === 'GET' && req.accepts(['html','json']) === 'html') return res.redirect(prefix + '/login');
+        if (req.method === 'GET' && req.accepts(['html','json']) === 'html' && !req.baseUrl.endsWith('/api')) {
+          const returnTo = safeReturnTo(req.originalUrl, prefix) || prefix + '/';
+          return res.redirect(prefix + '/login?returnTo=' + encodeURIComponent(returnTo));
+        }
         return res.sendStatus(401);
       }
       req.staff = staff;

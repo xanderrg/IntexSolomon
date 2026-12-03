@@ -101,10 +101,26 @@ class KnexAdminSessionStore extends session.Store {
 // Serve shared CSS, uploaded media, and other browser assets from /public.
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Restrict post-Cognito redirects to pages inside the admin site.
+function safeAdminReturnTo(value) {
+    if (typeof value !== 'string' || value.startsWith('//')) return '/admin';
+    try {
+        const target = new URL(value, 'http://localhost');
+        if (target.origin !== 'http://localhost' ||
+            (target.pathname !== '/admin' && !target.pathname.startsWith('/admin/'))) return '/admin';
+        return target.pathname + target.search + target.hash;
+    } catch {
+        return '/admin';
+    }
+}
+
 // REQUIRE LOGIN FUNCTION
 
 async function requireLogin(req, res, next){
-    if (!req.session?.loggedIn) return res.redirect('/admin/login');
+    if (!req.session?.loggedIn) {
+        const returnTo = safeAdminReturnTo(req.originalUrl);
+        return res.redirect('/admin/login?returnTo=' + encodeURIComponent(returnTo));
+    }
     const employeeId = req.session.employeeId || req.session.employee_id;
     if (!db || !validRecordId(String(employeeId || ''))) {
         return res.status(403).render('admin/forbidden.ejs');
@@ -683,8 +699,10 @@ function regenerateSession(req) {
     return new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
 }
 
-app.get('/admin/login', (req, res) => {
-    if (req.session?.loggedIn) return res.redirect('/admin');
+app.get('/admin/login', async (req, res) => {
+    if (req.session?.loggedIn) return res.redirect(safeAdminReturnTo(req.query.returnTo));
+    req.session.adminReturnTo = safeAdminReturnTo(req.query.returnTo || req.session?.adminReturnTo);
+    await saveSession(req);
     res.render('admin/login.ejs', {
         loginError: req.query.error === 'access' ? 'Your account does not have an Admin, Editor, or Viewer role.' : '',
         signInConfigured: Boolean(cognitoAdminConfig())
@@ -702,6 +720,7 @@ app.get('/admin/auth/login', async (req, res) => {
     const verifier = crypto.randomBytes(32).toString('base64url');
     req.session.oauthState = state;
     req.session.oauthVerifier = verifier;
+    req.session.oauthReturnTo = safeAdminReturnTo(req.session.adminReturnTo || req.query.returnTo);
     await saveSession(req);
 
     const authorizeUrl = new URL('/oauth2/authorize', config.cognitoOrigin);
@@ -719,6 +738,7 @@ app.get('/admin/auth/login', async (req, res) => {
 });
 
 app.get('/admin/auth/callback', async (req, res) => {
+    const returnTo = safeAdminReturnTo(req.session?.oauthReturnTo);
     const config = cognitoAdminConfig();
     const { code, state, error } = req.query;
     if (error || !config || typeof code !== 'string' || !stringMatches(req.session?.oauthState, state)) {
@@ -767,7 +787,7 @@ app.get('/admin/auth/callback', async (req, res) => {
         req.session.adminRole = role;
         req.session.cookie.maxAge = 8 * 60 * 60 * 1000;
         await saveSession(req);
-        return res.redirect('/admin');
+        return res.redirect(returnTo);
     } catch (authError) {
         console.error('Admin sign-in failed:', authError.message);
         return res.status(401).render('admin/login.ejs', {
