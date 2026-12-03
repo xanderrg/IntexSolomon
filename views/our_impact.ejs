@@ -16,7 +16,11 @@
 
     <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
     <main id="main-content" class="our-impact-main" tabindex="-1">
-        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading">
+        <% const hasHeroPhoto = typeof impactHeroPhotoUrl === 'string' && impactHeroPhotoUrl.length > 0; %>
+        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading"<% if (hasHeroPhoto) { %> class="impact-hero--with-photo"<% } %>>
+            <% if (hasHeroPhoto) { %>
+                <img class="impact-hero__photo" src="<%= impactHeroPhotoUrl %>" alt="" fetchpriority="high">
+            <% } %>
             <p class="section-eyebrow">Our work and results</p>
             <h1 id="impact_intro_main_heading">Our Impact</h1>
             <p id="impact_intro_text" class="dynamic-data" data-dynamic-field="impact.introduction">Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.</p>
@@ -27,13 +31,11 @@
                 <a href="#headline_results_section">Snapshot</a>
                 <a href="#impact_map_section">Map</a>
                 <a href="#projects_section">Projects &amp; Businesses</a>
-                <a href="#accountability_section">Transparency</a>
             </div>
         </nav>
 
         <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Reported program results</p>
                 <h2 id="headline_results_main_heading">A snapshot of SR&amp;C’s reach</h2>
                 <p id="headline_results_as_of" class="content-note dynamic-data" data-dynamic-field="approved_results.as_of_date">Source: SR&amp;C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.</p>
             </div>
@@ -59,9 +61,8 @@
 
         <section id="impact_map_section" aria-labelledby="impact_map_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Across Solomon Islands</p>
                 <h2 id="impact_map_main_heading">Impact map</h2>
-                <p id="impact_map_intro_text" class="dynamic-data" data-dynamic-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses by location. Select a map point to see the related work, photos, and approved results.</p>
+                <p id="impact_map_intro_text" class="dynamic-data" data-dynamic-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses across the Solomon Islands by location. Select a map point to see the related work, photos, and impact.</p>
             </div>
             <div class="map-shell" role="region" aria-label="Interactive Solomon Islands impact map">
                 <div class="map-controls">
@@ -81,7 +82,6 @@
         <section id="projects_section" aria-labelledby="projects_main_heading">
             <div class="section-heading">
                 <h2 id="projects_main_heading">Projects &amp; Businesses</h2>
-                <p class="content-note">Sample projects and businesses for this preview.</p>
             </div>
             <% const samplePillars = [
                 {
@@ -166,31 +166,6 @@
                         </div>
                     <% }); %>
                 </div>
-            </div>
-        </section>
-
-        <section id="accountability_section" aria-labelledby="accountability_main_heading">
-            <div class="section-heading">
-                <p class="section-eyebrow">Transparency</p>
-                <h2 id="accountability_main_heading">Transparency &amp; Governance</h2>
-                <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
-            </div>
-            <div id="accountability_cards" class="impact-grid accountability-grid">
-                <article id="funds_use_card" class="impact-card">
-                    <h3 id="funds_use_heading" class="dynamic-data" data-dynamic-field="accountability.funds_use.heading">Where the money goes</h3>
-                    <p id="funds_use_description" class="dynamic-data" data-dynamic-field="accountability.funds_use.description">SR&amp;C’s programs address education, clean water and shelter, food support, and job creation. [PLACEHOLDER: Add an approved breakdown of how funds are allocated across this work.]</p>
-                    <p id="funds_use_link" class="content-note dynamic-data" data-dynamic-field="accountability.funds_use.url"><a href="/reports/financial">Browse financial reports</a></p>
-                </article>
-                <article id="annual_reports_card" class="impact-card">
-                    <h3 id="annual_reports_heading" class="dynamic-data" data-dynamic-field="accountability.annual_reports.heading">Annual reports</h3>
-                    <p id="annual_reports_description" class="dynamic-data" data-dynamic-field="accountability.annual_reports.description">[PLACEHOLDER: Add the latest approved annual report and prior reports.]</p>
-                    <p id="annual_reports_link" class="content-note dynamic-data" data-dynamic-field="accountability.annual_reports.url"><a href="/reports/annual">Browse annual reports</a></p>
-                </article>
-                <article id="governance_documents_card" class="impact-card">
-                    <h3 id="governance_documents_heading" class="dynamic-data" data-dynamic-field="accountability.governance.heading">Governance</h3>
-                    <p id="governance_documents_description" class="dynamic-data" data-dynamic-field="accountability.governance.description">[PLACEHOLDER: Add approved governance documents for institutional funders and partners.]</p>
-                    <p id="governance_documents_link" class="content-note dynamic-data" data-dynamic-field="accountability.governance.url"><a href="/reports/governance">Browse governance reports</a></p>
-                </article>
             </div>
         </section>
 

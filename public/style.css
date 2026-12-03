@@ -657,6 +657,22 @@ main p { line-height: 1.75; }
 #impact_intro_section > *, #get_involved_hero_section > * { max-width: 1180px; }
 #impact_intro_text, #get_involved_intro_text { max-width: 660px; font-size: 1.06rem; }
 #impact_intro_section h1, #get_involved_hero_section h1 { max-width: 850px; }
+#impact_intro_section.impact-hero--with-photo {
+    background: var(--sr-green-dark);
+    isolation: isolate;
+    position: relative;
+}
+#impact_intro_section > .impact-hero__photo {
+    filter: brightness(.4);
+    height: 100%;
+    inset: 0;
+    max-width: none;
+    object-fit: cover;
+    position: absolute;
+    width: 100%;
+    z-index: -1;
+}
+.impact-hero--with-photo :is(h1, p) { color: var(--sr-paper); }
 
 .page-section-nav {
     background: var(--sr-sea);
@@ -685,8 +701,7 @@ main p { line-height: 1.75; }
 .our-impact-main:not(:has(> section:target)) .page-section-nav a[href="#headline_results_section"],
 .our-impact-main:has(> #headline_results_section:target) .page-section-nav a[href="#headline_results_section"],
 .our-impact-main:has(> #impact_map_section:target) .page-section-nav a[href="#impact_map_section"],
-.our-impact-main:has(> #projects_section:target) .page-section-nav a[href="#projects_section"],
-.our-impact-main:has(> #accountability_section:target) .page-section-nav a[href="#accountability_section"] {
+.our-impact-main:has(> #projects_section:target) .page-section-nav a[href="#projects_section"] {
     text-decoration: underline var(--sr-paper) 2px;
     text-underline-offset: 7px;
 }
@@ -704,9 +719,9 @@ main p { line-height: 1.75; }
 #headline_results_section .section-heading, #impact_map_section .section-heading,
 #projects_section .section-heading,
 #accountability_section .section-heading { margin-left: 0; }
-#headline_results_section { background: var(--sr-green-dark); }
-#headline_results_section .section-heading h2 { color: var(--sr-paper); }
-#headline_results_section .section-eyebrow { color: var(--sr-mint); }
+#headline_results_section, #projects_section { background: var(--sr-green-dark); }
+#headline_results_section .section-heading h2,
+#projects_section .section-heading h2 { color: var(--sr-paper); }
 #headline_results_section #headline_results_as_of { color: var(--sr-mint) !important; }
 .facts-grid--programs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fact-card { min-height: 150px; }
@@ -731,23 +746,27 @@ main p { line-height: 1.75; }
 #status { background: white; margin: 0; padding: 0 28px 8px; }
 #status:empty { padding: 0; }
 .map-canvas { border: 0; border-radius: 0; height: 410px; }
-#projects_section, #accountability_section { background: #fff; }
+#accountability_section { background: #fff; }
 #projects_section {
-    --impact-gutter: max(24px, calc((100vw - 1180px) / 2));
+    --impact-carousel-gutter: clamp(22px, 4vw, 64px);
     padding-inline: 0;
 }
-#projects_section > .section-heading { margin-inline: var(--impact-gutter); }
+#projects_section > .section-heading {
+    padding-inline: var(--impact-carousel-gutter);
+}
+#projects_section > .section-heading h2 { margin: 0; }
 #projects_section > .impact-carousel {
-    background: var(--sr-mint);
     max-width: none;
-    padding: clamp(16px, 3vw, 32px) 0;
+    position: relative;
 }
 .impact-carousel__controls:not([hidden]) {
     align-items: center;
     display: flex;
     gap: 12px;
-    justify-content: flex-end;
-    padding-inline: clamp(22px, 4vw, 64px);
+    inset-inline-end: var(--impact-carousel-gutter);
+    position: absolute;
+    top: 0;
+    z-index: 1;
 }
 .impact-carousel__controls .button {
     background: var(--sr-paper);
@@ -767,14 +786,20 @@ main p { line-height: 1.75; }
     position: relative;
     scroll-snap-type: x mandatory;
 }
-.impact-carousel__track:focus-visible { outline: 2px solid var(--sr-sea); }
+.impact-carousel__track:focus-visible { outline: 2px solid var(--sr-paper); }
 .impact-carousel__slide {
     flex: 0 0 100%;
     min-width: 0;
-    padding: 0 clamp(22px, 4vw, 64px) 16px;
+    padding-inline: var(--impact-carousel-gutter);
     scroll-snap-align: start;
 }
-.impact-carousel__slide h3 { margin: 12px 0 18px; }
+.impact-carousel__slide h3 {
+    align-content: center;
+    color: var(--sr-paper);
+    margin: 0 0 14px;
+    min-height: 48px;
+    padding-inline-end: 120px;
+}
 .impact-carousel__slide h4 { font-size: 1.15rem; margin: 0 0 8px; }
 .impact-carousel__slide .project-card img {
     aspect-ratio: 16 / 9;
