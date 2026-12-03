@@ -7,22 +7,22 @@ const inquiryTypes = new Set([
     'other'
 ]);
 
-const countryOptions = new Set([
+const COUNTRY_OPTIONS = [
     'United States',
     'Solomon Islands',
     'Australia',
     'Canada',
     'New Zealand',
     'United Kingdom'
-]);
+];
 
-const pillars = {
+const PILLAR_OPTIONS = {
     education: 'Education',
     basic_needs: 'Basic human needs',
     job_creation: 'Job creation'
 };
 
-const supportTypes = {
+const SUPPORT_TYPE_OPTIONS = {
     funding: 'Funding',
     student_projects: 'Student projects',
     mentoring: 'Mentoring',
@@ -30,7 +30,7 @@ const supportTypes = {
     in_kind: 'In-kind support'
 };
 
-const givingRanges = new Set([
+const GIVING_RANGE_OPTIONS = [
     'Under $100',
     '$100–$499',
     '$500–$999',
@@ -38,7 +38,7 @@ const givingRanges = new Set([
     '$5,000–$9,999',
     '$10,000 or more',
     'Prefer not to say'
-]);
+];
 
 class InquiryValidationError extends Error {
     constructor(fields) {
@@ -84,17 +84,17 @@ function validateInquiry(payload = {}) {
     let country = countryInput;
     if (countryInput === 'other') {
         country = required('otherCountry', 'Country');
-    } else if (countryInput && !countryOptions.has(countryInput)) {
+    } else if (countryInput && !COUNTRY_OPTIONS.includes(countryInput)) {
         fields.country = 'Choose a valid country.';
     }
 
     const pillar = required('pillarOfInterest', 'Pillar of interest');
-    if (pillar && !Object.hasOwn(pillars, pillar)) {
+    if (pillar && !Object.hasOwn(PILLAR_OPTIONS, pillar)) {
         fields.pillarOfInterest = 'Choose a valid pillar.';
     }
 
     const supportType = required('supportType', 'Type of support');
-    if (supportType && !Object.hasOwn(supportTypes, supportType)) {
+    if (supportType && !Object.hasOwn(SUPPORT_TYPE_OPTIONS, supportType)) {
         fields.supportType = 'Choose a valid type of support.';
     }
 
@@ -117,7 +117,7 @@ function validateInquiry(payload = {}) {
     }
 
     const givingRange = text(payload.givingRange);
-    if (['donor', 'funder'].includes(inquiryType) && !givingRanges.has(givingRange)) {
+    if (['donor', 'funder'].includes(inquiryType) && !GIVING_RANGE_OPTIONS.includes(givingRange)) {
         fields.givingRange = 'Choose a giving range.';
     }
 
@@ -136,8 +136,10 @@ function validateInquiry(payload = {}) {
         organizationRole: showsOrganization ? organizationRole || null : null,
         country,
         stateProvince: text(payload.stateProvince) || null,
-        pillarName: pillars[pillar],
-        supportTypeName: supportTypes[supportType],
+        pillarCode: pillar,
+        pillarName: PILLAR_OPTIONS[pillar],
+        supportTypeCode: supportType,
+        supportTypeName: SUPPORT_TYPE_OPTIONS[supportType],
         message,
         contactConsent,
         givingRange: ['donor', 'funder'].includes(inquiryType) ? givingRange : null,
@@ -148,22 +150,37 @@ function validateInquiry(payload = {}) {
     };
 }
 
+async function ensureInquiryReferences(trx, pillarCode, supportTypeCode) {
+    if (!Object.hasOwn(PILLAR_OPTIONS, pillarCode) || !Object.hasOwn(SUPPORT_TYPE_OPTIONS, supportTypeCode)) {
+        throw new InquiryReferenceDataError('Inquiry reference data has not been configured.');
+    }
+
+    const ensureRow = async (table, idColumn, valueColumn, value) => {
+        let row = await trx(table).select(idColumn).where({ [valueColumn]: value }).first();
+        if (row) return row[idColumn];
+        try {
+            [row] = await trx(table).insert({ [valueColumn]: value }).returning(idColumn);
+            return row[idColumn];
+        } catch (error) {
+            // A concurrent submission may have inserted the canonical value
+            // between the lookup and insert. Re-read it after a unique clash.
+            if (error.code !== '23505') throw error;
+            row = await trx(table).select(idColumn).where({ [valueColumn]: value }).first();
+            if (row) return row[idColumn];
+            throw error;
+        }
+    };
+
+    const pillarId = await ensureRow('pillars', 'pillar_id', 'pillar_name', PILLAR_OPTIONS[pillarCode]);
+    const supportTypeId = await ensureRow('support_type', 'support_type_id', 'support_type', SUPPORT_TYPE_OPTIONS[supportTypeCode]);
+    return { pillarId, supportTypeId };
+}
+
 async function createInquiry(db, payload) {
     const inquiry = validateInquiry(payload);
 
     return db.transaction(async (trx) => {
-        const pillar = await trx('pillars')
-            .select('pillar_id')
-            .where({ pillar_name: inquiry.pillarName })
-            .first();
-        const supportType = await trx('support_type')
-            .select('support_type_id')
-            .where({ support_type: inquiry.supportTypeName })
-            .first();
-
-        if (!pillar || !supportType) {
-            throw new InquiryReferenceDataError('Inquiry reference data has not been configured.');
-        }
+        const { pillarId, supportTypeId } = await ensureInquiryReferences(trx, inquiry.pillarCode, inquiry.supportTypeCode);
 
         const contactValues = {
             contact_first_name: inquiry.firstName,
@@ -206,11 +223,11 @@ async function createInquiry(db, payload) {
         });
         await trx('inquiry_pillar').insert({
             inquiry_id: createdInquiry.inquiry_id,
-            pillar_id: pillar.pillar_id
+            pillar_id: pillarId
         });
         await trx('inquiry_support').insert({
             inquiry_id: createdInquiry.inquiry_id,
-            support_type_id: supportType.support_type_id
+            support_type_id: supportTypeId
         });
 
         return { inquiryId: String(createdInquiry.inquiry_id) };
@@ -219,6 +236,11 @@ async function createInquiry(db, payload) {
 
 module.exports = {
     createInquiry,
+    ensureInquiryReferences,
+    COUNTRY_OPTIONS,
+    PILLAR_OPTIONS,
+    SUPPORT_TYPE_OPTIONS,
+    GIVING_RANGE_OPTIONS,
     InquiryValidationError,
     InquiryReferenceDataError
 };
