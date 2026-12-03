@@ -13,12 +13,12 @@
     <%- include('../partials/header.ejs') %>
     <main id="main-content" class="admin-main" tabindex="-1">
         <section class="admin-login-card" aria-labelledby="admin-login-heading">
-            <p class="section-eyebrow">Staff workspace</p>
+            <p class="section-eyebrow"><%= typeof workspace === 'undefined' ? 'Staff workspace' : workspace %></p>
             <h1 id="admin-login-heading">Sign in to continue</h1>
-            <p>Use your SR&amp;C staff account. AWS sign-in handles your password and MFA.</p>
+            <p>Sign in with your SR&amp;C staff account through AWS.</p>
             <% if (loginError) { %><p class="admin-notice admin-notice--error" role="alert"><%= loginError %></p><% } %>
             <% if (signInConfigured) { %>
-                <a class="button button--primary" href="/admin/auth/login">Continue with AWS sign-in</a>
+                <a class="button button--primary" href="<%= typeof signInUrl === 'undefined' ? '/admin/auth/login' : signInUrl %>">Continue with AWS sign-in</a>
             <% } else { %>
                 <p class="admin-notice">Admin sign-in is waiting for the AWS Cognito settings in the server environment.</p>
             <% } %>

@@ -52,7 +52,8 @@ module.exports = function createAuth(db, env) {
       const target = new URL(value, origin);
       if (target.origin !== origin ||
           (target.pathname !== prefix && !target.pathname.startsWith(prefix + '/'))) return null;
-      return target.pathname + target.search + target.hash;
+      const pathname = target.pathname === prefix ? prefix + '/' : target.pathname;
+      return pathname + target.search + target.hash;
     } catch {
       return null;
     }
@@ -124,8 +125,21 @@ module.exports = function createAuth(db, env) {
     const maxAge = kind === 'field' ? 90 * DAY : 8 * 60 * 60_000;
     const sessionName = options.sessionName || 'srca.' + kind;
     const callback = origin + prefix + '/auth/callback';
+    const renderFieldSignIn = (res, returnTo, loginError = '') =>
+      res.set('Cache-Control', 'no-store').render('admin/login.ejs', {
+        loginError,
+        signInConfigured: true,
+        workspace: 'Field workspace',
+        signInUrl: prefix + '/auth/login?returnTo=' + encodeURIComponent(returnTo),
+      });
     router.use(sessions(prefix, sessionName));
-    router.get('/login', async (req, res) => {
+    if (kind === 'field') {
+      router.get('/login', (req, res) => {
+        const returnTo = safeReturnTo(req.query.returnTo, prefix) || prefix + '/';
+        return renderFieldSignIn(res, returnTo);
+      });
+    }
+    router.get(kind === 'field' ? '/auth/login' : '/login', async (req, res) => {
       await wrap('regenerate', req);
       const state = random();
       const verifier = random();
@@ -151,24 +165,38 @@ module.exports = function createAuth(db, env) {
       const flow = req.session.oauth;
       const { state, code } = req.query;
       if (!flow || !stateMatches(state, flow.state) || typeof code !== 'string') {
+        if (kind === 'field') {
+          return renderFieldSignIn(res.status(400), prefix + '/', 'Sign-in could not be verified. Start again below.');
+        }
         return res.status(400).send('Sign-in could not be verified. Start again from the sign-in link.');
       }
+      const returnTo = safeReturnTo(flow.returnTo, prefix) || prefix + '/';
       await wrap('regenerate', req);
       const tokens = await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: callback, code_verifier: flow.verifier });
-      if (!tokens?.refresh_token) return res.status(401).send('Sign-in expired. Please try again.');
+      if (!tokens?.refresh_token) {
+        if (kind === 'field') {
+          return renderFieldSignIn(res.status(401), returnTo, 'AWS sign-in could not be completed. Please try again.');
+        }
+        return res.status(401).send('Sign-in expired. Please try again.');
+      }
       const info = await fetch(provider + '/oauth2/userInfo', {
         headers: { Authorization: 'Bearer ' + tokens.access_token }, signal: AbortSignal.timeout(12_000),
       });
       if (!info.ok) return res.sendStatus(401);
       const staff = await staffMember((await info.json()).sub, kind);
-      if (!staff) return res.sendStatus(403);
+      if (!staff) {
+        if (kind === 'field') {
+          return renderFieldSignIn(res.status(403), returnTo, 'Your account does not have field access. Contact your administrator.');
+        }
+        return res.sendStatus(403);
+      }
       req.session.identity = {
         subject: staff.subject, kind, refreshToken: tokens.refresh_token,
         accessUntil: Date.now() + Math.max(1, tokens.expires_in - 30) * 1000,
       };
       req.session.cookie.maxAge = maxAge;
       await wrap('save', req);
-      res.redirect(safeReturnTo(flow.returnTo, prefix) || prefix + '/');
+      res.redirect(returnTo);
     });
     return async (req, res, next) => {
       const identity = req.session.identity;
