@@ -1975,6 +1975,15 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
                 .orderBy('field_key');
         }
 
+        await Promise.all(fields.filter(field => field.content_type === 'image').map(async field => {
+            if (!field.photo_id) return;
+            try {
+                field.previewUrl = await getPhotoUrl(db, field.photo_id);
+            } catch (error) {
+                console.error(`Unable to resolve editor image ${field.field_key}:`, error.message);
+            }
+        }));
+
         // Load gallery independently so S3 errors do not
         // prevent the page editor from loading.
         let gallery = [];
@@ -2016,6 +2025,15 @@ app.post(
 
         try {
             const result = await db.transaction(async (trx) => {
+                const unexpectedBodyKeys = Object.keys(req.body || {}).filter(
+                    key => !['_csrf', 'fields', 'photos'].includes(key)
+                );
+                if (unexpectedBodyKeys.length) {
+                    const error = new Error('Unexpected form fields.');
+                    error.status = 400;
+                    throw error;
+                }
+
                 // Lock the page to serialize revision creation.
                 const page = await trx('pages')
                     .where('page_name', pageName)
@@ -2047,13 +2065,26 @@ app.post(
                     );
 
                 const submitted = req.body?.fields;
+                const submittedPhotos = req.body?.photos ?? {};
 
                 if (
                     !submitted ||
                     typeof submitted !== 'object' ||
-                    Array.isArray(submitted)
+                    Array.isArray(submitted) ||
+                    Object.getPrototypeOf(submitted) !== Object.prototype
                 ) {
                     const error = new Error('Invalid form submission.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                if (
+                    !submittedPhotos ||
+                    typeof submittedPhotos !== 'object' ||
+                    Array.isArray(submittedPhotos) ||
+                    Object.getPrototypeOf(submittedPhotos) !== Object.prototype
+                ) {
+                    const error = new Error('Invalid photo selection.');
                     error.status = 400;
                     throw error;
                 }
@@ -2071,6 +2102,50 @@ app.post(
                     const error = new Error('Unexpected content fields.');
                     error.status = 400;
                     throw error;
+                }
+
+                const imageFields = new Map(publishedFields
+                    .filter(field => field.content_type === 'image')
+                    .map(field => [field.field_key, field]));
+                const photoKeys = Object.keys(submittedPhotos);
+                if (photoKeys.some(key => !imageFields.has(key))) {
+                    const error = new Error('Photo selections must match image fields on this page.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const photoIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                const selectedPhotoIds = [];
+                for (const [fieldKey, photoId] of Object.entries(submittedPhotos)) {
+                    if (typeof photoId !== 'string' || (photoId !== '' && !photoIdPattern.test(photoId))) {
+                        const error = new Error(`Invalid photo selection: ${fieldKey}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                    if (photoId) selectedPhotoIds.push(photoId);
+                }
+
+                // Image content_value is legacy fallback metadata. It is not an
+                // editor-controlled URL; image replacements are stored by photo_id.
+                for (const field of imageFields.values()) {
+                    if (submitted[field.field_key] !== String(field.content_value ?? '')) {
+                        const error = new Error(`Image URLs cannot be entered manually: ${field.field_key}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                }
+
+                let selectedPhotoIdSet = new Set();
+                if (selectedPhotoIds.length) {
+                    const photos = await trx('photo_library')
+                        .whereIn('photo_id', [...new Set(selectedPhotoIds)])
+                        .select('photo_id');
+                    selectedPhotoIdSet = new Set(photos.map(photo => String(photo.photo_id).toLowerCase()));
+                    if (selectedPhotoIds.some(photoId => !selectedPhotoIdSet.has(photoId.toLowerCase()))) {
+                        const error = new Error('One or more selected photos are no longer available. Reload the photo library and try again.');
+                        error.status = 400;
+                        throw error;
+                    }
                 }
 
                 // Require every field to be present.
@@ -2105,53 +2180,27 @@ app.post(
                     })
                     .returning('revision_id');
 
-// Validate submitted content before saving.
-for (const field of publishedFields) {
-    const value = submitted[field.field_key];
-
-    if (value.length > 10000) {
-        const error = new Error(
-            `Content is too long: ${field.field_key}`
-        );
-        error.status = 400;
-        throw error;
-    }
-
-    if (field.content_type === 'image' && value.trim()) {
-        let imageUrl;
-
-        try {
-            imageUrl = new URL(value);
-        } catch {
-            const error = new Error(
-                `Invalid image URL: ${field.field_key}`
-            );
-            error.status = 400;
-            throw error;
-        }
-
-        if (
-            imageUrl.protocol !== 'https:' ||
-            !imageUrl.hostname ||
-            imageUrl.username ||
-            imageUrl.password
-        ) {
-            const error = new Error(
-                `Images must use valid HTTPS URLs: ${field.field_key}`
-            );
-            error.status = 400;
-            throw error;
-        }
-    }
-};
+                // Validate submitted content before saving.
+                for (const field of publishedFields) {
+                    const value = submitted[field.field_key];
+                    if (value.length > 10000) {
+                        const error = new Error(`Content is too long: ${field.field_key}`);
+                        error.status = 400;
+                        throw error;
+                    }
+                }
 
                 // Preserve the field metadata and image references.
                 const newFields = publishedFields.map(field => ({
                     revision_id: revision.revision_id,
                     field_key: field.field_key,
                     content_type: field.content_type,
-                    content_value: submitted[field.field_key],
-                    photo_id: field.photo_id
+                    content_value: field.content_type === 'image'
+                        ? field.content_value
+                        : submitted[field.field_key],
+                    photo_id: field.content_type === 'image'
+                        ? (submittedPhotos[field.field_key] || field.photo_id)
+                        : field.photo_id
                 }));
 
                 await trx('page_content').insert(newFields);

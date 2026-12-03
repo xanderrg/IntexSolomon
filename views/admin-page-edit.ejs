@@ -27,7 +27,7 @@
             </h1>
 
             <p>
-                Review the content currently published on this page. Inline editing and draft publication controls are still being built.
+                Edit the published page content and save a draft for review before publication.
             </p>
 
             <p class="admin-role-note">
@@ -102,11 +102,11 @@
                 <!-- Current Image Preview -->
                 <img
                     id="preview-<%= field.content_id %>"
-                    src="<%= field.content_value || '' %>"
+                    src="<%= field.previewUrl || field.content_value || '' %>"
                     alt="Current page image"
                     loading="lazy"
                     class="cms-image-preview"
-                    <% if (!field.content_value) { %>hidden<% } %>
+                    <% if (!field.previewUrl && !field.content_value) { %>hidden<% } %>
                 >
 
                     <!-- S3 photo selection -->
@@ -116,7 +116,7 @@
                         type="hidden"
                         name="photos[<%= field.field_key %>]"
                         id="photo-<%= field.content_id %>"
-                        value="<%= field.photo_id || '' %>"
+                        value=""
                     >
 
                     <!-- Preserve the existing image URL until replaced -->
