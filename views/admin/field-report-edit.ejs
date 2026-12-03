@@ -8,9 +8,9 @@
   <style>
     .field-header__inner { justify-content: space-between; }
     .field-header a { color: white; font-weight: 700; }
-    .field-main { width: min(100% - 2rem, 48rem); }
-    .field-readonly { padding: .7rem; border-radius: .6rem; background: var(--sand); }
     .field-help { color: var(--muted); font-size: .9rem; margin-top: .35rem; }
+    #site-map-panel { margin: .5rem 0 1rem; }
+    #site-map-status { margin: .4rem 0; color: var(--muted); }
     .field-photo-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: .75rem; padding: 0; list-style: none; }
     .field-photo-card { padding: .65rem; border: 1px solid var(--line); border-radius: .75rem; background: white; }
     .field-photo-card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:.5rem; margin-bottom:.5rem; }
@@ -48,8 +48,25 @@
       <fieldset>
         <legend>Entry details</legend>
         <p><label>Date <input name="date" type="date" required value="<%= payload.date || '' %>"></label></p>
-        <p><label>Project type <span class="field-readonly"><%= metricType.name %></span></label></p>
-        <p><label>Project or business <span class="field-readonly"><%= report.name %> · <%= report.pillar || 'No pillar' %></span></label></p>
+        <section id="site-picker">
+          <p><label>Project type
+            <select name="projectType" required><option value="">Choose a type</option></select>
+          </label></p>
+          <div id="site-map-panel" hidden>
+            <div id="site-map" aria-label="Map of projects and businesses"></div>
+            <button id="new-project" type="button" hidden>+ New project</button>
+            <button id="new-business" type="button" hidden>+ New business</button>
+            <p id="site-map-status" role="status"></p>
+          </div>
+        </section>
+        <p><label>Project or business
+          <select name="workId" required><option value="">Choose a project or business</option></select>
+        </label></p>
+        <p class="field-help">Choose a site from the map or list. Click the map or drag the pin to update this report’s location.</p>
+        <div class="site-coordinates">
+          <label>Latitude <input id="report-lat" name="lat" type="number" step="any" min="-90" max="90" value="<%= payload.lat ?? '' %>"></label>
+          <label>Longitude <input id="report-lon" name="lon" type="number" step="any" min="-180" max="180" value="<%= payload.lon ?? '' %>"></label>
+        </div>
         <p><label>Entry type
           <select name="entryType" id="entry-type" required>
             <% [['visit','Visit'],['people_served','People served'],['business_metrics','Business metrics'],['story','Story']].forEach(([value,label]) => { %>
@@ -57,11 +74,6 @@
             <% }); %>
           </select>
         </label></p>
-        <div class="site-coordinates">
-          <label>Latitude <input name="lat" type="number" step="any" min="-90" max="90" value="<%= payload.lat ?? '' %>"></label>
-          <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" value="<%= payload.lon ?? '' %>"></label>
-        </div>
-        <p class="field-help">Work assignment and project type stay attached to the original report.</p>
       </fieldset>
       <fieldset>
         <legend>Metrics</legend>
@@ -70,14 +82,7 @@
         <% if (payload.entryType === 'people_served' || payload.schoolRegistrations != null) { %><p><label>School registrations <input name="schoolRegistrations" type="number" min="0" step="1" value="<%= payload.schoolRegistrations ?? '' %>"></label></p><% } %>
         <% if (!hasEmployeeMetric && payload.employees != null) { %><p><label>Employees <input name="employees" type="number" min="0" step="1" value="<%= payload.employees ?? '' %>"></label></p><% } %>
         <% if (!hasRevenueMetric && payload.revenue != null) { %><p><label>Monthly revenue (SBD) <input name="revenue" type="number" min="0" step="any" value="<%= payload.revenue ?? '' %>"></label></p><% } %>
-        <% if (metricType.metrics.length) { %>
-          <h2>Configured metrics</h2>
-          <% metricType.metrics.forEach(metric => { %>
-            <p><label><%= metric.name %>
-              <input type="number" min="0" step="<%= metric.type === 'integer' ? '1' : 'any' %>" data-metric-id="<%= metric.id %>" value="<%= metricValues[metric.id] ?? '' %>">
-            </label></p>
-          <% }); %>
-        <% } %>
+        <div id="configured-metric-fields"></div>
       </fieldset>
       <fieldset>
         <legend>Notes, photos, and consent</legend>
@@ -150,15 +155,65 @@
       <button class="field-consent-remove" type="button" data-remove-consent>Remove consent entry</button>
     </fieldset>
   </template>
-  <script>
+  <script type="application/json" id="field-edit-workspace"><%- JSON.stringify({
+    types: projectTypes, works: workSites,
+    record: { workId: payload.workId, projectType: selectedTypeId, lat: payload.lat ?? null, lon: payload.lon ?? null },
+    metrics: payload.metrics || {},
+  }).replace(/</g, '\\u003c') %></script>
+  <script type="module">
+    import { attachSitePicker } from '/fieldapp/sites.js';
+
     const form = document.getElementById('field-report-edit-form');
+    const workspace = JSON.parse(document.getElementById('field-edit-workspace').textContent);
+    const works = new Map(workspace.works.map(site => [String(site.id), site]));
+    attachSitePicker({
+      profile: { owner: 'admin', preview: true, types: workspace.types, works: workspace.works },
+      record: workspace.record, controls: form.elements, works, locked: false,
+      allowCreate: false, editableLocation: true,
+      latInput: form.elements.lat, lonInput: form.elements.lon,
+    });
     const photoInput = document.getElementById('new-photos');
     const photoStatus = document.getElementById('photo-status');
     const consentList = document.getElementById('consent-list');
     const storyText = document.getElementById('story-text');
     const storyField = document.getElementById('story-field');
     const newPhotoIdsInput = document.getElementById('new-photo-ids-json');
+    const metricFields = document.getElementById('configured-metric-fields');
+    const metricValuesByType = new Map([[String(workspace.record.projectType), workspace.metrics]]);
+    let renderedMetricType = '';
     let newPhotoIds = [];
+
+    function renderConfiguredMetrics() {
+      if (renderedMetricType) {
+        metricValuesByType.set(renderedMetricType, Object.fromEntries(
+          [...metricFields.querySelectorAll('[data-metric-id]')].map(input => [input.dataset.metricId, input.value])
+        ));
+      }
+      const typeId = form.elements.projectType.value;
+      const type = workspace.types.find(item => String(item.id) === String(typeId));
+      const definitions = type?.metrics || [];
+      const values = metricValuesByType.get(String(typeId)) || {};
+      metricFields.replaceChildren();
+      if (definitions.length) {
+        const heading = document.createElement('h2');
+        heading.textContent = 'Project metrics';
+        metricFields.append(heading);
+      }
+      for (const metric of definitions) {
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = metric.type === 'integer' ? '1' : 'any';
+        input.dataset.metricId = metric.id;
+        input.value = values[metric.id] ?? '';
+        const label = document.createElement('label');
+        label.append(metric.name + ' ', input);
+        const row = document.createElement('p');
+        row.append(label);
+        metricFields.append(row);
+      }
+      renderedMetricType = String(typeId);
+    }
 
     async function compressPhoto(file) {
       if (file.size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MB.');
@@ -247,6 +302,8 @@
       }
     });
     document.querySelectorAll('.keep-photo').forEach(input => input.addEventListener('change', updateContentChoices));
+    form.elements.projectType.addEventListener('input', renderConfiguredMetrics);
+    form.elements.workId.addEventListener('input', renderConfiguredMetrics);
     document.getElementById('entry-type').addEventListener('change', updateStoryField);
     storyText.addEventListener('input', updateContentChoices);
     document.getElementById('add-consent').addEventListener('click', addConsent);
@@ -297,6 +354,7 @@
       card.querySelectorAll('[data-remove-consent]').forEach(button => button.addEventListener('click', () => card.remove()));
     });
     updateStoryField();
+    renderConfiguredMetrics();
     updateConsentFields();
     updateContentChoices();
   </script>
