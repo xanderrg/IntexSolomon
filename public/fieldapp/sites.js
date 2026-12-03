@@ -20,7 +20,8 @@ function loadLeaflet() {
   return leaflet;
 }
 
-export function attachSitePicker({ profile, record, controls, works, locked, onNewSite }) {
+export function attachSitePicker({ profile, record, controls, works, locked, onNewSite,
+  allowCreate = true, editableLocation = false, latInput, lonInput }) {
   const type = controls.projectType;
   const selection = controls.workId;
   const editor = $('#site-editor');
@@ -29,8 +30,8 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   const newProject = $('#new-project');
   const save = $('#save-site');
   const cancel = $('#cancel-site');
-  const lat = $('#site-lat');
-  const lon = $('#site-lon');
+  const lat = latInput || $('#site-lat');
+  const lon = lonInput || $('#site-lon');
   const name = $('#site-name');
   const description = $('#site-description');
   const editorStatus = $('#site-editor-status');
@@ -40,6 +41,15 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   let requestId;
   let position = record.lat == null ? null : [record.lat, record.lon];
   let saving = false;
+  const fitMapToWorkArea = () => {
+    if (editableLocation && position &&
+        (position[0] < bounds[0][0] || position[0] > bounds[1][0] ||
+          position[1] < bounds[0][1] || position[1] > bounds[1][1])) {
+      map.setView(position, 12);
+    } else {
+      map.fitBounds(bounds);
+    }
+  };
 
   $('#site-picker').hidden = false;
   type.required = true;
@@ -48,6 +58,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   type.disabled = locked;
 
   function showPlacement(point) {
+    if (editableLocation) position = [point[0], ((point[1] + 180) % 360 + 360) % 360 - 180];
     lat.value = Number(point[0].toFixed(6));
     // Leaflet repeats the world horizontally. Keep the pin on the visible copy
     // and save the equivalent longitude in the range accepted by the API.
@@ -56,7 +67,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (!map) return;
     if (placement) placement.setLatLng(point);
     else {
-      placement = L.marker(point, { draggable: true, title: 'New site location' }).addTo(map);
+      placement = L.marker(point, { draggable: true, title: editableLocation ? 'Report location' : 'New site location' }).addTo(map);
       placement.on('dragend', () => {
         const { lat, lng } = placement.getLatLng();
         showPlacement([lat, lng]);
@@ -83,7 +94,16 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         pin.openTooltip();
       }
     }
-    if (position) {
+    if (position && editableLocation) {
+      if (placement) placement.setLatLng(position);
+      else {
+        placement = L.marker(position, { draggable: true, title: 'Report location' }).addTo(map);
+        placement.on('dragend', () => {
+          const { lat, lng } = placement.getLatLng();
+          showPlacement([lat, lng]);
+        });
+      }
+    } else if (position) {
       if (!locationDot) locationDot = L.circleMarker(position, {
         radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
       }).addTo(map).bindTooltip('Your location');
@@ -97,15 +117,21 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       L = await loadLeaflet();
       if (map || !type.value) return;
       map = L.map('site-map').setView(center, 6);
-      map.fitBounds(bounds);
+      fitMapToWorkArea();
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
       pins = L.layerGroup().addTo(map);
       map.on('click', event => {
-        if (!editor.hidden && !saving) showPlacement([event.latlng.lat, event.latlng.lng]);
+        if (editableLocation && !saving) {
+          position = [event.latlng.lat, event.latlng.lng];
+          showPlacement(position);
+        } else if (editor && !editor.hidden && !saving) showPlacement([event.latlng.lat, event.latlng.lng]);
       });
-      if (!editor.hidden && lat.value && lon.value) showPlacement([Number(lat.value), Number(lon.value)]);
+      if ((editableLocation || (editor && !editor.hidden)) && lat.value && lon.value) {
+        position = [Number(lat.value), Number(lon.value)];
+        showPlacement(position);
+      }
       notice.textContent = '';
       draw();
     } catch {
@@ -114,19 +140,21 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   }
 
   function closeEditor() {
-    editor.hidden = true;
+    if (editor) editor.hidden = true;
     if (placement) placement.remove();
     placement = null;
     requestId = null;
-    name.value = description.value = lat.value = lon.value = '';
-    editorStatus.textContent = '';
+    if (name) name.value = '';
+    if (description) description.value = '';
+    if (!editableLocation) lat.value = lon.value = '';
+    if (editorStatus) editorStatus.textContent = '';
   }
 
   function refresh(preferred = selection.value) {
     $('#site-map-panel').hidden = !type.value;
-    const canCreate = !locked && type.value && type.value !== 'unclassified';
-    newBusiness.hidden = !canCreate || !creatingBusiness();
-    newProject.hidden = !canCreate || creatingBusiness();
+    const canCreate = allowCreate && !locked && type.value && type.value !== 'unclassified';
+    if (newBusiness) newBusiness.hidden = !canCreate || !creatingBusiness();
+    if (newProject) newProject.hidden = !canCreate || creatingBusiness();
     selection.replaceChildren(new Option('Choose a site', ''));
     for (const site of works.values()) {
       if (site.project_type_id === type.value && (!locked || site.id === record.workId)) {
@@ -137,7 +165,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     void showMap();
     if (map && type.value) {
       map.invalidateSize();
-      map.fitBounds(bounds);
+      fitMapToWorkArea();
       draw();
     }
   }
@@ -149,6 +177,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (map && site?.lat != null && site?.lon != null) map.panInside([site.lat, site.lon]);
   });
   function openEditor() {
+    if (!editor || !allowCreate) return;
     if (!navigator.onLine && !profile.preview) {
       notice.textContent = 'Connect to the internet to create a site.';
       return;
@@ -170,22 +199,22 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     }
     name.focus();
   }
-  newProject.onclick = openEditor;
-  newBusiness.onclick = openEditor;
-  cancel.onclick = () => {
+  if (newProject) newProject.onclick = openEditor;
+  if (newBusiness) newBusiness.onclick = openEditor;
+  if (cancel) cancel.onclick = () => {
     closeEditor();
     (creatingBusiness() ? newBusiness : newProject).focus();
   };
-  editor.addEventListener('keydown', event => {
+  editor?.addEventListener('keydown', event => {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
   });
-  editor.addEventListener('input', event => event.stopPropagation());
-  for (const input of [lat, lon]) input.addEventListener('change', () => {
+  editor?.addEventListener('input', event => event.stopPropagation());
+  for (const input of [lat, lon].filter(Boolean)) input.addEventListener('change', () => {
     if (lat.value && lon.value && lat.validity.valid && lon.validity.valid) {
       showPlacement([Number(lat.value), Number(lon.value)]);
     }
   });
-  save.onclick = async () => {
+  if (save) save.onclick = async () => {
     if (saving) return;
     if (!name.value.trim() || !lat.value || !lon.value || !lat.validity.valid || !lon.validity.valid) {
       editorStatus.textContent = 'Enter a name and choose a valid location.';
@@ -240,7 +269,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   refresh(record.workId);
   return point => {
     position = point;
-    if (!editor.hidden && !lat.value && !lon.value) {
+    if (editableLocation) {
+      showPlacement(point);
+    } else if (editor && !editor.hidden && !lat.value && !lon.value) {
       showPlacement(point);
       map?.setView(point, 15);
     }
