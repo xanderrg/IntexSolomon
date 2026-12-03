@@ -167,7 +167,13 @@ module.exports = function createAuth(db, env) {
       const { state, code } = req.query;
       if (!flow || !stateMatches(state, flow.state) || typeof code !== 'string') {
         if (kind === 'field') {
-          return renderFieldSignIn(res.status(400), prefix + '/', 'Sign-in could not be verified. Start again below.');
+          const reason = !flow ? 'session_missing' : !stateMatches(state, flow.state)
+            ? 'state_mismatch' : 'authorization_code_missing';
+          console.warn('Field sign-in callback rejected:', reason);
+          const message = reason === 'authorization_code_missing'
+            ? 'AWS did not complete sign-in. Please start again below.'
+            : 'This sign-in session could not be verified. Start again below in this tab.';
+          return renderFieldSignIn(res.status(400), prefix + '/', message);
         }
         return res.status(400).send('Sign-in could not be verified. Start again from the sign-in link.');
       }
