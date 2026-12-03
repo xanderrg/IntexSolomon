@@ -13,6 +13,14 @@
 <body>
     <%- include('partials/header.ejs') %>
 
+    <% if (typeof isDraftPreview !== 'undefined' && isDraftPreview) { %>
+        <aside class="cms-preview-banner" role="status">
+            <strong>Draft preview · version <%= previewRevision.version_num %></strong>
+            <span>This preview is private and is not yet published.</span>
+            <a href="/admin/pages/<%= encodeURIComponent(previewPageName) %>">Return to editor</a>
+        </aside>
+    <% } %>
+
     <% const cms = (key, fallback = '') =>
         typeof content !== 'undefined' && content && typeof content[key] === 'string'
             ? content[key]

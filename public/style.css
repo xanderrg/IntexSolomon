@@ -1132,3 +1132,32 @@ main:focus { outline: none; }
 .cms-image-preview[hidden] {
     display: none;
 }
+
+.cms-draft-actions {
+    align-items: center;
+    border: 1px solid var(--sr-line);
+    border-radius: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+    margin: 20px 0;
+    padding: 16px;
+}
+
+.cms-draft-actions p,
+.cms-draft-actions form { margin: 0; }
+
+.cms-preview-banner {
+    align-items: center;
+    background: #fff4d6;
+    border-bottom: 1px solid #dfbf68;
+    color: #28302d;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    justify-content: center;
+    padding: 12px 20px;
+}
+
+.cms-preview-banner a { font-weight: 700; }
