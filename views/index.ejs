@@ -51,22 +51,23 @@
         <div id="home_about_section">
             <section id="legal_status_section" aria-labelledby="legal_status_main_heading">
                 <div class="section-heading">
-                    <p class="section-eyebrow"><%= cms('home.legal_eyebrow', 'About the organization') %></p>
-                    <h2 id="legal_status_main_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
+                    <p class="section-eyebrow" data-cms-field="home.legal_eyebrow"><%= cms('home.legal_eyebrow', 'About the organization') %></p>
+                    <h2 id="legal_status_main_heading" data-cms-field="home.legal_heading"><%= cms('home.legal_heading', 'Solomon Rise & Care') %></h2>
                 </div>
                 <p id="legal_status_text" class="dynamic-data" data-dynamic-field="organization.legal_status"><%= cms('organization.legal_status', 'Solomon Rise & Care is a charitable organization established in Solomon Islands in 2025, working alongside families through education, essential support, and local employment. [PLACEHOLDER: Add official registration details after they are confirmed.]') %></p>
                 <a id="legal_status_accountability_link" href="#accountability_section">View transparency information <span aria-hidden="true">→</span></a>
             </section>
 
+            <!-- ABOUT: the organization overview is followed by its story and founder information. -->
             <section id="our_story_section" aria-labelledby="our_story_main_heading">
                 <div class="our-story-copy">
                   <div class="section-heading">
-                    <p class="section-eyebrow"><%= cms('home.story_eyebrow', 'About SR&C') %></p>
-                    <h2 id="our_story_main_heading"><%= cms('home.story_heading', 'Our story') %></h2>
+                    <p class="section-eyebrow" data-cms-field="home.story_eyebrow"><%= cms('home.story_eyebrow', 'About SR&C') %></p>
+                    <h2 id="our_story_main_heading" data-cms-field="home.story_heading"><%= cms('home.story_heading', 'Our story') %></h2>
                   </div>
                   <p id="our_story_text" class="dynamic-data" data-dynamic-field="organization.about"><%= cms('organization.about', 'Solomon Rise & Care Association is a charitable organization established in 2025 in Solomon Islands. Founded by a couple serving a mission there, SR&C is run by a local team based in Honiara. Local Church leaders, Relief Society sisters, and ministering visits help identify families most in need. SR&C serves members of The Church of Jesus Christ of Latter-day Saints and, when Church leaders direct, others in the community.') %></p>
                 </div>
-                <img class="our-story-image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
+                <img class="our-story-image" data-cms-field="home.story_image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="Lush tropical landscape" loading="lazy">
             </section>
 
             <section id="home_founders_section" aria-labelledby="home_founders_heading">
