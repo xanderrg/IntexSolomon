@@ -7,6 +7,7 @@ const { siteDetails, getTypes, getSetup, createBusiness, createProject, saveVisi
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const types = ['visit', 'people_served', 'business_metrics', 'story'];
+const inSolomonBounds = (lat, lon) => lat >= -12.7 && lat <= -5 && lon >= 154.5 && lon <= 167.2;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024, files: 1, fields: 0 } });
 
 function validate(value) {
@@ -97,17 +98,19 @@ module.exports = function createRoutes(db, auth) {
   });
 
   field.post('/api/businesses', auth.sameOrigin, correctOwner, async (req, res) => {
-    const { id, name, lat, lon } = req.body || {};
+    const { id, name, projectType, lat, lon } = req.body || {};
     if (!uuid(id) || typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
-        !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+        typeof projectType !== 'string' || !/^[1-9][0-9]{0,18}$/.test(projectType) ||
+        BigInt(projectType) > 9223372036854775807n ||
+        !Number.isFinite(lat) || !Number.isFinite(lon) || !inSolomonBounds(lat, lon)) {
       return res.sendStatus(422);
     }
     try {
-      const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
+      const site = await createBusiness(db, req.staff, { id, name: name.trim(), projectType, lat, lon });
       if (!site) return res.sendStatus(409);
       return res.status(201).json(site);
     } catch (error) {
-      if (error.code === 'field_business_pillar_missing') return res.status(503).json({ error: error.code });
+      if (error.code === 'field_business_type_invalid') return res.status(422).json({ error: error.code });
       if (error.code === '23505') return res.status(409).json({ error: 'field_business_conflict' });
       throw error;
     }
@@ -119,7 +122,7 @@ module.exports = function createRoutes(db, auth) {
         typeof description !== 'string' || description.trim().length > 3000 ||
         typeof projectType !== 'string' || !/^[1-9][0-9]{0,18}$/.test(projectType) ||
         BigInt(projectType) > 9223372036854775807n ||
-        !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+        !Number.isFinite(lat) || !Number.isFinite(lon) || !inSolomonBounds(lat, lon)) {
       return res.sendStatus(422);
     }
     const site = await createProject(db, req.staff, {

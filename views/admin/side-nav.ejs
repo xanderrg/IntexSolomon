@@ -5,6 +5,7 @@
   </div>
   <nav>
     <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
+    <a class="<%= activePage === 'project-catalog' ? 'is-active' : '' %>" href="/admin/project-catalog">Projects &amp; businesses</a>
     <% if (String(currentRole).toLowerCase() === 'admin') { %>
       <a class="<%= activePage === 'employees' ? 'is-active' : '' %>" href="/admin/employees">Employees</a>
     <% } %>

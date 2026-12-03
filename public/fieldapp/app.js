@@ -591,14 +591,22 @@ async function initializeForm() {
   // Capture coordinates once per entry and persist them with the draft.
   // The browser may ask for permission. Reopened drafts keep a prior location fix.
   let locating = false;
+  let locationOutsideSolomon = false;
   function captureLocation() {
-    if (locating || record.lat !== null || queued) return;
+    if (locating || locationOutsideSolomon || record.lat !== null || queued) return;
     const output = $('#gps-status');
     if (!navigator.geolocation) { output.textContent = 'Location is unavailable in this browser.'; return; }
     locating = true;
     output.textContent = 'Capturing location…';
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       locating = false;
+      const inSolomonIslands = coords.latitude >= -12.7 && coords.latitude <= -5.0 &&
+        coords.longitude >= 154.5 && coords.longitude <= 167.2;
+      if (!inSolomonIslands) {
+        locationOutsideSolomon = true;
+        output.textContent = 'Outside Solomon Islands. The map is centered there; tap the map to set this report location.';
+        return;
+      }
       record.lat = coords.latitude;
       record.lon = coords.longitude;
       updateMapLocation([record.lat, record.lon]);
@@ -648,8 +656,10 @@ async function initializeForm() {
     if (addingPhoto || record.lat === null) {
       message.textContent = addingPhoto
         ? 'Wait while the photos are prepared.'
-        : 'Waiting for location. Your draft can be reopened until a location is available.';
-      if (!addingPhoto) captureLocation();
+        : locationOutsideSolomon
+          ? 'Tap the map over Solomon Islands to choose the report location.'
+          : 'Waiting for location. Your draft can be reopened until a location is available.';
+      if (!addingPhoto && !locationOutsideSolomon) captureLocation();
       return;
     }
     const item = snapshot();

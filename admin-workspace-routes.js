@@ -20,6 +20,195 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
   const base = (req, activePage) => ({ currentEmployee: req.employee,
     currentRole: role(req).replace(/^./, c => c.toUpperCase()), activePage, csrfToken: csrfToken(req) });
   const render = (res, view, data) => res.render(view, data);
+  const pillarOrder = ['Education', 'Job Creation', 'Basic Human Needs'];
+  const today = () => new Date().toISOString().slice(0, 10);
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+  const inSolomonBounds = (lat, lon) => lat >= -12.7 && lat <= -5 && lon >= 154.5 && lon <= 167.2;
+  const renderProjectCatalog = async (req, res, options = {}) => {
+    const activePillar = pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education';
+    const [types, projectCounts, businessCounts, metricValues, jobCounts] = await Promise.all([
+      db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
+        .leftJoin('project_metrics as pm', 'pm.project_type_id', 't.project_type_id')
+        .leftJoin('metric_type as mt', 'mt.metric_id', 'pm.metric_id')
+        .select('t.project_type_id', 't.project_type_name', 't.project_type_description', 't.date_created', 'p.pillar_name')
+        .select(db.raw("COALESCE(jsonb_agg(jsonb_build_object('id', mt.metric_id::text, 'name', mt.metric_type_name) ORDER BY mt.metric_type_name) FILTER (WHERE mt.metric_id IS NOT NULL), '[]'::jsonb) AS metrics"))
+        .groupBy('t.project_type_id', 'p.pillar_name').orderBy('t.project_type_name'),
+      db('projects').select('project_type_id').count({ count: '*' }).groupBy('project_type_id'),
+      db('businesses').select('project_type_id').count({ count: '*' }).groupBy('project_type_id'),
+      db.raw(`
+        SELECT COALESCE(p.project_type_id, b.project_type_id) AS project_type_id,
+          COALESCE(p.project_id::text, b.business_id::text) AS instance_id,
+          r.field_record_id::text AS field_record_id, r.entry_date, mt.metric_type_name,
+          COALESCE(frm.numeric_value, CASE mt.metric_type_name
+            WHEN 'People Served' THEN r.people_served::numeric
+            WHEN 'School Registrations' THEN r.school_registrations::numeric
+            WHEN 'Employee Count' THEN r.employee_count::numeric
+            WHEN 'Monthly Revenue' THEN r.monthly_revenue::numeric
+            ELSE NULL END) AS numeric_value
+        FROM public.field_record r
+        LEFT JOIN public.projects p ON p.project_id = r.project_id
+        LEFT JOIN public.businesses b ON b.business_id = r.business_id
+        JOIN public.project_type t ON t.project_type_id = COALESCE(p.project_type_id, b.project_type_id)
+        JOIN public.project_metrics pm ON pm.project_type_id = t.project_type_id
+        JOIN public.metric_type mt ON mt.metric_id = pm.metric_id
+        LEFT JOIN public.field_record_metric frm ON frm.field_record_id = r.field_record_id AND frm.metric_id = mt.metric_id
+        WHERE r.review_status = 'approved'
+      `),
+      db('businesses').select('project_type_id').sum({ total: 'num_jobs_created' }).groupBy('project_type_id')
+    ]);
+    const countMap = rows => new Map(rows.map(row => [String(row.project_type_id), Number(row.count || 0)]));
+    const projectCountMap = countMap(projectCounts);
+    const businessCountMap = countMap(businessCounts);
+    const jobsMap = new Map(jobCounts.map(row => [String(row.project_type_id), Number(row.total || 0)]));
+    const typeSummaries = new Map();
+    for (const row of metricValues.rows) {
+      const key = String(row.project_type_id);
+      if (!typeSummaries.has(key)) typeSummaries.set(key, new Map());
+      const map = typeSummaries.get(key);
+      if (!map.has(row.metric_type_name)) map.set(row.metric_type_name, []);
+      if (row.numeric_value != null) map.get(row.metric_type_name).push({ ...row, numeric_value: Number(row.numeric_value) });
+    }
+    const rows = types.filter(type => type.pillar_name === activePillar).map(type => {
+      const projectCount = projectCountMap.get(String(type.project_type_id)) || 0;
+      const businessCount = businessCountMap.get(String(type.project_type_id)) || 0;
+      const isBusiness = type.pillar_name === 'Job Creation';
+      const metrics = (type.metrics || []).map(metric => {
+        const values = typeSummaries.get(String(type.project_type_id))?.get(metric.name) || [];
+        let total = null;
+        let footnote = 'sum of approved reports';
+        if (/employee count/i.test(metric.name)) {
+          const latest = new Map();
+          for (const value of values.sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
+            if (!latest.has(value.instance_id)) latest.set(value.instance_id, value.numeric_value);
+          }
+          total = latest.size ? [...latest.values()].reduce((sum, value) => sum + value, 0) : null;
+          footnote = latest.size ? 'latest approved value per business' : 'no approved values yet';
+        } else if (/monthly revenue/i.test(metric.name)) {
+          const monthOf = value => new Date(value.entry_date).toISOString().slice(0, 7);
+          const latestMonth = values.map(monthOf).sort().at(-1);
+          const latest = new Map();
+          for (const value of values.filter(item => monthOf(item) === latestMonth)
+            .sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
+            if (!latest.has(value.instance_id)) latest.set(value.instance_id, value.numeric_value);
+          }
+          total = latest.size ? [...latest.values()].reduce((sum, value) => sum + value, 0) : null;
+          footnote = latestMonth ? `latest month (${latestMonth}) across businesses` : 'no approved values yet';
+        } else if (/jobs created/i.test(metric.name)) {
+          total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : jobsMap.get(String(type.project_type_id)) ?? null;
+          footnote = values.length ? 'sum of approved reports' : 'current total across businesses';
+        } else {
+          total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : null;
+          if (total == null) footnote = 'no approved values yet';
+        }
+        return { name: metric.name, value: total, footnote };
+      });
+      return { ...type, projectCount, businessCount, instanceCount: projectCount + businessCount, metrics };
+    });
+    return render(res, 'admin/project-catalog.ejs', { ...base(req, 'project-catalog'), pillarOrder,
+      activePillar, rows, canManage: ['admin', 'editor'].includes(role(req)), pageError: options.pageError || null,
+      pageNotice: req.query.notice === 'created' ? 'The new record was created.' : '' });
+  };
+
+  router.get('/project-catalog', async (req, res) => {
+    try { return await renderProjectCatalog(req, res); }
+    catch (error) {
+      console.error('Unable to load the project catalog:', error.message);
+      return res.status(503).render('admin/project-catalog.ejs', { ...base(req, 'project-catalog'), pillarOrder,
+        activePillar: pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education', rows: [],
+        canManage: ['admin', 'editor'].includes(role(req)), pageError: 'Apply the project type catalog expansion migration and ensure the existing metric tables are available.', pageNotice: '' });
+    }
+  });
+
+  const catalogTypesFor = async pillar => db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
+    .where('p.pillar_name', pillar).select('t.project_type_id as value', 't.project_type_name as label').orderBy('t.project_type_name');
+  router.get('/project-catalog/new-type', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    try {
+      const [pillars, metrics] = await Promise.all([
+        db('pillars').whereIn('pillar_name', pillarOrder).select('pillar_id as value', 'pillar_name as label'),
+        db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name')
+      ]);
+      return render(res, 'admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics, today: today(), values: {}, pageError: null });
+    } catch (error) { console.error('Unable to load project type form:', error.message); return res.status(503).send('Project types and metrics are unavailable until the catalog migration is applied.'); }
+  });
+  router.post('/project-catalog/new-type', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
+    const values = { project_type_name: String(req.body?.project_type_name || '').trim(),
+      project_type_description: String(req.body?.project_type_description || '').trim(),
+      pillar_id: String(req.body?.pillar_id || ''), date_created: String(req.body?.date_created || ''),
+      metric_ids: [...new Set([].concat(req.body?.metric_ids || []).map(String))] };
+    const hasValidDate = validDate(values.date_created);
+    const validPillar = validId(values.pillar_id) && (await db('pillars').where({ pillar_id: values.pillar_id }).whereIn('pillar_name', pillarOrder).first('pillar_id'));
+    const validMetrics = values.metric_ids.every(id => validId(id));
+    if (!values.project_type_name || values.project_type_name.length > 100 || values.project_type_description.length > 2000 ||
+        !hasValidDate || !validPillar || !validMetrics || !values.metric_ids.length) {
+      const [pillars, metrics] = await Promise.all([
+        db('pillars').whereIn('pillar_name', pillarOrder).select('pillar_id as value', 'pillar_name as label'),
+        db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name')
+      ]);
+      return res.status(422).render('admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics, today: today(), values,
+        pageError: 'Enter a name and date, choose a pillar, and select valid metrics.' });
+    }
+    try {
+      const allowed = await db('metric_type').whereIn('metric_id', values.metric_ids).pluck('metric_id');
+      if (allowed.length !== values.metric_ids.length) return res.status(422).send('Choose only listed metrics.');
+      await db.transaction(async trx => {
+        const [type] = await trx('project_type').insert({ project_type_name: values.project_type_name,
+          project_type_description: values.project_type_description || '', pillar_id: values.pillar_id, date_created: values.date_created }).returning('project_type_id');
+        if (values.metric_ids.length) await trx('project_metrics').insert(values.metric_ids.map(metric_id => ({ project_type_id: type.project_type_id, metric_id })));
+      });
+      return res.redirect(303, `/admin/project-catalog?pillar=${encodeURIComponent((await db('pillars').where({ pillar_id: values.pillar_id }).first('pillar_name')).pillar_name)}&notice=created`);
+    } catch (error) {
+      console.error('Unable to create project type:', error.message);
+      return res.status(error.code === '23505' ? 409 : 503).send(error.code === '23505' ? 'That project type already exists.' : 'Unable to save the project type. Check the catalog migration.');
+    }
+  });
+
+  const renderInstanceForm = async (req, res, kind, values = {}, pageError = null, status = 200) => {
+    const pillars = kind === 'project' ? ['Education', 'Basic Human Needs'] : ['Job Creation'];
+    const types = (await Promise.all(pillars.map(catalogTypesFor))).flat();
+    return res.status(status).render('admin/project-instance-form.ejs', { ...base(req, 'project-catalog'), kind, types,
+      today: today(), values, pageError });
+  };
+  router.get('/project-catalog/new-project', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    try { return await renderInstanceForm(req, res, 'project'); }
+    catch (error) { console.error('Unable to load project form:', error.message); return res.status(503).send('Project types are unavailable until the catalog migration is applied.'); }
+  });
+  router.get('/project-catalog/new-business', requireAdminRoles('admin', 'editor'), async (req, res) => {
+    try { return await renderInstanceForm(req, res, 'business'); }
+    catch (error) { console.error('Unable to load business form:', error.message); return res.status(503).send('Business types are unavailable until the catalog migration is applied.'); }
+  });
+  const createInstance = kind => async (req, res) => {
+    const values = { name: String(req.body?.name || '').trim(), project_type_id: String(req.body?.project_type_id || ''),
+      date_created: String(req.body?.date_created || ''), description: String(req.body?.description || '').trim(),
+      latitude: String(req.body?.latitude || ''), longitude: String(req.body?.longitude || '') };
+    const latitude = Number(values.latitude), longitude = Number(values.longitude);
+    const hasValidDate = validDate(values.date_created);
+    if (!values.name || values.name.length > 100 || values.description.length > 3000 || !validId(values.project_type_id) || !hasValidDate ||
+        !Number.isFinite(latitude) || !Number.isFinite(longitude) || !inSolomonBounds(latitude, longitude)) {
+      return renderInstanceForm(req, res, kind, values, 'Enter the name, type, date, and choose a location in Solomon Islands on the map.', 422);
+    }
+    try {
+      const type = await db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
+        .where('t.project_type_id', values.project_type_id).first('t.project_type_id', 'p.pillar_id', 'p.pillar_name');
+      const isBusiness = type?.pillar_name === 'Job Creation';
+      if (!type || isBusiness !== (kind === 'business')) return renderInstanceForm(req, res, kind, values, 'Choose a type from the matching pillar.', 422);
+      if (kind === 'project') {
+        await db('projects').insert({ project_name: values.name, project_type_id: type.project_type_id, pillar_id: type.pillar_id,
+          date_created: values.date_created, project_description: values.description || null,
+          gps_location: db.raw('point(?, ?)', [longitude, latitude]), is_published: true });
+      } else {
+        await db('businesses').insert({ business_name: values.name, project_type_id: type.project_type_id, pillar_id: type.pillar_id,
+          date_created: values.date_created, description: values.description || null,
+          gps_location: db.raw('point(?, ?)', [longitude, latitude]), is_published: true });
+      }
+      return res.redirect(303, `/admin/project-catalog?pillar=${encodeURIComponent(type.pillar_name)}&notice=created`);
+    } catch (error) {
+      console.error(`Unable to create ${kind}:`, error.message);
+      return renderInstanceForm(req, res, kind, values, 'The record could not be saved. Confirm the catalog expansion migration is applied.', 503);
+    }
+  };
+  router.post('/project-catalog/new-project', requireAdminRoles('admin', 'editor'), requireAdminCsrf, createInstance('project'));
+  router.post('/project-catalog/new-business', requireAdminRoles('admin', 'editor'), requireAdminCsrf, createInstance('business'));
 
   router.get('/', (req, res) => res.redirect(303, '/admin/dashboard'));
   router.get('/dashboard', async (req, res) => {
@@ -291,8 +480,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         FROM field_app.work w
         LEFT JOIN public.projects p ON p.project_id = w.project_id
         LEFT JOIN public.businesses b ON b.business_id = w.business_id
-        LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
-          OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+        LEFT JOIN public.project_type t ON t.project_type_id = COALESCE(p.project_type_id, b.project_type_id)
         WHERE (w.active OR w.id::text = $1) AND (w.project_id IS NOT NULL OR w.business_id IS NOT NULL)
         ORDER BY name`, [workId])).rows;
       const workSites = works.map(site => ({ ...site, project_type_id: site.project_type_id || 'unclassified' }));
@@ -352,8 +540,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
           FROM field_app.work w JOIN public.employees e ON e.cognito_sub = $1
           LEFT JOIN public.projects p ON p.project_id = w.project_id
           LEFT JOIN public.businesses b ON b.business_id = w.business_id
-          LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
-            OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+          LEFT JOIN public.project_type t ON t.project_type_id = COALESCE(p.project_type_id, b.project_type_id)
           WHERE w.id::text = $2`, [version.recorded_by, workId]);
         const site = siteRows[0];
         if (!site?.employee_id || (!site.project_id && !site.business_id)) throw invalid('Choose an available project or business.');
@@ -570,24 +757,29 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
   });
 
   router.get('/stories-photos', async (req, res) => {
+    const activePillar = pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education';
     try {
       const assets = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
         .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
         .leftJoin('field_app.record as ar', 'ar.id', 'fc.field_record_id')
         .leftJoin('field_app.work as aw', 'aw.id', 'ar.work_id')
+        .leftJoin('projects as ap', 'ap.project_id', 'aw.project_id')
+        .leftJoin('businesses as ab', 'ab.business_id', 'aw.business_id')
+        .leftJoin('pillars as content_pillar', 'content_pillar.pillar_id', db.raw('COALESCE(ap.pillar_id, ab.pillar_id)'))
+        .whereRaw('COALESCE(content_pillar.pillar_name, aw.pillar) = ?', [activePillar])
         .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status', 'fc.approved_at',
-          'aw.name as work_title', 'aw.pillar', db.raw('ar.current_revision::text as revision_id'))
+          'aw.name as work_title', db.raw('COALESCE(content_pillar.pillar_name, aw.pillar) AS pillar'), db.raw('ar.current_revision::text as revision_id'))
         .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
         .min({ consent_granted_at: 'cc.granted_at' })
         .select(db.raw("string_agg(DISTINCT concat_ws(' ', cc.subject_first, cc.subject_last), ', ') AS consent_people"))
         .select(db.raw("string_agg(DISTINCT cc.granted_by, ', ') AS consent_grantors"))
         .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status',
-          'fc.approved_at', 'aw.name', 'aw.pillar', 'ar.current_revision')
+          'fc.approved_at', 'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision')
         .orderByRaw("CASE WHEN fc.approval_status = 'pending' THEN 0 ELSE 1 END").orderBy('fc.content_id', 'desc');
-      return render(res, 'admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets, canReview: ['admin', 'editor'].includes(role(req)), pageError: null });
+      return render(res, 'admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets, canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: null });
     } catch (error) {
       console.error('Unable to load stories and photos:', error.message);
-      return res.status(503).render('admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets: [], canReview: ['admin', 'editor'].includes(role(req)), pageError: 'Apply the admin workspace migration and confirm the content/consent tables are present.' });
+      return res.status(503).render('admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets: [], canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: 'Apply the admin workspace migration and confirm the content/consent tables are present.' });
     }
   });
   router.post('/stories-photos/:id/review', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
@@ -603,7 +795,8 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       }
       await db('field_content').where({ content_id: req.params.id }).update({ approval_status: status,
         approved_by: status === 'approved' ? actor(req) : null, approved_at: status === 'approved' ? db.fn.now() : null });
-      return res.redirect(303, '/admin/stories-photos');
+      const pillar = pillarOrder.includes(req.body?.pillar) ? req.body.pillar : 'Education';
+      return res.redirect(303, `/admin/stories-photos?pillar=${encodeURIComponent(pillar)}`);
     } catch (error) { console.error('Unable to review story or photo:', error.message); return res.status(503).send('Unable to update this item. Apply the admin workspace migration first.'); }
   });
   return router;
