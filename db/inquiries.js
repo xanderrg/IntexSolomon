@@ -238,8 +238,39 @@ async function createInquiry(db, payload) {
     });
 }
 
+// Keep the CRM constituency tables in sync when staff qualify an inquiry.
+// The public form uses `business` for partnership inquiries; accept `partner`
+// too so older/imported inquiry records follow the same path.
+async function syncQualifiedInquiry(trx, inquiryId) {
+    const inquiry = await trx('inquiries as i')
+        .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
+        .join('contact as c', 'c.contact_id', 'ic.contact_id')
+        .where('i.inquiry_id', inquiryId)
+        .select('i.inquiry_type', 'i.status', 'ic.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'i.organization')
+        .first();
+
+    if (!inquiry || inquiry.status !== 'Partner/Donor') return;
+
+    if (['donor', 'funder'].includes(inquiry.inquiry_type)) {
+        await trx('donors').insert({ contact_id: inquiry.contact_id })
+            .onConflict('contact_id').ignore();
+        return;
+    }
+
+    if (['partner', 'business'].includes(inquiry.inquiry_type)) {
+        const contactName = [inquiry.contact_first_name, inquiry.contact_last_name].filter(Boolean).join(' ').trim();
+        const partnerName = inquiry.organization || contactName || `Partner contact ${inquiry.contact_id}`;
+        await trx('partners').insert({
+            contact_id: inquiry.contact_id,
+            partner_name: partnerName,
+            is_published: false
+        }).onConflict('contact_id').merge({ partner_name: partnerName, updated_at: trx.fn.now() });
+    }
+}
+
 module.exports = {
     createInquiry,
+    syncQualifiedInquiry,
     ensureInquiryReferences,
     COUNTRY_OPTIONS,
     PILLAR_OPTIONS,

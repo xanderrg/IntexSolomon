@@ -106,7 +106,9 @@
             </div>
             <% const samplePillars = [
                 {
-                    key: 'education', name: 'Education',
+                    slug: 'education',
+                    name: 'Education',
+                    key: 'education',
                     cards: [
                         {
                             key: 'school_fee_support', name: 'School Fee Support',
@@ -126,7 +128,9 @@
                     ]
                 },
                 {
-                    key: 'basic_needs', name: 'Basic Human Needs',
+                    slug: 'basic-human-needs',
+                    name: 'Basic Human Needs',
+                    key: 'basic_needs',
                     cards: [
                         {
                             key: 'household_water_stations', name: 'Household Water Stations',
@@ -146,7 +150,9 @@
                     ]
                 },
                 {
-                    key: 'job_creation', name: 'Job Creation',
+                    slug: 'job-creation',
+                    name: 'Job Creation',
+                    key: 'job_creation',
                     cards: [
                         {
                             key: 'island_harvest_produce', name: 'Island Harvest Produce',
@@ -173,7 +179,7 @@
                 </div>
                 <div id="impact_pillar_track" class="impact-carousel__track" tabindex="0" aria-label="Scroll horizontally to explore the pillars">
                     <% samplePillars.forEach((pillar, index) => { %>
-                        <div class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_<%= index %>">
+                        <div id="pillar-<%= pillar.slug %>" class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_<%= index %>">
                             <h3 id="impact_pillar_<%= index %>" data-cms-field="impact.pillars.<%= pillar.key %>"><%= cms(`impact.pillars.${pillar.key}`, pillar.name) %></h3>
                             <div class="project-grid">
                                 <% pillar.cards.forEach((card) => { %>

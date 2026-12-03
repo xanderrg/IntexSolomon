@@ -131,6 +131,7 @@ function parseUniversityProposalUpload(req, res, next) {
 const {
     createInquiry,
     ensureInquiryReferences,
+    syncQualifiedInquiry,
     COUNTRY_OPTIONS,
     PILLAR_OPTIONS,
     SUPPORT_TYPE_OPTIONS,
@@ -139,7 +140,6 @@ const {
     InquiryReferenceDataError
 } = require('./db/inquiries');
 const { getHomeContent, getImpactContent, getImpactPageContent } = require('./db/public-content');
-const createAdminWorkspace = require('./admin-workspace-routes');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
 
@@ -184,6 +184,7 @@ if (fieldPreview) {
 
 
 
+const createAdminWorkspace = require('./admin-workspace-routes');
 const db = require('./db/connection');
 
 class KnexAdminSessionStore extends session.Store {
@@ -412,6 +413,10 @@ function projectTypeNotice(code) {
         employee_missing: 'That employee could not be found.',
         proposal_status_updated: 'University proposal status updated.',
         proposal_status_missing: 'That university proposal could not be found.',
+        university_proposal_created: 'University proposal added.',
+        university_proposal_updated: 'University proposal updated.',
+        university_proposal_deleted: 'University proposal deleted.',
+        university_proposal_missing: 'That university proposal could not be found.',
         duplicate_username: 'That username or email is already assigned to an employee.',
         project_created: 'Project added.',
         project_updated: 'Project updated.',
@@ -441,6 +446,7 @@ const adminResources = {
     businesses: { table: 'businesses', id: 'business_id', title: 'Businesses', singular: 'business', editRoles: ['admin', 'editor'] },
     partners: { table: 'partners', id: 'partner_id', title: 'Partners', singular: 'partner', editRoles: ['admin', 'editor'] },
     reports: { table: 'reports', id: 'report_id', title: 'Reports', singular: 'report', editRoles: ['admin', 'editor'] },
+    'university-proposals': { table: 'university_project_proposal', id: 'univ_proposal_id', title: 'University project proposals', singular: 'university proposal', editRoles: ['admin', 'editor'], custom: true },
     donors: { table: 'inquiries', id: 'inquiry_id', title: 'Donor inquiries', singular: 'donor inquiry', editRoles: ['admin'], custom: true }
 };
 
@@ -451,7 +457,7 @@ function getAdminResource(resource) {
 function resourceCode(resource, suffix) {
     const prefixes = {
         'project-types': 'project_type', employees: 'employee', projects: 'project',
-        businesses: 'business', partners: 'partner', reports: 'report', donors: 'donor'
+        businesses: 'business', partners: 'partner', reports: 'report', donors: 'donor', 'university-proposals': 'university_proposal'
     };
     return `${prefixes[resource] || 'record'}_${suffix}`;
 }
@@ -525,6 +531,23 @@ function fieldsForResource(resource, values, options = {}) {
         field('report_year', 'Report year', 'number', values, { required: true, min: 1900, max: 2200, step: '1' }),
         field('report', 'S3 object key', 'text', values, { required: true, maxLength: 1024, help: 'Enter the exact object key inside the configured reports bucket, such as annual-reports-sr&c/annual-2025.pdf. Do not enter a public URL or credentials.' }),
         field('is_published', 'Publish this report', 'checkbox', values, { value: values?.is_published === true })
+    ];
+    if (resource === 'university-proposals') return [
+        field('univ_project_id', 'University opportunity', 'select', values, { required: true, placeholder: 'Choose an opportunity', options: options.universityProjects || [] }),
+        field('contact_first_name', 'Applicant first name', 'text', values, { required: true, maxLength: 150 }),
+        field('contact_last_name', 'Applicant last name', 'text', values, { required: true, maxLength: 150 }),
+        field('email', 'Applicant email', 'email', values, { required: true, maxLength: 254 }),
+        field('contact_phone_number', 'Applicant phone', 'tel', values, { maxLength: 80 }),
+        field('proposal_title', 'Proposal title', 'text', values, { required: true, maxLength: 200 }),
+        field('proposal_pillar', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: Object.values(PILLAR_OPTIONS).map(value => ({ value, label: value })) }),
+        field('proposal_description', 'Proposal description', 'textarea', values, { required: true, maxLength: 5000 }),
+        field('contact_note', 'Admin note', 'textarea', values, { maxLength: 2000, help: 'Internal contact note stored with the applicant record.' }),
+        field('univ_project_proposal', 'Proposal document S3 key', 'text', values, { required: true, maxLength: 1024, help: 'Enter the existing object key in the university proposals bucket. This form edits the Aurora reference; it does not upload a file.' }),
+        field('contact_consent', 'Applicant allowed SR&C to contact them', 'checkbox', values),
+        field('proposal_status', 'Status', 'select', values, { required: true, options: [
+            { value: 'open', label: 'Open' }, { value: 'in_review', label: 'In review' },
+            { value: 'accepted', label: 'Accepted' }, { value: 'rejected', label: 'Rejected' }
+        ] })
     ];
     if (resource === 'donors') return [
         field('inquiry_type', 'Donor type', 'select', values, { required: true, options: [{ value: 'donor', label: 'Donor' }, { value: 'funder', label: 'Funder' }] }),
@@ -662,6 +685,27 @@ function parseAdminRecord(resource, body = {}) {
             errors.report = 'Enter an object key path inside the configured bucket, without a URL or parent-directory segments.';
         }
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
+        return { values, errors };
+    }
+    if (resource === 'university-proposals') {
+        values.univ_project_id = idValue('univ_project_id', 'University opportunity', true);
+        values.contact_first_name = stringValue('contact_first_name', 150, 'Applicant first name', true);
+        values.contact_last_name = stringValue('contact_last_name', 150, 'Applicant last name', true);
+        values.email = stringValue('email', 254, 'Applicant email', true).toLowerCase();
+        if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = 'Enter a valid email address.';
+        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Applicant phone');
+        values.proposal_title = stringValue('proposal_title', 200, 'Proposal title', true);
+        values.proposal_pillar = stringValue('proposal_pillar', 100, 'Pillar', true);
+        if (!Object.values(PILLAR_OPTIONS).includes(values.proposal_pillar)) errors.proposal_pillar = 'Choose one of SR&C’s three pillars.';
+        values.proposal_description = stringValue('proposal_description', 5000, 'Proposal description', true);
+        values.contact_note = stringValue('contact_note', 2000, 'Admin note');
+        values.univ_project_proposal = stringValue('univ_project_proposal', 1024, 'Proposal document S3 key', true);
+        if (values.univ_project_proposal && (values.univ_project_proposal.startsWith('/') || values.univ_project_proposal.split('/').includes('..') || values.univ_project_proposal.includes('://') || values.univ_project_proposal.includes('\\'))) {
+            errors.univ_project_proposal = 'Enter an S3 object key, not a URL or parent-directory path.';
+        }
+        values.contact_consent = body.contact_consent === 'true' || body.contact_consent === 'on';
+        values.proposal_status = ['open', 'in_review', 'accepted', 'rejected'].includes(body.proposal_status) ? body.proposal_status : '';
+        if (!values.proposal_status) errors.proposal_status = 'Choose a valid proposal status.';
         return { values, errors };
     }
     if (resource === 'donors') {
@@ -1147,6 +1191,11 @@ async function formOptionsFor(resource) {
             .select('project_type_id as value', 'project_type_name as label')
             .orderBy('project_type_name');
     }
+    if (resource === 'university-proposals') {
+        options.universityProjects = await db('university_projects')
+            .select('univ_project_id as value', 'univ_project_title as label')
+            .orderBy('univ_project_title');
+    }
     return options;
 }
 
@@ -1200,8 +1249,22 @@ async function renderAdminRecordForm(req, res, { resource, record = {}, fieldErr
         fields: fieldsForResource(resource, record, options),
         fieldErrors,
         formError,
+        cancelUrl: `/admin/tables#${resource}-table`,
         csrfToken: ensureAdminCsrfToken(req)
     });
+}
+
+async function fetchUniversityProposal(proposalId) {
+    return db('university_project_proposal as upp')
+        .join('university_contact as uc', 'uc.univ_proposal_id', 'upp.univ_proposal_id')
+        .join('contact as c', 'c.contact_id', 'uc.contact_id')
+        .where('upp.univ_proposal_id', proposalId)
+        .select(
+            'upp.univ_proposal_id', 'upp.univ_project_id', 'upp.proposal_title', 'upp.proposal_pillar',
+            'upp.proposal_description', 'upp.proposal_status', 'upp.contact_consent', 'upp.univ_project_proposal',
+            'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number', 'c.contact_note'
+        )
+        .first();
 }
 
 async function fetchDonorInquiry(inquiryId) {
@@ -1235,7 +1298,7 @@ async function fetchDonorInquiry(inquiryId) {
 }
 
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
-app.get('/admin', requireLogin, async (req, res) => {
+app.get(['/admin', '/admin/tables'], requireLogin, async (req, res) => {
     const role = getSessionRole(req);
     const tableLoadErrors = {};
     const loadTableRows = async (key, query) => {
@@ -1342,14 +1405,13 @@ app.get('/admin', requireLogin, async (req, res) => {
             {
                 id: 'university-proposals', title: 'University project proposals', singular: 'proposal',
                 description: 'Student submissions linked to published opportunities. Proposal status and contact permission are stored with each submission.',
-                loadError: tableLoadErrors['university-proposals'], headers: ['ID', 'Opportunity', 'Applicant', 'Email', 'Proposal title', 'Pillar', 'Description', 'Admin note', 'Document key', 'Contact consent', 'Status'], canManage: false,
+                loadError: tableLoadErrors['university-proposals'], headers: ['ID', 'Opportunity', 'Applicant', 'Email', 'Proposal title', 'Pillar', 'Description', 'Admin note', 'Document key', 'Contact consent', 'Status'], canManage: mayEdit('university-proposals'), createUrl: '/admin/manage/university-proposals/new',
                 statusEditable: ['admin', 'editor'].includes(role), statusColumnIndex: 10,
-                rows: universityProposals.map((r) => ({
-                    label: r.proposal_title || `Proposal ${r.univ_proposal_id}`,
-                    cells: [r.univ_proposal_id, r.univ_project_title, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.proposal_title, r.proposal_pillar, r.proposal_description, r.contact_note, r.univ_project_proposal, r.contact_consent ? 'Yes' : 'No', ({ open: 'Open', in_review: 'In review', accepted: 'Accepted', rejected: 'Rejected' })[r.proposal_status] || r.proposal_status],
-                    statusUrl: `/admin/university-proposals/${r.univ_proposal_id}/status`,
-                    statusValue: r.proposal_status,
-                    statusId: r.univ_proposal_id
+                rows: makeRows('university-proposals', universityProposals, 'univ_proposal_id', (r) => r.proposal_title || `Proposal ${r.univ_proposal_id}`, (r) => [r.univ_proposal_id, r.univ_project_title, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.proposal_title, r.proposal_pillar, r.proposal_description, r.contact_note, r.univ_project_proposal, r.contact_consent ? 'Yes' : 'No', ({ open: 'Open', in_review: 'In review', accepted: 'Accepted', rejected: 'Rejected' })[r.proposal_status] || r.proposal_status]).map((row, index) => ({
+                    ...row,
+                    statusUrl: `/admin/university-proposals/${universityProposals[index].univ_proposal_id}/status`,
+                    statusValue: universityProposals[index].proposal_status,
+                    statusId: universityProposals[index].univ_proposal_id
                 }))
             }
         ];
@@ -1393,8 +1455,8 @@ app.post('/admin/university-proposals/:id/status', requireLogin, requireAdminRol
         const updated = await db('university_project_proposal')
             .where({ univ_proposal_id: id })
             .update({ proposal_status: status });
-        if (!updated) return res.redirect(303, '/admin?error=proposal_status_missing#university-proposals-table');
-        return res.redirect(303, '/admin?notice=proposal_status_updated#university-proposals-table');
+        if (!updated) return res.redirect(303, '/admin/tables?error=proposal_status_missing#university-proposals-table');
+        return res.redirect(303, '/admin/tables?notice=proposal_status_updated#university-proposals-table');
     } catch (error) {
         console.error('Unable to update university proposal status:', error.message);
         return res.status(503).send('The proposal status could not be updated. Confirm the university proposal migration has been applied.');
@@ -1467,8 +1529,10 @@ app.get('/admin/manage/:resource/:id/edit', requireLogin, requireResourceManager
     try {
         const record = resource === 'donors'
             ? await fetchDonorInquiry(id)
+            : resource === 'university-proposals'
+                ? await fetchUniversityProposal(id)
             : await db(config.table).where({ [config.id]: id }).first();
-        if (!record) return res.redirect(`/admin?error=${resourceCode(resource, 'missing')}#${resource}-table`);
+        if (!record) return res.redirect(`/admin/tables?error=${resourceCode(resource, 'missing')}#${resource}-table`);
         return await renderAdminRecordForm(req, res, { resource, record });
     } catch (error) {
         console.error(`Unable to load ${resource} record:`, error.message);
@@ -1512,6 +1576,7 @@ async function saveDonorInquiry(values, inquiryId = null) {
             await trx('inquiry_support').where({ inquiry_id: inquiryId }).delete();
             await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillarId });
             await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportTypeId });
+            await syncQualifiedInquiry(trx, inquiryId);
             return inquiryId;
         }
 
@@ -1549,11 +1614,67 @@ async function saveDonorInquiry(values, inquiryId = null) {
         await trx('inquiry_contact').insert({ inquiry_id: createdInquiry.inquiry_id, contact_id: contactId });
         await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillarId });
         await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportTypeId });
+        await syncQualifiedInquiry(trx, createdInquiry.inquiry_id);
         return createdInquiry.inquiry_id;
     });
 }
 
+async function saveUniversityProposal(values, proposalId = null) {
+    return db.transaction(async (trx) => {
+        const opportunity = await trx('university_projects')
+            .where({ univ_project_id: values.univ_project_id })
+            .first('univ_project_id');
+        if (!opportunity) {
+            const error = new Error('Choose an existing university project opportunity.');
+            error.code = 'INVALID_UNIVERSITY_PROJECT';
+            throw error;
+        }
+
+        if (proposalId && !await trx('university_project_proposal').where({ univ_proposal_id: proposalId }).first('univ_proposal_id')) {
+            return null;
+        }
+
+        let contact = await trx('contact')
+            .whereRaw('LOWER(email) = LOWER(?)', [values.email])
+            .first('contact_id');
+        const contactValues = {
+            email: values.email,
+            contact_first_name: values.contact_first_name,
+            contact_last_name: values.contact_last_name,
+            contact_phone_number: values.contact_phone_number || null,
+            contact_note: values.contact_note || null
+        };
+        if (contact) {
+            await trx('contact').where({ contact_id: contact.contact_id }).update(contactValues);
+        } else {
+            const [createdContact] = await trx('contact').insert(contactValues).returning('contact_id');
+            contact = { contact_id: createdContact.contact_id };
+        }
+
+        const proposalValues = {
+            univ_project_id: values.univ_project_id,
+            univ_project_proposal: values.univ_project_proposal,
+            proposal_title: values.proposal_title,
+            proposal_pillar: values.proposal_pillar,
+            proposal_description: values.proposal_description,
+            proposal_status: values.proposal_status,
+            contact_consent: values.contact_consent
+        };
+        let savedProposalId = proposalId;
+        if (proposalId) {
+            await trx('university_project_proposal').where({ univ_proposal_id: proposalId }).update(proposalValues);
+            await trx('university_contact').where({ univ_proposal_id: proposalId }).delete();
+        } else {
+            const [createdProposal] = await trx('university_project_proposal').insert(proposalValues).returning('univ_proposal_id');
+            savedProposalId = createdProposal.univ_proposal_id;
+        }
+        await trx('university_contact').insert({ univ_proposal_id: savedProposalId, contact_id: contact.contact_id });
+        return savedProposalId;
+    });
+}
+
 function adminFormError(error) {
+    if (error?.code === 'INVALID_UNIVERSITY_PROJECT') return 'Choose an existing university project opportunity.';
     if (error?.code === '23505' || error?.code === 'DUPLICATE_CONTACT_EMAIL') return 'That name, username, Cognito ID, or email is already in use.';
     if (error?.code === 'INVALID_INQUIRY_REFERENCE') return 'Choose a valid pillar and type of support.';
     if (error?.code === '42P01' || error?.code === '42703') return 'The Aurora inquiry tables do not match this form yet. Check that the inquiry and lookup tables include the current fields.';
@@ -1576,9 +1697,10 @@ app.post('/admin/manage/:resource', requireLogin, requireResourceManager, requir
     try {
         if (resource === 'reports') values.page_id = await findReportPageId(values.category);
         if (resource === 'donors') await saveDonorInquiry(values);
+        else if (resource === 'university-proposals') await saveUniversityProposal(values);
         else await db(config.table).insert({ ...adminDatabaseValues(resource, values), ...(['project-types', 'projects', 'businesses', 'partners'].includes(resource) ? { updated_at: db.fn.now() } : {}) });
         const success = resourceCode(resource, 'created');
-        return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
+        return res.redirect(303, `/admin/tables?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
         if (resource === 'reports' && /Add a page record/.test(error.message || '')) {
             return renderAdminRecordForm(req, res, { resource, record: values, formError: error.message, status: 400 });
@@ -1599,16 +1721,19 @@ app.post('/admin/manage/:resource/:id', requireLogin, requireResourceManager, re
         if (resource === 'reports') values.page_id = await findReportPageId(values.category);
         if (resource === 'donors') {
             const current = await fetchDonorInquiry(id);
-            if (!current) return res.redirect(`/admin?error=donor_missing#donors-table`);
+            if (!current) return res.redirect(`/admin/tables?error=donor_missing#donors-table`);
             await saveDonorInquiry(values, id);
+        } else if (resource === 'university-proposals') {
+            const saved = await saveUniversityProposal(values, id);
+            if (!saved) return res.redirect(`/admin/tables?error=${resourceCode(resource, 'missing')}#${resource}-table`);
         } else {
             const updateValues = { ...adminDatabaseValues(resource, values) };
             if (['project-types', 'projects', 'businesses', 'partners'].includes(resource)) updateValues.updated_at = db.fn.now();
             const changed = await db(config.table).where({ [config.id]: id }).update(updateValues);
-            if (!changed) return res.redirect(`/admin?error=${resourceCode(resource, 'missing')}#${resource}-table`);
+            if (!changed) return res.redirect(`/admin/tables?error=${resourceCode(resource, 'missing')}#${resource}-table`);
         }
         const success = resourceCode(resource, 'updated');
-        return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
+        return res.redirect(303, `/admin/tables?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
         if (resource === 'reports' && /Add a page record/.test(error.message || '')) {
             return renderAdminRecordForm(req, res, { resource, record: { ...values, [config.id]: id }, formError: error.message, status: 400 });
@@ -1639,12 +1764,12 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
     const config = getAdminResource(resource);
     if (!config || !validRecordId(id)) return res.sendStatus(404);
     if (resource === 'employees' && String(req.employee.employee_id) === id) {
-        return res.redirect(`/admin?error=employee_in_use#employees-table`);
+        return res.redirect(`/admin/tables?error=employee_in_use#employees-table`);
     }
     try {
         if (await recordIsReferenced(resource, id)) {
             const inUseCode = resourceCode(resource, 'in_use');
-            return res.redirect(303, `/admin?error=${encodeURIComponent(inUseCode)}#${resource}-table`);
+            return res.redirect(303, `/admin/tables?error=${encodeURIComponent(inUseCode)}#${resource}-table`);
         }
         if (resource === 'donors') {
             await db.transaction(async (trx) => {
@@ -1653,15 +1778,20 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
                 await trx('inquiry_contact').where({ inquiry_id: id }).delete();
                 await trx('inquiries').where({ inquiry_id: id }).whereIn('inquiry_type', ['donor', 'funder']).delete();
             });
+        } else if (resource === 'university-proposals') {
+            await db.transaction(async (trx) => {
+                await trx('university_contact').where({ univ_proposal_id: id }).delete();
+                await trx('university_project_proposal').where({ univ_proposal_id: id }).delete();
+            });
         } else {
             await db(config.table).where({ [config.id]: id }).delete();
         }
         const success = resourceCode(resource, 'deleted');
-        return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
+        return res.redirect(303, `/admin/tables?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
         console.error(`Unable to delete ${resource}:`, error.message);
         const inUseCode = resourceCode(resource, 'in_use');
-        return res.redirect(303, `/admin?error=${encodeURIComponent(error.code === '23503' ? inUseCode : 'record_delete_failed')}#${resource}-table`);
+        return res.redirect(303, `/admin/tables?error=${encodeURIComponent(error.code === '23503' ? inUseCode : 'record_delete_failed')}#${resource}-table`);
     }
 });
 
