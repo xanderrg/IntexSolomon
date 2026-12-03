@@ -8,6 +8,7 @@ const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
+const { getPhotoGallery } = require('./db/photo-gallery');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -25,7 +26,16 @@ function getReportsS3Client() {
     return reportsS3Client;
 }
 
-const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
+const {
+    createInquiry,
+    ensureInquiryReferences,
+    COUNTRY_OPTIONS,
+    PILLAR_OPTIONS,
+    SUPPORT_TYPE_OPTIONS,
+    GIVING_RANGE_OPTIONS,
+    InquiryValidationError,
+    InquiryReferenceDataError
+} = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const createAdminWorkspace = require('./admin-workspace-routes');
 const port = Number(process.env.PORT || 3000);
@@ -143,6 +153,18 @@ async function requireLogin(req, res, next){
         return res.status(503).send('Unable to verify staff access right now.');
     }
 }
+
+function requirePageEditor(req, res, next) {
+    const role = getSessionRole(req);
+
+    if (!['admin', 'editor'].includes(role)) {
+        return res.status(403).send(
+            'Access denied. Only administrators and editors can modify website pages.'
+        );
+    }
+
+    next();
+};
 
 function getSessionRole(req) {
     return String(req.session?.adminRole || req.session?.admin_role || req.session?.role || '').trim().toLowerCase();
@@ -307,6 +329,9 @@ function fieldsForResource(resource, values, options = {}) {
         field('emp_first_name', 'First name', 'text', values, { required: true, maxLength: 30 }),
         field('emp_last_name', 'Last name', 'text', values, { required: true, maxLength: 30 }),
         field('admin_role', 'Role', 'select', values, { required: true, options: employeeRoles.map((value) => ({ value, label: value })) }),
+        field('field_access', 'Can submit field reports', 'checkbox', values),
+        field('field_active', 'Field workspace account active', 'checkbox', values, { value: values.field_active !== false }),
+        field('field_display_name', 'Field workspace display name (optional)', 'text', values, { maxLength: 100 }),
         field('emp_note', 'Staff note', 'textarea', values, { maxLength: 2000 })
     ];
     if (resource === 'projects') return [
@@ -352,10 +377,22 @@ function fieldsForResource(resource, values, options = {}) {
         field('contact_first_name', 'First name', 'text', values, { required: true, maxLength: 100 }),
         field('contact_last_name', 'Last name', 'text', values, { required: true, maxLength: 100 }),
         field('email', 'Email', 'email', values, { required: true, maxLength: 254 }),
-        field('contact_phone_number', 'Phone', 'tel', values, { maxLength: 80 }),
-        field('country', 'Country', 'text', values, { maxLength: 100 }),
+        field('contact_phone_number', 'Phone', 'tel', values, { required: true, maxLength: 80 }),
+        field('organization', 'Organization (if applicable)', 'text', values, { maxLength: 100 }),
+        field('organization_role', 'Role (if applicable)', 'text', values, { maxLength: 200 }),
+        field('country_code', 'Country', 'select', values, { required: true, placeholder: 'Choose a country', options: [
+            ...COUNTRY_OPTIONS.map((value) => ({ value, label: value })),
+            { value: 'other', label: 'Other' }
+        ] }),
+        field('other_country', 'Other country (if selected above)', 'text', values, { maxLength: 100 }),
+        field('state_province', 'State/province', 'text', values, { maxLength: 100 }),
+        field('giving_range', 'Approximate giving range (USD)', 'select', values, { options: GIVING_RANGE_OPTIONS.map((value) => ({ value, label: value })), placeholder: 'Choose a range or leave blank' }),
+        field('pillar_code', 'Pillar of interest', 'select', values, { required: true, placeholder: 'Choose one pillar', options: Object.entries(PILLAR_OPTIONS).map(([value, label]) => ({ value, label })) }),
+        field('support_type_code', 'Type of support', 'select', values, { required: true, placeholder: 'Choose one type of support', options: Object.entries(SUPPORT_TYPE_OPTIONS).map(([value, label]) => ({ value, label })) }),
         field('status', 'Status', 'select', values, { required: true, options: ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].map((value) => ({ value, label: value })) }),
-        field('inquiry_message', 'Inquiry note', 'textarea', values, { maxLength: 5000 })
+        field('inquiry_message', 'Message', 'textarea', values, { maxLength: 5000 }),
+        field('contact_consent', 'The contact gave permission for SR&C to contact them', 'checkbox', values),
+        field('newsletter_opt_in', 'The contact opted in to occasional updates', 'checkbox', values)
     ];
     return [];
 }
@@ -416,6 +453,9 @@ function parseAdminRecord(resource, body = {}) {
         values.admin_role = normalizeEmployeeRole(body.admin_role);
         if (!values.admin_role) errors.admin_role = 'Choose a role.';
         values.emp_note = stringValue('emp_note', 2000, 'Staff note');
+        values.field_access = body.field_access === 'true' || body.field_access === 'on';
+        values.field_active = body.field_active === 'true' || body.field_active === 'on';
+        values.field_display_name = stringValue('field_display_name', 100, 'Field workspace display name') || null;
         if (values.cognito_sub && !/^[a-zA-Z0-9-]{8,80}$/.test(values.cognito_sub)) errors.cognito_sub = 'Enter the stable AWS Cognito user ID.';
         return { values, errors };
     }
@@ -477,11 +517,25 @@ function parseAdminRecord(resource, body = {}) {
         values.contact_last_name = stringValue('contact_last_name', 100, 'Last name', true);
         values.email = stringValue('email', 254, 'Email', true).toLowerCase();
         if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = 'Enter a valid email address.';
-        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone');
-        values.country = stringValue('country', 100, 'Country');
+        values.contact_phone_number = stringValue('contact_phone_number', 80, 'Phone', true);
+        values.organization = stringValue('organization', 100, 'Organization');
+        values.organization_role = stringValue('organization_role', 200, 'Role');
+        values.country_code = stringValue('country_code', 100, 'Country', true);
+        values.other_country = stringValue('other_country', 100, 'Other country');
+        if (values.country_code !== 'other' && !COUNTRY_OPTIONS.includes(values.country_code)) errors.country_code = 'Choose one of the available countries.';
+        if (values.country_code === 'other' && !values.other_country) errors.other_country = 'Enter the country name.';
+        values.country = values.country_code === 'other' ? values.other_country : values.country_code;
+        values.state_province = stringValue('state_province', 100, 'State/province');
+        values.giving_range = stringValue('giving_range', 40, 'Giving range');
+        values.pillar_code = Object.hasOwn(PILLAR_OPTIONS, body.pillar_code) ? body.pillar_code : '';
+        if (!values.pillar_code) errors.pillar_code = 'Choose one pillar.';
+        values.support_type_code = Object.hasOwn(SUPPORT_TYPE_OPTIONS, body.support_type_code) ? body.support_type_code : '';
+        if (!values.support_type_code) errors.support_type_code = 'Choose one type of support.';
         values.status = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'].includes(body.status) ? body.status : '';
         if (!values.status) errors.status = 'Choose a status.';
         values.inquiry_message = stringValue('inquiry_message', 5000, 'Inquiry note');
+        values.contact_consent = body.contact_consent === 'true' || body.contact_consent === 'on';
+        values.newsletter_opt_in = body.newsletter_opt_in === 'true' || body.newsletter_opt_in === 'on';
         return { values, errors };
     }
     return { values, errors: { general: 'Unknown record type.' } };
@@ -996,16 +1050,33 @@ async function renderAdminRecordForm(req, res, { resource, record = {}, fieldErr
 }
 
 async function fetchDonorInquiry(inquiryId) {
-    return db('inquiries as i')
+    const record = await db('inquiries as i')
         .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
         .join('contact as c', 'c.contact_id', 'ic.contact_id')
+        .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+        .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+        .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+        .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
         .where('i.inquiry_id', inquiryId)
         .whereIn('i.inquiry_type', ['donor', 'funder'])
         .select(
-            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country',
-            'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+            'i.inquiry_id', 'i.inquiry_type', 'i.inquiry_message', 'i.status', 'i.country', 'i.state_province',
+            'i.organization', 'i.organization_role', 'i.giving_range', 'i.contact_consent', 'i.newsletter_opt_in',
+            'p.pillar_name', 'st.support_type', 'c.contact_id', 'c.contact_first_name', 'c.contact_last_name',
+            'c.email', 'c.contact_phone_number'
         )
         .first();
+    if (!record) return record;
+    record.pillar_code = Object.entries(PILLAR_OPTIONS).find(([, label]) => label === record.pillar_name)?.[0] || '';
+    record.support_type_code = Object.entries(SUPPORT_TYPE_OPTIONS).find(([, label]) => label === record.support_type)?.[0] || '';
+    if (COUNTRY_OPTIONS.includes(record.country)) {
+        record.country_code = record.country;
+        record.other_country = '';
+    } else {
+        record.country_code = record.country ? 'other' : '';
+        record.other_country = record.country || '';
+    }
+    return record;
 }
 
 // All signed-in staff can view the workspace. Viewer accounts see read-only tables.
@@ -1041,8 +1112,17 @@ app.get('/admin', requireLogin, async (req, res) => {
             donors = await loadTableRows('donors', () => db('inquiries as i')
                 .join('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
                 .join('contact as c', 'c.contact_id', 'ic.contact_id')
+                .leftJoin('inquiry_pillar as ip', 'ip.inquiry_id', 'i.inquiry_id')
+                .leftJoin('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+                .leftJoin('inquiry_support as isup', 'isup.inquiry_id', 'i.inquiry_id')
+                .leftJoin('support_type as st', 'st.support_type_id', 'isup.support_type_id')
                 .whereIn('i.inquiry_type', ['donor', 'funder'])
-                .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
+                .select(
+                    'i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.country', 'i.state_province', 'i.organization',
+                    'i.giving_range', 'i.inquiry_message', 'i.organization_role', 'i.contact_consent', 'i.newsletter_opt_in',
+                    'p.pillar_name', 'st.support_type',
+                    'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number'
+                )
                 .orderBy('i.inquiry_id', 'desc'));
         }
 
@@ -1097,9 +1177,9 @@ app.get('/admin', requireLogin, async (req, res) => {
         if (['admin', 'viewer'].includes(role)) {
             managedTables.push({
                 id: 'donors', title: 'Donor inquiries', singular: 'donor inquiry',
-                description: 'This list includes only donor and funder inquiries, not partnership or student inquiries.',
-                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Country', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
-                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.country, r.status])
+                description: 'This list includes donor and funder inquiries with the key details collected by the public inquiry form.',
+                loadError: tableLoadErrors.donors, headers: ['Inquiry', 'Type', 'Contact', 'Email', 'Phone', 'Organization', 'Role', 'Giving range', 'Pillar', 'Support', 'Location', 'Contact consent', 'Updates', 'Status'], canManage: mayEdit('donors'), createUrl: '/admin/manage/donors/new',
+                rows: makeRows('donors', donors, 'inquiry_id', (r) => `${r.contact_first_name} ${r.contact_last_name}`, (r) => [r.inquiry_id, r.inquiry_type, `${r.contact_first_name} ${r.contact_last_name}`, r.email, r.contact_phone_number, r.organization, r.organization_role, r.giving_range, r.pillar_name, r.support_type, [r.country, r.state_province].filter(Boolean).join(', '), r.contact_consent ? 'Yes' : 'No', r.newsletter_opt_in ? 'Yes' : 'No', r.status])
             });
         }
 
@@ -1139,12 +1219,15 @@ async function getProjectRoster(id) {
 app.get(projectWorkersPath, requireLogin, async (req, res) => {
     const roster = await getProjectRoster(req.params.id);
     if (!roster) return res.sendStatus(404);
-    const workers = await db.withSchema('field_app').from('staff as s')
-        .leftJoin('assignment as a', function joinAssignment() {
-            this.on('a.subject', 's.subject').andOnVal('a.work_id', roster.work.id);
+    const workers = await db('public.employees as e')
+        .leftJoin('field_app.assignment as a', function joinAssignment() {
+            this.on('a.subject', 'e.cognito_sub').andOnVal('a.work_id', roster.work.id);
         })
-        .select('s.subject', 's.display_name', 's.active', 's.field_access', 'a.work_id')
-        .orderBy('s.display_name');
+        .whereNotNull('e.cognito_sub')
+        .select('e.cognito_sub as subject', 'e.field_active as active', 'e.field_access', 'a.work_id')
+        .select(db.raw(`COALESCE(NULLIF(e.field_display_name, ''),
+            NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name`))
+        .orderBy('display_name');
     res.render('admin/project-workers.ejs', {
         project: roster.project, workers,
         canManage: canManageResource('projects', getSessionRole(req)),
@@ -1162,8 +1245,8 @@ app.post(projectWorkersPath, requireLogin, requireAdminCsrf, async (req, res) =>
     const assignments = () => db.withSchema('field_app').table('assignment');
     const assignment = { subject, work_id: roster.work.id };
     if (action === 'assign') {
-        const worker = await db.withSchema('field_app').table('staff')
-            .where({ subject, active: true, field_access: true }).first('subject');
+        const worker = await db.withSchema('public').table('employees')
+            .where({ cognito_sub: subject, field_active: true, field_access: true }).first('employee_id');
         if (!worker) return res.sendStatus(422);
         await assignments().insert(assignment).onConflict(['subject', 'work_id']).ignore();
     } else {
@@ -1200,6 +1283,7 @@ app.get('/admin/manage/:resource/:id/edit', requireLogin, requireResourceManager
 
 async function saveDonorInquiry(values, inquiryId = null) {
     return db.transaction(async (trx) => {
+        const { pillarId, supportTypeId } = await ensureInquiryReferences(trx, values.pillar_code, values.support_type_code);
         let contactId;
         if (inquiryId) {
             const linked = await trx('inquiry_contact').where({ inquiry_id: inquiryId }).first('contact_id');
@@ -1221,9 +1305,18 @@ async function saveDonorInquiry(values, inquiryId = null) {
                 inquiry_type: values.inquiry_type,
                 inquiry_message: values.inquiry_message || null,
                 status: values.status,
+                organization: values.organization || null,
+                organization_role: values.organization_role || null,
                 country: values.country || null,
-                updated_at: trx.fn.now()
+                state_province: values.state_province || null,
+                giving_range: values.giving_range || null,
+                contact_consent: values.contact_consent,
+                newsletter_opt_in: values.newsletter_opt_in
             });
+            await trx('inquiry_pillar').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_support').where({ inquiry_id: inquiryId }).delete();
+            await trx('inquiry_pillar').insert({ inquiry_id: inquiryId, pillar_id: pillarId });
+            await trx('inquiry_support').insert({ inquiry_id: inquiryId, support_type_id: supportTypeId });
             return inquiryId;
         }
 
@@ -1249,16 +1342,26 @@ async function saveDonorInquiry(values, inquiryId = null) {
             inquiry_type: values.inquiry_type,
             inquiry_message: values.inquiry_message || 'Added by an administrator.',
             status: values.status,
+            organization: values.organization || null,
+            organization_role: values.organization_role || null,
             country: values.country || null,
+            state_province: values.state_province || null,
+            giving_range: values.giving_range || null,
+            contact_consent: values.contact_consent,
+            newsletter_opt_in: values.newsletter_opt_in,
             source_page: '/admin'
         }).returning('inquiry_id');
         await trx('inquiry_contact').insert({ inquiry_id: createdInquiry.inquiry_id, contact_id: contactId });
+        await trx('inquiry_pillar').insert({ inquiry_id: createdInquiry.inquiry_id, pillar_id: pillarId });
+        await trx('inquiry_support').insert({ inquiry_id: createdInquiry.inquiry_id, support_type_id: supportTypeId });
         return createdInquiry.inquiry_id;
     });
 }
 
 function adminFormError(error) {
     if (error?.code === '23505' || error?.code === 'DUPLICATE_CONTACT_EMAIL') return 'That name, username, Cognito ID, or email is already in use.';
+    if (error?.code === 'INVALID_INQUIRY_REFERENCE') return 'Choose a valid pillar and type of support.';
+    if (error?.code === '42P01' || error?.code === '42703') return 'The Aurora inquiry tables do not match this form yet. Check that the inquiry and lookup tables include the current fields.';
     return 'The record could not be saved. Check the values and database configuration, then try again.';
 }
 
@@ -1393,7 +1496,10 @@ app.post('/api/inquiries', async (req, res) => {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
         }
 
-        console.error('Unable to save inquiry:', error.message);
+        console.error('Unable to save inquiry:', error.code || error.name, error.message);
+        if (error.code === '42P01' || error.code === '42703') {
+            return res.status(503).json({ error: 'Inquiry storage is not configured for the current form. Please contact the site administrator.' });
+        }
         return res.status(500).json({ error: 'Unable to save your inquiry right now.' });
     }
 });
@@ -1581,11 +1687,13 @@ app.get('/admin/pages', requireLogin, async (req, res) => {
     }
 });
 
+
 app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
 
     try {
+        // First, retrieve the selected website page.
         const page = await db('pages')
             .where('page_name', pageName)
             .first();
@@ -1594,6 +1702,7 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
             return res.status(404).send('Page not found.');
         }
 
+        // Retrieve the published content fields.
         let fields = [];
 
         if (page.published_revision_id) {
@@ -1609,9 +1718,23 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
                 .orderBy('field_key');
         }
 
+        // Load gallery independently so S3 errors do not
+        // prevent the page editor from loading.
+        let gallery = [];
+        let galleryError = null;
+
+        try {
+            gallery = await getPhotoGallery(db);
+        } catch (error) {
+            console.error('Unable to load photo gallery:', error.message);
+            galleryError = 'The photo library is temporarily unavailable.';
+        }
+
         return res.render('admin-page-edit.ejs', {
             page,
             fields,
+            gallery,
+            galleryError,
             currentEmployee: req.employee,
             currentRole: role.charAt(0).toUpperCase() + role.slice(1),
             canEditPages: ['admin', 'editor'].includes(role),
@@ -1623,6 +1746,187 @@ app.get('/admin/pages/:pageName', requireLogin, async (req, res) => {
         return res.status(503).send('Unable to load page editor.');
     }
 });
+
+
+
+app.post(
+    '/admin/pages/:pageName/draft',
+    requireLogin,
+    requirePageEditor,
+    requireAdminCsrf,
+    async (req, res) => {
+        const pageName = req.params.pageName;
+
+        try {
+            const result = await db.transaction(async (trx) => {
+                // Lock the page to serialize revision creation.
+                const page = await trx('pages')
+                    .where('page_name', pageName)
+                    .forUpdate()
+                    .first();
+
+                if (!page) {
+                    const error = new Error('Page not found.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                if (!page.published_revision_id) {
+                    const error = new Error(
+                        'This page has no published content to edit.'
+                    );
+                    error.status = 400;
+                    throw error;
+                }
+
+                // Retrieve the authoritative published fields.
+                const publishedFields = await trx('page_content')
+                    .where('revision_id', page.published_revision_id)
+                    .select(
+                        'field_key',
+                        'content_type',
+                        'content_value',
+                        'photo_id'
+                    );
+
+                const submitted = req.body?.fields;
+
+                if (
+                    !submitted ||
+                    typeof submitted !== 'object' ||
+                    Array.isArray(submitted)
+                ) {
+                    const error = new Error('Invalid form submission.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const expectedKeys = publishedFields.map(
+                    field => field.field_key
+                );
+
+                // Reject unexpected fields.
+                const unexpectedKeys = Object.keys(submitted).filter(
+                    key => !expectedKeys.includes(key)
+                );
+
+                if (unexpectedKeys.length) {
+                    const error = new Error('Unexpected content fields.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                // Require every field to be present.
+                if (
+                    Object.keys(submitted).length !== expectedKeys.length ||
+                    publishedFields.some(
+                        field => typeof submitted[field.field_key] !== 'string'
+                    )
+                ) {
+                    const error = new Error(
+                        'One or more content fields are missing.'
+                    );
+                    error.status = 400;
+                    throw error;
+                }
+
+                const versionRow = await trx('page_revision')
+                    .where('page_id', page.page_id)
+                    .max('version_num as max_version')
+                    .first();
+
+                const nextVersion =
+                    Number(versionRow?.max_version || 0) + 1;
+
+                // Create the draft revision.
+                const [revision] = await trx('page_revision')
+                    .insert({
+                        page_id: page.page_id,
+                        version_num: nextVersion,
+                        edited_by: req.employee.employee_id,
+                        status: 'draft'
+                    })
+                    .returning('revision_id');
+
+// Validate submitted content before saving.
+for (const field of publishedFields) {
+    const value = submitted[field.field_key];
+
+    if (value.length > 10000) {
+        const error = new Error(
+            `Content is too long: ${field.field_key}`
+        );
+        error.status = 400;
+        throw error;
+    }
+
+    if (field.content_type === 'image' && value.trim()) {
+        let imageUrl;
+
+        try {
+            imageUrl = new URL(value);
+        } catch {
+            const error = new Error(
+                `Invalid image URL: ${field.field_key}`
+            );
+            error.status = 400;
+            throw error;
+        }
+
+        if (
+            imageUrl.protocol !== 'https:' ||
+            !imageUrl.hostname ||
+            imageUrl.username ||
+            imageUrl.password
+        ) {
+            const error = new Error(
+                `Images must use valid HTTPS URLs: ${field.field_key}`
+            );
+            error.status = 400;
+            throw error;
+        }
+    }
+};
+
+                // Preserve the field metadata and image references.
+                const newFields = publishedFields.map(field => ({
+                    revision_id: revision.revision_id,
+                    field_key: field.field_key,
+                    content_type: field.content_type,
+                    content_value: submitted[field.field_key],
+                    photo_id: field.photo_id
+                }));
+
+                await trx('page_content').insert(newFields);
+
+                return {
+                    revisionId: revision.revision_id,
+                    version: nextVersion
+                };
+            });
+
+            console.log(
+                `CMS draft saved: page=${pageName}, revision=${result.revisionId}`
+            );
+
+            return res.redirect(
+                `/admin/pages/${encodeURIComponent(pageName)}?notice=draft-saved`
+            );
+
+        } catch (error) {
+            console.error('Unable to save CMS draft:', error.message);
+
+            const status = error.status || 500;
+
+            return res.status(status).send(
+                status === 500
+                    ? 'Unable to save draft. Please try again.'
+                    : error.message
+            );
+        }
+    }
+);
+
 
 // listener
 app.listen(port, () => console.log("Server is listening to the client!"));

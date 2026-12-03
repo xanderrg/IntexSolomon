@@ -37,7 +37,6 @@ module.exports = function createAuth(db, env) {
   if ((!secure && (env.NODE_ENV === 'production' || new URL(origin).hostname !== 'localhost')) ||
       !provider.startsWith('https:')) throw new Error('HTTPS is required outside localhost.');
 
-  const store = new PostgresSessions(db);
   const wrap = (method, req) => new Promise((resolve, reject) => req.session[method](error => error ? reject(error) : resolve()));
   const stateMatches = (candidate, expected) => {
     if (typeof candidate !== 'string') return false;
@@ -59,8 +58,10 @@ module.exports = function createAuth(db, env) {
     }
   };
   const cookieSettings = { httpOnly: true, secure, sameSite: 'lax' };
+  // express-session sets a session generator on the store for each middleware.
+  // Use distinct store instances so each generator keeps its own cookie path.
   const sessions = (path, name) => session({
-    name, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
+    name, secret: SESSION_SECRET, store: new PostgresSessions(db), resave: false, saveUninitialized: false,
     cookie: { ...cookieSettings, path, maxAge: 15 * 60_000 }
   });
 
@@ -87,10 +88,11 @@ module.exports = function createAuth(db, env) {
 
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
-      `SELECT s.subject, s.display_name, s.field_access, e.account_status, LOWER(TRIM(e.admin_role)) AS admin_role
-       FROM field_app.staff s JOIN public.employees e
-         ON e.employee_id = s.employee_id AND e.cognito_sub = $1
-       WHERE s.subject = $1 AND s.active`,
+      `SELECT e.cognito_sub AS subject, e.field_access, e.account_status, LOWER(TRIM(e.admin_role)) AS admin_role,
+              COALESCE(NULLIF(e.field_display_name, ''),
+                NULLIF(TRIM(CONCAT_WS(' ', e.emp_first_name, e.emp_last_name)), ''), e.emp_username) AS display_name
+       FROM public.employees e
+       WHERE e.cognito_sub = $1 AND e.field_active`,
       [subject]
     );
     const staff = rows[0];
@@ -167,7 +169,13 @@ module.exports = function createAuth(db, env) {
       const { state, code } = req.query;
       if (!flow || !stateMatches(state, flow.state) || typeof code !== 'string') {
         if (kind === 'field') {
-          return renderFieldSignIn(res.status(400), prefix + '/', 'Sign-in could not be verified. Start again below.');
+          const reason = !flow ? 'session_missing' : !stateMatches(state, flow.state)
+            ? 'state_mismatch' : 'authorization_code_missing';
+          console.warn('Field sign-in callback rejected:', reason);
+          const message = reason === 'authorization_code_missing'
+            ? 'AWS did not complete sign-in. Please start again below.'
+            : 'This sign-in session could not be verified. Start again below in this tab.';
+          return renderFieldSignIn(res.status(400), prefix + '/', message);
         }
         return res.status(400).send('Sign-in could not be verified. Start again from the sign-in link.');
       }

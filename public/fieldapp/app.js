@@ -1,12 +1,13 @@
 //this file hanldes the apps interactions and allows it to work offline
 
 import { getProfile, putProfile, getRecords, getRecord, putRecord, updateRecord } from './store.js';
-import { syncOutbox } from './sync.js';
+import { loadSetup, syncOutbox } from './sync.js';
 import { attachSitePicker } from './sites.js';
 
 const $ = selector => document.querySelector(selector);
 const status = $('#field-status');
 const login = $('#sign-in');
+const retryWorkspace = $('#retry-workspace');
 const form = $('#field-form');
 const params = new URLSearchParams(location.search);
 let profile;
@@ -95,20 +96,27 @@ async function openSaved() {
   }
 }
 
-async function sync() {
+async function sync({ loadOnly = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
     const originalOwner = profile?.owner;
     try {
-      const { setup, blocked } = await syncOutbox();
+      const setup = await loadSetup();
       if (setup.preview && profile?.owner === setup.owner) {
         setup.works.push(...profile.works.filter(site => site.previewSite));
       }
       profile = setup;
       await putProfile(setup);
       showReadiness();
-      if (blocked) status.textContent += ' Some records need staff help and are still on this phone.';
-      if (form && originalOwner && originalOwner !== setup.owner) location.replace('/fieldapp/');
+      retryWorkspace.hidden = true;
+      if (form && originalOwner && originalOwner !== setup.owner) {
+        location.replace('/fieldapp/');
+        return;
+      }
+      if (!loadOnly) {
+        const { blocked } = await syncOutbox(setup);
+        if (blocked) status.textContent += ' Some records need staff help and are still on this phone.';
+      }
     } catch (error) {
       showReadiness();
       if (error.status === 401 || error.status === 403) {
@@ -118,7 +126,9 @@ async function sync() {
         }
         showReadiness();
         login.hidden = false;
-        status.textContent = 'Sign in online to sync. Any saved records are still on this device.';
+        status.textContent = error.status === 403
+          ? 'Your account does not have field access. Contact your administrator.'
+          : 'Your session has ended. Sign in to continue.';
         if (error.status === 403 && profile) {
           profile = { ...profile, readyUntil: 0, works: [] };
           await putProfile(profile);
@@ -126,8 +136,12 @@ async function sync() {
         }
       } else if (error.code === 'field_link_missing') {
         status.textContent = 'Report kept on this device. Ask an administrator to link your staff account or site to the shared database, then retry sync.';
-      } else if (profile) {
-        status.textContent += ' Sync will retry when a connection is available.';
+      } else {
+        login.hidden = true;
+        retryWorkspace.hidden = false;
+        status.textContent = error.code === 'field_database_setup'
+          ? 'Signed in, but the field database is missing required tables or permissions. Contact your administrator.'
+          : 'Could not load the field workspace. Retry when connected.';
       }
     }
     if (panel.open) {
@@ -579,22 +593,26 @@ async function initializeForm() {
 
 async function start() {
   profile = await getProfile();
+  const bootstrap = !offlineReady() && navigator.onLine;
   if ('serviceWorker' in navigator) {
     try {
       registration = await navigator.serviceWorker.register('/fieldapp/sw.js', { type: 'module' });
-      // Only claim readiness once the cached shell is actually available on the device.
-      if (navigator.onLine) await Promise.race([navigator.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 6000))]);
     } catch { /* Staff can still retry setup while online. */ }
-  }
-  showReadiness();
-  if (profile && !registration?.active && !navigator.serviceWorker?.controller) {
-    status.textContent = 'Offline setup is incomplete. Open the app on Wi-Fi again.';
   }
   // Cached sites can render immediately. A queued edit claims the record
   // before foreground sync starts, so it stays on this device while being edited.
-  const bootstrap = !profile && navigator.onLine;
-  if (bootstrap) await sync();
+  if (bootstrap) {
+    login.hidden = true;
+    status.textContent = 'Loading the field form…';
+    await sync({ loadOnly: true });
+  } else {
+    showReadiness();
+  }
   await initializeForm();
+  retryWorkspace.onclick = () => location.reload();
+  navigator.serviceWorker?.ready.then(() => {
+    if (offlineReady() && retryWorkspace.hidden && login.hidden) showReadiness();
+  }).catch(() => {});
   menu.addEventListener('click', openSaved);
   $('#saved-close').addEventListener('click', () => panel.close());
   panel.addEventListener('close', () => {
@@ -617,7 +635,7 @@ async function start() {
     }
   };
   if (location.hash === '#saved' || params.get('view') === 'saved') await openSaved();
-  if (navigator.onLine && !bootstrap && !profile?.preview) void sync().catch(() => {});
+  if (navigator.onLine && offlineReady() && !profile.preview) void sync().catch(() => {});
   window.addEventListener('online', sync);
   window.addEventListener('pageshow', event => { if (event.persisted && navigator.onLine) sync(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) sync(); });
