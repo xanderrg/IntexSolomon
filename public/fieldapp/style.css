@@ -211,3 +211,59 @@ button:disabled { opacity: .55; cursor: default; }
     border-radius: 8px;
     color: #59645e;
 }
+
+
+.cms-photo-dialog {
+    width: min(900px, 95vw);
+    max-height: 85vh;
+    padding: 1.5rem;
+    border: none;
+    border-radius: 16px;
+    overflow-y: auto;
+}
+
+.cms-photo-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+}
+
+.cms-photo-dialog__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.cms-photo-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: #f5f7f6;
+    cursor: pointer;
+    text-align: left;
+}
+
+.cms-photo-option:hover,
+.cms-photo-option:focus-visible {
+    border-color: #26745c;
+}
+
+.cms-photo-option img {
+    width: 100%;
+    height: 150px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+.cms-photo-option__name {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.cms-photo-option:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
