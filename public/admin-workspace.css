@@ -18,7 +18,8 @@
 .admin-count-card { display:grid; gap:14px; color:#193e32; text-decoration:none; }
 .admin-count-card:hover { border-color:#507c63; box-shadow:0 5px 20px #173c3112; }
 .admin-count-card strong { font-size:2.2rem; }
-.database-reliability { margin-top:20px; padding:22px; border:1px solid #d8e0da; border-radius:12px; background:#fff; }
+.database-reliability { margin-top:32px; padding:22px; border:1px solid #d8e0da; border-radius:12px; background:#fff; }
+.admin-workspace--dashboard .admin-workspace__main > .database-reliability { margin:32px 0 0; padding:22px; }
 .database-reliability__heading { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
 .database-reliability__heading h2 { margin:0; color:#193e32; font-size:1.25rem; }
 .database-reliability__heading p,.database-reliability__empty { margin:6px 0 0; color:#53665c; }
