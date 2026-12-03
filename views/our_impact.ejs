@@ -20,6 +20,12 @@
             <span>This preview is private and is not yet published.</span>
             <a href="/admin/pages/<%= encodeURIComponent(previewPageName) %>">Return to editor</a>
         </aside>
+    <% } else if (typeof isInitialPreview !== 'undefined' && isInitialPreview) { %>
+        <aside class="cms-preview-banner" role="status">
+            <strong>Initial page preview</strong>
+            <span>This page has no published revision yet. Save a draft in the editor to create its first revision.</span>
+            <a href="/admin/pages/<%= encodeURIComponent(previewPageName) %>">Return to editor</a>
+        </aside>
     <% } %>
 
     <% const cms = (key, fallback = '') =>

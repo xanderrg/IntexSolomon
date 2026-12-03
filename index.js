@@ -2291,6 +2291,56 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
 
 
 app.get(
+    '/admin/pages/our_impact/preview',
+    requireLogin,
+    async (req, res) => {
+        const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
+        if (!canEdit) return res.sendStatus(403);
+        const editorMode = req.query.mode === 'edit';
+
+        try {
+            const page = await db('pages')
+                .where('page_name', 'our_impact')
+                .first('page_id', 'published_revision_id');
+            if (!page) return res.sendStatus(404);
+
+            const activeDraft = await db('page_revision')
+                .where({ page_id: page.page_id, status: 'draft' })
+                .orderBy('version_num', 'desc')
+                .first('revision_id');
+            if (activeDraft) {
+                return res.redirect(303,
+                    `/admin/pages/our_impact/preview/${encodeURIComponent(activeDraft.revision_id)}${editorMode ? '?mode=edit' : ''}`);
+            }
+            if (page.published_revision_id) {
+                return res.redirect(303,
+                    `/admin/pages/our_impact/preview/${encodeURIComponent(page.published_revision_id)}${editorMode ? '?mode=edit' : ''}`);
+            }
+
+            const [content, impactData] = await Promise.all([
+                getImpactPageContent(db),
+                getImpactContent(db).catch(error => {
+                    console.error('Unable to load impact data for initial CMS preview:', error.message);
+                    return {};
+                })
+            ]);
+            res.set('Cache-Control', 'no-store');
+            return res.render('our_impact.ejs', {
+                content,
+                ...impactData,
+                isInitialPreview: true,
+                isCmsEditorFrame: editorMode,
+                cmsEditableKeys: Object.keys(content),
+                previewPageName: 'our_impact'
+            });
+        } catch (error) {
+            console.error('Unable to render initial impact page preview:', error.message);
+            return res.status(503).send('Unable to preview this page.');
+        }
+    }
+);
+
+app.get(
     '/admin/pages/:pageName/preview/:revisionId',
     requireLogin,
     async (req, res) => {
@@ -2495,7 +2545,7 @@ app.post(
                     .first('revision_id', 'version_num');
                 const sourceRevisionId = latestDraft?.revision_id || page.published_revision_id;
 
-                if (!sourceRevisionId) {
+                if (!sourceRevisionId && pageName !== 'our_impact') {
                     const error = new Error(
                         'This page has no published content to edit.'
                     );
@@ -2505,14 +2555,16 @@ app.post(
 
                 // Retrieve the authoritative latest draft, or the published version
                 // when no draft exists. Never trust a revision ID from the browser.
-                const publishedFields = await trx('page_content')
-                    .where('revision_id', sourceRevisionId)
-                    .select(
-                        'field_key',
-                        'content_type',
-                        'content_value',
-                        'photo_id'
-                    );
+                const publishedFields = sourceRevisionId
+                    ? await trx('page_content')
+                        .where('revision_id', sourceRevisionId)
+                        .select(
+                            'field_key',
+                            'content_type',
+                            'content_value',
+                            'photo_id'
+                        )
+                    : [];
 
                 const editableFields = [...publishedFields];
                 if (pageName === 'get_involved' && !editableFields.some(field =>
