@@ -39,7 +39,9 @@ available sites can be selected from the list. Use **+ New project** or **+ New 
 pin, starting at your current location when available. The metric inputs come from `project_metrics` and
 `metric_type`.
 
-Open `/fieldapp/` on the configured origin and sign in. Submit a report to queue
+Open `/fieldapp` on the configured origin and choose **Continue with AWS sign-in**.
+It uses the same Cognito app client as admin sign-in and returns workers to
+`/fieldapp/` after checking field access. Submit a report to queue
 it, then select **Sync** under **Saved records**. Sync uses the same
 `DATABASE_URL` as the public and admin pages. It saves the report revision and
 photos under `field_app` and writes the visit and metrics to

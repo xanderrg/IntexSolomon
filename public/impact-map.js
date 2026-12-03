@@ -30,7 +30,7 @@ async function loadImpactMap() {
             throw new Error(locationData.error || 'Unable to retrieve project locations');
         }
 
-        countryName.textContent = countryData.name;
+        countryName.textContent = countryData.name || country;
         mapElement.style.display = 'block';
 
         if (!impactMap) {
@@ -89,15 +89,7 @@ async function loadImpactMap() {
         }
         locationListPanel.hidden = locations.length === 0;
 
-        if (locations.length) {
-            status.textContent = `Map loaded with ${locations.length} approved project and business location${locations.length === 1 ? '' : 's'}.`;
-        } else if (locationData.source === 'database-not-configured') {
-            status.textContent = 'Map loaded. Project and business pins will appear after the database connection and location records are added.';
-        } else if (locationData.source === 'schema-pending') {
-            status.textContent = 'Map loaded. Project and business pins will appear after their Knex queries are mapped to the database schema.';
-        } else {
-            status.textContent = 'Map loaded. No approved project or business locations with coordinates are available yet.';
-        }
+        status.textContent = '';
     } catch (error) {
         status.textContent = error.message || 'Error loading the impact map';
     } finally {

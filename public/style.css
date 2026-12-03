@@ -659,42 +659,55 @@ main p { line-height: 1.75; }
 #impact_intro_section h1, #get_involved_hero_section h1 { max-width: 850px; }
 
 .page-section-nav {
-    background: rgb(255 255 255 / 96%);
-    border-bottom: 1px solid var(--sr-line);
+    background: var(--sr-sea);
     position: sticky;
     top: 84px;
     z-index: 900;
 }
 .page-section-nav__inner {
     display: flex;
-    gap: 30px;
+    gap: clamp(16px, 3vw, 32px);
     margin: 0 auto;
-    max-width: 1180px;
+    max-width: 1228px;
     overflow-x: auto;
+    padding: 8px 24px;
     white-space: nowrap;
 }
 .page-section-nav a {
-    color: var(--sr-muted);
+    color: var(--sr-paper);
+    flex: 0 0 auto;
     font-size: .88rem;
     font-weight: 700;
-    padding: 19px 0;
+    padding: 11px 0;
     text-decoration: none;
 }
-.page-section-nav a:hover { color: var(--sr-sea); }
-#headline_results_section, #impact_map_section, #projects_section, #businesses_section, #accountability_section {
-    scroll-margin-top: 150px;
+.page-section-nav a:hover { color: var(--sr-mint); }
+.our-impact-main:not(:has(> section:target)) .page-section-nav a[href="#headline_results_section"],
+.our-impact-main:has(> #headline_results_section:target) .page-section-nav a[href="#headline_results_section"],
+.our-impact-main:has(> #impact_map_section:target) .page-section-nav a[href="#impact_map_section"],
+.our-impact-main:has(> #projects_section:target) .page-section-nav a[href="#projects_section"],
+.our-impact-main:has(> #accountability_section:target) .page-section-nav a[href="#accountability_section"] {
+    text-decoration: underline var(--sr-paper) 2px;
+    text-underline-offset: 7px;
 }
-#headline_results_section, #impact_map_section, #projects_section, #businesses_section, #accountability_section {
+#headline_results_section, #impact_map_section, #projects_section, #accountability_section {
+    scroll-margin-top: 184px;
+}
+#headline_results_section, #impact_map_section, #projects_section, #accountability_section {
     max-width: none;
 }
-#headline_results_section > *, #impact_map_section > *, #projects_section > *, #businesses_section > *, #accountability_section > * {
+#headline_results_section > *, #impact_map_section > *, #projects_section > *, #accountability_section > * {
     margin-left: auto;
     margin-right: auto;
     max-width: 1180px;
 }
 #headline_results_section .section-heading, #impact_map_section .section-heading,
-#projects_section .section-heading, #businesses_section .section-heading,
+#projects_section .section-heading,
 #accountability_section .section-heading { margin-left: 0; }
+#headline_results_section { background: var(--sr-green-dark); }
+#headline_results_section .section-heading h2 { color: var(--sr-paper); }
+#headline_results_section .section-eyebrow { color: var(--sr-mint); }
+#headline_results_section #headline_results_as_of { color: var(--sr-mint) !important; }
 .facts-grid--programs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fact-card { min-height: 150px; }
 #impact_map_section { background: #eef7f3; }
@@ -714,13 +727,64 @@ main p { line-height: 1.75; }
     max-width: none;
     padding: 22px 28px;
 }
-.map-controls .map-country-name { margin: 0; }
-#status, #countryName { background: white; margin: 0; padding: 0 28px 8px; }
-#countryName { padding-bottom: 14px; }
+.map-controls .map-country-name { font-size: 1.55rem; margin: 0; }
+#status { background: white; margin: 0; padding: 0 28px 8px; }
+#status:empty { padding: 0; }
 .map-canvas { border: 0; border-radius: 0; height: 410px; }
-#impact_map_data_note { margin-top: 14px; }
 #projects_section, #accountability_section { background: #fff; }
-#businesses_section { background: var(--sr-sand); }
+#projects_section {
+    --impact-gutter: max(24px, calc((100vw - 1180px) / 2));
+    padding-inline: 0;
+}
+#projects_section > .section-heading { margin-inline: var(--impact-gutter); }
+#projects_section > .impact-carousel {
+    background: var(--sr-mint);
+    max-width: none;
+    padding: clamp(16px, 3vw, 32px) 0;
+}
+.impact-carousel__controls:not([hidden]) {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    padding-inline: clamp(22px, 4vw, 64px);
+}
+.impact-carousel__controls .button {
+    background: var(--sr-paper);
+    min-width: 48px;
+    padding: 0;
+}
+.impact-carousel__controls .button[aria-disabled="true"] {
+    cursor: default;
+    opacity: .55;
+    box-shadow: none;
+    transform: none;
+}
+.impact-carousel__track {
+    display: flex;
+    gap: 24px;
+    overflow-x: auto;
+    position: relative;
+    scroll-snap-type: x mandatory;
+}
+.impact-carousel__track:focus-visible { outline: 2px solid var(--sr-sea); }
+.impact-carousel__slide {
+    flex: 0 0 100%;
+    min-width: 0;
+    padding: 0 clamp(22px, 4vw, 64px) 16px;
+    scroll-snap-align: start;
+}
+.impact-carousel__slide h3 { margin: 12px 0 18px; }
+.impact-carousel__slide h4 { font-size: 1.15rem; margin: 0 0 8px; }
+.impact-carousel__slide .project-card img {
+    aspect-ratio: 16 / 9;
+    background: var(--sr-mint);
+}
+.impact-carousel__slide .project-card > p { margin: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .impact-carousel__track { scroll-behavior: smooth; }
+}
 .project-card, .business-card, .impact-card { min-height: 100%; }
 .accountability-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
@@ -787,9 +851,8 @@ main p { line-height: 1.75; }
     .involvement-card-grid { grid-template-columns: 1fr; }
     .facts-grid--programs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .page-section-nav { top: 102px; }
-    .page-section-nav__inner { gap: 22px; padding: 0 20px; }
     .map-controls { align-items: flex-start; flex-direction: column; padding: 18px 20px; }
-    #status, #countryName { padding-left: 20px; padding-right: 20px; }
+    #status { padding-left: 20px; padding-right: 20px; }
     .inquiry-placeholder:has(#inquiryForm:not([hidden])) { display: block; }
     .inquiry-placeholder:has(#inquiryForm:not([hidden])) > #inquiryForm { margin-top: 24px; padding: 22px; }
     a, button, input, select, textarea { scroll-margin-top: 190px; }
