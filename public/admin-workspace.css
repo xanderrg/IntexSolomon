@@ -75,6 +75,38 @@
 .field-report-toggle { display:grid; gap:3px; padding:0; border:0; background:none; color:#183e31; text-align:left; font:inherit; font-weight:750; cursor:pointer; }
 .field-report-toggle:hover { text-decoration:underline; background:none; }
 .field-report-toggle-hint { color:#53665c; font-size:.82rem; font-weight:550; }
+.field-report-table .field-report-toggle-hint::after {
+  content:"";
+  display:inline-block;
+  width:.45em;
+  height:.45em;
+  margin-inline-start:.55em;
+  vertical-align:.2em;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:rotate(45deg);
+}
+.field-report-table .field-report-toggle[aria-expanded="true"] .field-report-toggle-hint::after {
+  vertical-align:0;
+  transform:rotate(225deg);
+}
+
+@media (width > 760px) {
+  .field-reports-page {
+    display:flex;
+    flex-direction:column;
+    height:100dvh;
+  }
+  .field-reports-page > .site-header { flex-shrink:0; }
+  .field-reports-page > .admin-workspace {
+    flex:1;
+    min-height:0;
+    grid-template-rows:minmax(0,1fr);
+  }
+  .field-reports-page .admin-workspace__main { overflow:auto; }
+  /* Keep all navigation reachable on short screens and at increased zoom. */
+  .field-reports-page .admin-side-nav { overflow-y:auto; }
+}
 .field-report-status { display:inline-block; padding:4px 9px; border:1px solid #cad8ce; border-radius:999px; background:#f1f5f2; font-weight:700; text-transform:capitalize; }
 .field-report-status--approved { color:#176b52; }
 .field-report-status--rejected { color:#8b3027; }
