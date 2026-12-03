@@ -248,9 +248,14 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
   router.get('/field-reports/:revision/photos/:photo', requireAdminRoles('admin', 'editor'), async (req, res) => {
     if (!validUuid(req.params.revision) || !validUuid(req.params.photo)) return res.sendStatus(404);
     try {
-      const { rows } = await queryField(db, `SELECT p.jpeg, library.s3_file_key
-        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
-        WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo]);
+      const photoColumns = (await queryField(db, `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'field_app' AND table_name = 'photo'`, [])).rows.map(row => row.column_name);
+      const { rows } = photoColumns.includes('photo_library_id')
+        ? await queryField(db, `SELECT p.jpeg, library.s3_file_key
+            FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+            WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo])
+        : await queryField(db, `SELECT p.jpeg, NULL::text AS s3_file_key FROM field_app.photo p
+            WHERE p.revision_id = $1 AND p.id = $2`, [req.params.revision, req.params.photo]);
       if (!rows.length) return res.sendStatus(404);
       res.set('X-Content-Type-Options', 'nosniff').type('jpeg').send(await readPhoto(rows[0]));
     } catch (error) {
@@ -270,17 +275,19 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       const report = rows[0];
       if (!report || !['pending', 'conflict', 'approved', 'rejected'].includes(report.status) ||
           (report.status !== 'conflict' && report.current_revision !== report.id)) return res.sendStatus(404);
-      const photos = (await queryField(db, `SELECT p.id::text AS id, library.s3_file_key
-        FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
-        WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], p.id)`,
-        [report.id, Array.isArray(report.payload.photos) ? report.payload.photos : []])).rows;
+      const photoIds = Array.isArray(report.payload?.photos) ? report.payload.photos : [];
+      const photos = photoIds.length
+        ? (await queryField(db, `SELECT id::text AS id FROM field_app.photo
+            WHERE revision_id = $1 AND id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], id)`,
+            [report.id, photoIds])).rows
+        : [];
       const types = await getTypes(db);
       const metricType = types.find(type => type.id === String(report.payload.projectType));
       return render(res, 'admin/field-report-edit.ejs', { ...base(req, 'field-reports'),
         report, photos, metricType: metricType || { name: 'Project type', metrics: [] },
         returnStatus: report.status === 'conflict' ? 'pending' : report.status, pageError: null });
     } catch (error) {
-      console.error('Unable to load field report for editing:', error.message);
+      console.error('Unable to load field report for editing:', error.stack || error);
       return res.status(503).send('The field report could not be opened for editing.');
     }
   });

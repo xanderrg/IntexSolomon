@@ -54,7 +54,7 @@
                       <option value="<%= value %>"<%= currentStatus === value ? ' selected' : '' %>><%= label %></option>
                     <% }); %>
                   </select>
-                  <button type="submit">Change status</button>
+                  <button type="submit" disabled>Change status</button>
                 </form>
               </td>
             <% } %>
@@ -133,6 +133,14 @@
 </div>
 <%- include('../partials/footer.ejs') %>
 <script>
+  document.querySelectorAll('.field-report-status-form').forEach(form => {
+    const select = form.querySelector('select[name="status"]');
+    const button = form.querySelector('button[type="submit"]');
+    const currentStatus = select.value;
+    const updateButton = () => { button.disabled = select.value === currentStatus; };
+    select.addEventListener('change', updateButton);
+    updateButton();
+  });
   document.querySelectorAll('.field-report-toggle').forEach(button => {
     button.addEventListener('click', () => {
       const row = document.getElementById(button.getAttribute('aria-controls'));
