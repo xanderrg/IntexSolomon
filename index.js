@@ -11,6 +11,7 @@ const { pipeline } = require('stream/promises');
 const { logDatabaseError } =
     require("./db/databaseLogger");
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
+const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -1680,6 +1681,8 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 
     try {
         const proposalId = await db.transaction(async (trx) => {
+            await enforceWeeklySubmissionLimit(trx, email, 'university_proposal');
+
             let contact = await trx('contact')
                 .whereRaw('LOWER(email) = LOWER(?)', [email])
                 .first('contact_id');
@@ -1736,17 +1739,22 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
             proposalId
         });
     } catch (error) {
-        console.error('Unable to save university proposal:', {
-            code: error.code || error.name,
-            table: error.table,
-            column: error.column,
-            constraint: error.constraint,
-            message: error.message
-        });
+        if (!(error instanceof SubmissionRateLimitError)) {
+            console.error('Unable to save university proposal:', {
+                code: error.code || error.name,
+                table: error.table,
+                column: error.column,
+                constraint: error.constraint,
+                message: error.message
+            });
+        }
         try {
             await getUniversityProposalsS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
         } catch (cleanupError) {
             console.error('Unable to remove unlinked university proposal object:', cleanupError.name || cleanupError.code);
+        }
+        if (error instanceof SubmissionRateLimitError) {
+            return res.status(429).json({ error: error.message });
         }
         return res.status(500).json({ error: 'The proposal could not be saved. Please try again.' });
     }
@@ -1768,6 +1776,9 @@ app.post('/api/inquiries', async (req, res) => {
     } catch (error) {
         if (error instanceof InquiryValidationError) {
             return res.status(400).json({ error: error.message, fields: error.fields });
+        }
+        if (error instanceof SubmissionRateLimitError) {
+            return res.status(429).json({ error: error.message });
         }
         if (error instanceof InquiryReferenceDataError) {
             return res.status(503).json({ error: 'Inquiry options are not configured yet.' });
