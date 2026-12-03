@@ -40,6 +40,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 activePreview.hidden = false;
             }
 
+            const previewFrame = document.getElementById('cms-live-preview');
+            const fieldKey = activeInput.dataset.fieldKey;
+            if (previewFrame?.contentWindow && fieldKey && photoUrl) {
+                previewFrame.contentWindow.postMessage({
+                    type: 'cms-image-value',
+                    fieldKey,
+                    value: photoUrl
+                }, window.location.origin);
+            }
+
             dialog.close();
         });
     });

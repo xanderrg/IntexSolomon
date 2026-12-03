@@ -2060,6 +2060,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
         return res.render('admin-page-edit.ejs', {
             page,
             draftRevision,
+            sourceRevisionId,
             sourceVersion: draftRevision?.version_num || null,
             fields,
             gallery,
@@ -2085,26 +2086,52 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
 app.get(
     '/admin/pages/:pageName/preview/:revisionId',
     requireLogin,
-    requirePageEditor,
     async (req, res) => {
         const { pageName, revisionId } = req.params;
         if (!validRecordId(revisionId) || pageName !== 'home') return res.sendStatus(404);
+        const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
+        const editorMode = req.query.mode === 'edit';
+        if (editorMode && !canEdit) return res.sendStatus(403);
 
         try {
             const revision = await db('pages as p')
                 .join('page_revision as pr', 'p.page_id', 'pr.page_id')
                 .where('p.page_name', pageName)
                 .where('pr.revision_id', revisionId)
-                .where('pr.status', 'draft')
-                .select('pr.revision_id', 'pr.version_num', 'pr.created_at')
+                .select('p.page_id', 'p.published_revision_id', 'pr.revision_id', 'pr.version_num', 'pr.status', 'pr.created_at')
                 .first();
             if (!revision) return res.sendStatus(404);
+
+            if (revision.status === 'draft') {
+                const publishedRevision = revision.published_revision_id
+                    ? await db('page_revision')
+                        .where({ page_id: revision.page_id, revision_id: revision.published_revision_id })
+                        .first('version_num')
+                    : null;
+                const activeDraft = await db('page_revision')
+                    .where({ page_id: revision.page_id, status: 'draft' })
+                    .modify(query => {
+                        if (publishedRevision) query.where('version_num', '>', publishedRevision.version_num);
+                    })
+                    .orderBy('version_num', 'desc')
+                    .first('revision_id');
+                if (!canEdit || String(activeDraft?.revision_id) !== String(revision.revision_id)) {
+                    return res.sendStatus(404);
+                }
+            } else if (
+                revision.status !== 'published' ||
+                String(revision.published_revision_id) !== String(revision.revision_id)
+            ) {
+                return res.sendStatus(404);
+            }
 
             res.set('Cache-Control', 'no-store');
             const content = await getHomeContent(db, { revisionId: revision.revision_id });
             return res.render('index.ejs', {
                 ...content,
-                isDraftPreview: true,
+                isDraftPreview: revision.status === 'draft',
+                isCmsEditorFrame: editorMode && canEdit,
+                cmsEditableKeys: Object.keys(content.content || {}),
                 previewRevision: revision,
                 previewPageName: pageName
             });
