@@ -26,8 +26,7 @@
             <div class="page-section-nav__inner">
                 <a href="#headline_results_section">Snapshot</a>
                 <a href="#impact_map_section">Map</a>
-                <a href="#projects_section">Projects</a>
-                <a href="#businesses_section">Businesses</a>
+                <a href="#projects_section">Projects &amp; Businesses</a>
                 <a href="#accountability_section">Transparency</a>
             </div>
         </nav>
@@ -66,11 +65,10 @@
             </div>
             <div class="map-shell" role="region" aria-label="Interactive Solomon Islands impact map">
                 <div class="map-controls">
-                    <p class="map-country-name">Solomon Islands · Project overview</p>
+                    <h3 id="countryName" class="map-country-name">Solomon Islands</h3>
                     <button id="mapBtn" class="button button--secondary" type="button">Recenter map</button>
                 </div>
                 <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations…</p>
-                <p id="countryName" class="map-country-name" aria-live="polite"></p>
                 <p id="impact_map_help" class="map-help">Keyboard: Tab to the map, pins, and controls. With the map focused, use arrow keys to pan and + or − to zoom. Press Enter or Space on a pin to open its details.</p>
                 <div id="map" class="map-canvas dynamic-data" data-dynamic-field="approved_field_entries.locations" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
                 <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
@@ -78,81 +76,96 @@
                     <ul id="impactLocationList" aria-labelledby="impact_map_locations_heading"></ul>
                 </div>
             </div>
-            <p id="impact_map_data_note" class="content-note dynamic-data" data-dynamic-field="impact_map.data_note">This map currently locates Solomon Islands. Project and business pins will be added from approved field entries when GPS records are connected.</p>
         </section>
 
         <section id="projects_section" aria-labelledby="projects_main_heading">
             <div class="section-heading">
-                <p class="section-eyebrow">Education, essential needs, and job creation</p>
-                <h2 id="projects_main_heading">Projects</h2>
-                <p id="projects_intro_text" class="dynamic-data" data-dynamic-field="projects.introduction">SR&amp;C supports school access, clean water and sanitation, and safe homes. Summaries and future live results will be connected to approved field records.</p>
+                <h2 id="projects_main_heading">Projects &amp; Businesses</h2>
+                <p class="content-note">Sample projects and businesses for this preview.</p>
             </div>
-            <div id="project_cards" class="project-grid">
-                <% if (typeof approvedProjects !== 'undefined' && approvedProjects.length) { %>
-                    <% approvedProjects.forEach(function(project, index) { %>
-                        <article id="<%= project.anchorId || `project_card_${index + 1}` %>" class="project-card">
-                            <% if (project.imageUrl) { %>
-                                <img src="<%= project.imageUrl %>" alt="<%= project.imageAlt || project.name %>" loading="lazy">
-                            <% } %>
-                            <p class="content-tag"><%= project.pillar %></p>
-                            <h3><%= project.name %></h3>
-                            <p><%= project.summary || '[PLACEHOLDER: Add an approved project overview.]' %></p>
-                            <% if (project.result) { %><p class="result-highlight"><%= project.result %></p><% } %>
-                            <% if (project.asOfDate) { %><p class="content-note">Results as of <time><%= project.asOfDate %></time></p><% } %>
-                        </article>
+            <% const samplePillars = [
+                {
+                    name: 'Education',
+                    cards: [
+                        {
+                            name: 'School Fee Support',
+                            summary: 'Help families cover school fees so students can stay enrolled.',
+                            photo: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b'
+                        },
+                        {
+                            name: 'Classroom Supply Kits',
+                            summary: 'Provide books, uniforms, and basic supplies for the school year.',
+                            photo: 'https://images.pexels.com/photos/159711/books-bookstore-book-reading-159711.jpeg'
+                        },
+                        {
+                            name: 'After-School Mentoring',
+                            summary: 'Pair students with local mentors for tutoring and study support.',
+                            photo: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac'
+                        }
+                    ]
+                },
+                {
+                    name: 'Basic Human Needs',
+                    cards: [
+                        {
+                            name: 'Household Water Stations',
+                            summary: 'Install rainwater tanks and sanitation facilities for households.',
+                            photo: 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2'
+                        },
+                        {
+                            name: 'Safe Home Repairs',
+                            summary: 'Repair roofs, floors, and walls for families who need a safer place to live.',
+                            photo: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd'
+                        },
+                        {
+                            name: 'Household Food Support',
+                            summary: 'Deliver staple foods to households facing a gap in income.',
+                            photo: 'https://images.unsplash.com/photo-1586201375761-83865001e31c'
+                        }
+                    ]
+                },
+                {
+                    name: 'Job Creation',
+                    cards: [
+                        {
+                            name: 'Island Harvest Produce',
+                            summary: 'A produce business that grows and supplies vegetables to local markets.',
+                            photo: 'https://images.unsplash.com/photo-1542838132-92c53300491e'
+                        },
+                        {
+                            name: 'Harbour Café',
+                            summary: 'A café that provides paid roles in food preparation and customer service.',
+                            photo: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb'
+                        },
+                        {
+                            name: 'Community Builders Workshop',
+                            summary: 'A carpentry business that employs and trains local workers.',
+                            photo: 'https://images.pexels.com/photos/5974059/pexels-photo-5974059.jpeg'
+                        }
+                    ]
+                }
+            ]; %>
+            <div class="impact-carousel" role="region" aria-label="Projects and businesses by pillar">
+                <div class="impact-carousel__controls" hidden>
+                    <button type="button" class="button button--secondary" data-pillar-previous aria-label="Previous pillar" aria-controls="impact_pillar_track" aria-disabled="true">←</button>
+                    <button type="button" class="button button--secondary" data-pillar-next aria-label="Next pillar" aria-controls="impact_pillar_track">→</button>
+                </div>
+                <div id="impact_pillar_track" class="impact-carousel__track" tabindex="0" aria-label="Scroll horizontally to explore the pillars">
+                    <% samplePillars.forEach((pillar, index) => { %>
+                        <div class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_<%= index %>">
+                            <h3 id="impact_pillar_<%= index %>"><%= pillar.name %></h3>
+                            <div class="project-grid">
+                                <% pillar.cards.forEach((card) => { %>
+                                    <article class="project-card">
+                                        <img src="<%= card.photo %>?auto=format&amp;fit=crop&amp;w=960&amp;q=80" alt="" loading="lazy" decoding="async">
+                                        <h4><%= card.name %></h4>
+                                        <p><%= card.summary %></p>
+                                    </article>
+                                <% }); %>
+                            </div>
+                        </div>
                     <% }); %>
-                <% } else { %>
-                    <article id="education_project_summary" class="project-card">
-                        <p class="content-tag">Education</p>
-                        <h3 class="dynamic-data" data-dynamic-field="projects.education.name">School fee and student support</h3>
-                        <p class="dynamic-data" data-dynamic-field="projects.education.summary">Support can include school fees, uniforms, books, and supplies for families with no income, along with mentoring and encouragement for academic and spiritual growth.</p>
-                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.children_in_school">977 children and youth in school this year</p>
-                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
-                    </article>
-                    <article id="wash_project_summary" class="project-card">
-                        <p class="content-tag">Clean water and sanitation</p>
-                        <h3 class="dynamic-data" data-dynamic-field="projects.wash.name">Household WASH stations</h3>
-                        <p class="dynamic-data" data-dynamic-field="projects.wash.summary">Local SR&amp;C crews build stations with a water tank, toilet, shower, and sink at members’ homes.</p>
-                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.wash_stations_built">105 stations serving 450+ people</p>
-                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
-                    </article>
-                    <article id="safe_homes_project_summary" class="project-card">
-                        <p class="content-tag">Safe homes and food support</p>
-                        <h3 class="dynamic-data" data-dynamic-field="projects.household_support.name">Support for vulnerable households</h3>
-                        <p class="dynamic-data" data-dynamic-field="projects.household_support.summary">SR&amp;C repairs and reinforces homes for widows, older adults, and single parents, and provides food support to widows and single mothers without other support.</p>
-                        <p class="result-highlight dynamic-data" data-dynamic-field="approved_results.households_receiving_food_support">65 widows and single mothers receiving food support</p>
-                        <p class="content-note">Reported by SR&amp;C, November 2026</p>
-                    </article>
-                <% } %>
-            </div>
-
-        </section>
-
-        <section id="businesses_section" aria-labelledby="businesses_main_heading">
-            <div class="section-heading">
-                <p class="section-eyebrow">Local enterprise and jobs</p>
-                <h2 id="businesses_main_heading">Businesses</h2>
-                <p>Published SR&amp;C businesses and their approved public profiles.</p>
-            </div>
-            <div id="business_cards" class="business-grid">
-                <% if (typeof approvedBusinesses !== 'undefined' && approvedBusinesses.length) { %>
-                    <% approvedBusinesses.forEach(function(business, index) { %>
-                        <article id="<%= business.anchorId || `business_card_${index + 1}` %>" class="business-card">
-                            <p class="content-tag"><%= business.pillar %></p>
-                            <h3><%= business.name %></h3>
-                            <p><%= business.summary || '[PLACEHOLDER: Add an approved business overview.]' %></p>
-                            <% if (business.result) { %><p class="result-highlight"><%= business.result %></p><% } %>
-                            <% if (business.reportedEmployees != null) { %><p class="content-note"><%= business.reportedEmployees %> employees in the latest approved field report</p><% } %>
-                            <% if (business.asOfDate) { %><p class="content-note">Reported <time><%= business.asOfDate %></time></p><% } %>
-                        </article>
-                    <% }); %>
-                <% } else { %>
-                    <article id="business_profiles_placeholder" class="business-card content-placeholder">
-                        <p class="content-tag">Coming soon</p>
-                        <h3>SR&amp;C businesses</h3>
-                        <p class="dynamic-data" data-dynamic-field="businesses.empty_state">[PLACEHOLDER: Published business profiles will appear here when they are available in the database.]</p>
-                    </article>
-                <% } %>
+                </div>
             </div>
         </section>
 
@@ -228,6 +241,7 @@
     </main>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="/impact-map.js"></script>
+    <script src="/impact-carousel.js"></script>
     <%- include('partials/footer.ejs') %>
 </body>
 </html>
