@@ -66,7 +66,7 @@ module.exports = function createRoutes(db, auth) {
   };
 
   // The shell is safe to cache because it contains no identity, reports, or project data.
-  field.get('/', (req, res) => {
+  field.get('/', fieldGuard, (req, res) => {
     if (!req.path.endsWith('/') || req.originalUrl.split('?')[0] === '/fieldapp') {
       return res.redirect('/fieldapp/' + new URL(req.originalUrl, 'http://localhost').search);
     }
