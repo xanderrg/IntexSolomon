@@ -14,7 +14,6 @@
         <a class="admin-count-card" href="/admin/field-reports"><span>Pending field reports</span><strong><%= counts.pendingReports %></strong></a>
         <a class="admin-count-card" href="/admin/inquiries"><span>Open inquiries</span><strong><%= counts.openInquiries %></strong></a>
         <a class="admin-count-card" href="/admin/stories-photos"><span>Stories and photos to review</span><strong><%= counts.pendingStoriesPhotos %></strong></a>
-        <% if (showUsers) { %><a class="admin-count-card" href="/admin/users"><span>Accounts awaiting approval</span><strong><%= counts.pendingAccounts %></strong></a><% } %>
       </section>
       <section class="admin-workspace__note"><h2>How publishing works</h2><p>Approving a field report updates public metrics. Approved stories and photos go to the page editor’s gallery; they are not published automatically.</p></section>
     </main>
