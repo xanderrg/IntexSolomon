@@ -58,120 +58,109 @@
                 </div>
             </div>
 
-            <% if (fields.length) { %>
+            
+<% if (fields.length) { %>
 
-                <form
-    id="cms-edit-form"
-    action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
-    method="post"
->
-    <input
-        type="hidden"
-        name="_csrf"
-        value="<%= csrfToken %>"
+    <!-- CMS EDIT FORM -->
+    <form
+        id="cms-edit-form"
+        action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft"
+        method="post"
     >
-
-                <% if (canEditPages) { %>
-    <form id="cms-edit-form" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/draft" method="post">
+        <!-- CSRF Protection -->
         <input
             type="hidden"
             name="_csrf"
             value="<%= csrfToken %>"
         >
-<% } %>
 
-                <% fields.forEach(function(field) { %>
+        <!-- LOOP THROUGH PAGE CONTENT FIELDS -->
+        <% fields.forEach(function(field) { %>
 
-                    <div class="cms-field"
-                         style="margin-bottom: 1.5rem;">
+            <div class="cms-field" style="margin-bottom: 1.5rem;">
 
-                        <label for="field-<%= field.content_id %>">
-                            <strong>
-                                <%= field.field_key
-                                    .replace(/\./g, ' → ')
-                                    .replace(/_/g, ' ') %>
-                            </strong>
-                        </label>
+                <!-- Field Label -->
+                <label for="field-<%= field.content_id %>">
+                    <strong>
+                        <%= field.field_key
+                            .replace(/\./g, ' → ')
+                            .replace(/_/g, ' ') %>
+                    </strong>
+                </label>
 
-                        <p class="admin-role-note">
-                            Field type: <%= field.content_type %>
-                        </p>
+                <!-- Field Type -->
+                <p class="admin-role-note">
+                    Field type: <%= field.content_type %>
+                </p>
 
-                        <% if (field.content_type === 'image') { %>
+                <!-- IMAGE FIELD -->
+                <% if (field.content_type === 'image') { %>
 
-                            <% if (field.content_value) { %>
-                                <img
-                                    src="<%= field.content_value %>"
-                                    alt="Current page image"
-                                    loading="lazy"
-                                    style="display:block;max-width:320px;margin:0.75rem 0;"
-                                >
-                            <% } %>
+                    <!-- Current Image Preview -->
+                    <% if (field.content_value) { %>
+                        <img
+                            src="<%= field.content_value %>"
+                            alt="Current page image"
+                            loading="lazy"
+                            style="display:block;max-width:320px;margin:0.75rem 0;"
+                        >
+                    <% } %>
 
-            <input
-                id="field-<%= field.content_id %>"
-                name="fields[<%= field.field_key %>]"
-                type="text"
-                value="<%= field.content_value || '' %>"
-                <% if (!canEditPages) { %>readonly<% } %>
-                style="width:100%;padding:0.75rem;"
+                    <!-- Image URL (temporary until S3 gallery selection) -->
+                    <input
+                        id="field-<%= field.content_id %>"
+                        name="fields[<%= field.field_key %>]"
+                        type="text"
+                        value="<%= field.content_value || '' %>"
+                        <% if (!canEditPages) { %>readonly<% } %>
+                        style="width:100%;padding:0.75rem;"
                     >
 
-                        <% } else { %>
+                <!-- TEXT FIELD -->
+                <% } else { %>
 
-                            <textarea
-                                id="field-<%= field.content_id %>"
-                                name="fields[<%= field.field_key %>]"
-                                rows="3"
-                                <% if (!canEditPages) { %>readonly<% } %>
-                                style="width:100%;padding:0.75rem;"
-                            ><%= field.content_value || '' %></textarea>
+                    <textarea
+                        id="field-<%= field.content_id %>"
+                        name="fields[<%= field.field_key %>]"
+                        rows="3"
+                        <% if (!canEditPages) { %>readonly<% } %>
+                        style="width:100%;padding:0.75rem;"
+                    ><%= field.content_value || '' %></textarea>
 
-                        <% } %>
-
-                    </div>
-
-                <% }); %>
-
-
-
-                <!-- SAVE DRAFT BUTTON -->
-                <% if (canEditPages) { %>
-                    <div class="cms-form-actions">
-                        <button
-                            class="button button--primary"
-                            type="submit"
-                        >
-                            Save Draft
-                        </button>
-                    </div>
                 <% } %>
 
-            </form>
+            </div>
 
-            <% } else { %>
+        <% }); %>
 
-                <div class="admin-empty-state">
-                    <p>
-                        No published content fields are available
-                        for this page yet.
-                    </p>
-                </div>
+        <!-- SAVE DRAFT BUTTON: ADMIN AND EDITOR ONLY -->
+        <% if (canEditPages) { %>
+            <div class="cms-form-actions">
+                <button
+                    class="button button--primary"
+                    type="submit"
+                >
+                    Save Draft
+                </button>
+            </div>
+        <% } %>
 
-            <% } %>
+    </form>
 
-            <% } else { %>
+<% } else { %>
 
-                <div class="admin-empty-state">
-                    <p>
-                        No published content fields are available
-                        for this page yet.
-                    </p>
-                </div>
+    <!-- NO PUBLISHED CONTENT -->
+    <div class="admin-empty-state">
+        <p>
+            No published content fields are available
+            for this page yet.
+        </p>
+    </div>
 
-            <% } %>
+<% } %>
 
-        </section>
+</section>
+
 
 <!-- PHOTO LIBRARY -->
 <section class="admin-panel" aria-labelledby="photo-gallery-heading">
