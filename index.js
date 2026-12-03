@@ -223,6 +223,18 @@ function requireAdminCsrf(req, res, next) {
     const expected = Buffer.from(String(req.session?.adminCsrfToken || ''));
     const supplied = Buffer.from(String(req.body?._csrf || ''));
     if (!expected.length || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+        if (req.method === 'POST' && req.path === '/admin/logout') {
+            return req.session.destroy((error) => {
+                if (error) console.error('Unable to end stale admin session:', error.message)
+                res.clearCookie('srca.admin', {
+                    httpOnly: true,
+                    secure: process.env.NODE_ENV === 'production',
+                    sameSite: 'lax',
+                    path: '/'
+                })
+                return res.redirect(303, '/admin/login')
+            })
+        }
         return res.status(403).send('Your form session expired. Return to the admin page and try again.');
     }
     next();
