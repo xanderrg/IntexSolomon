@@ -47,7 +47,7 @@ module.exports = function createAuth(db, env) {
   };
   const random = () => randomBytes(32).toString('base64url');
   const cookieSettings = { httpOnly: true, secure, sameSite: 'lax' };
-  const sessions = (kind, path, name = 'srca.' + kind) => session({
+  const sessions = (path, name) => session({
     name, secret: SESSION_SECRET, store, resave: false, saveUninitialized: false,
     cookie: { ...cookieSettings, path, maxAge: 15 * 60_000 }
   });
@@ -75,11 +75,13 @@ module.exports = function createAuth(db, env) {
 
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
-      'SELECT subject, display_name, field_access, admin_access FROM field_app.staff WHERE subject = $1 AND active',
+      `SELECT s.subject, s.display_name, s.field_access, LOWER(TRIM(e.admin_role)) AS admin_role
+       FROM field_app.staff s LEFT JOIN public.employees e ON e.employee_id = s.employee_id
+       WHERE s.subject = $1 AND s.active`,
       [subject]
     );
     const staff = rows[0];
-    return staff?.[kind === 'field' ? 'field_access' : 'admin_access'] ? staff : null;
+    return (kind === 'field' ? staff?.field_access : staff?.admin_role === 'admin') ? staff : null;
   }
 
   // Keep foreground and background sync from rotating the same refresh token concurrently.
@@ -110,7 +112,7 @@ module.exports = function createAuth(db, env) {
     const maxAge = kind === 'field' ? 90 * DAY : 8 * 60 * 60_000;
     const sessionName = options.sessionName || 'srca.' + kind;
     const callback = origin + prefix + '/auth/callback';
-    router.use(sessions(kind, prefix, sessionName));
+    router.use(sessions(prefix, sessionName));
     router.get('/login', async (req, res) => {
       await wrap('regenerate', req);
       const state = random();
@@ -161,11 +163,13 @@ module.exports = function createAuth(db, env) {
       }
       const staff = await staffMember(identity.subject, kind);
       if (!staff) return res.sendStatus(403);
+      const sessionUntil = req.session.cookie.expires?.getTime();
       if (identity.accessUntil <= Date.now() && !await refreshSession(req)) {
         if (kind === 'admin' && req.method === 'GET' && req.accepts(['html','json']) === 'html') return res.redirect(prefix + '/login');
         return res.sendStatus(401);
       }
       req.staff = staff;
+      req.fieldSessionUntil = sessionUntil;
       next();
     };
   }

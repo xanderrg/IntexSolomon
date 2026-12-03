@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const query = require('./query');
+const { siteDetails, getTypes, getSetup, createBusiness, createProject, saveVisit } = require('./sites');
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const types = ['visit', 'people_served', 'business_metrics', 'story'];
@@ -22,13 +23,20 @@ function validate(value) {
       (value.entryType === 'story') !== Boolean(value.story.trim()) ||
       !Array.isArray(value.consents) || value.consents.length > 50) return false;
 
+  const dynamic = value.metrics !== undefined;
+  if (dynamic && (!value.metrics || typeof value.metrics !== 'object' || Array.isArray(value.metrics) ||
+      Object.keys(value.metrics).length > 100 ||
+      Object.keys(value.metrics).some(id => !/^[1-9][0-9]{0,18}$/.test(id)) ||
+      Object.values(value.metrics).some(amount => !Number.isFinite(amount) || amount < 0 || amount > 1e10) ||
+      (value.entryType === 'story' && Object.keys(value.metrics).length))) return false;
   const { people, employees, hours, revenue, schoolRegistrations = null } = value;
   const number = (amount, integer) => amount === null ||
     (Number.isFinite(amount) && amount >= 0 && amount <= 1e10 && (!integer || Number.isInteger(amount)));
   if (!number(people, true) || !number(employees, true) || !number(hours, false) || !number(revenue, false) ||
       !number(schoolRegistrations, true) || (schoolRegistrations !== null && people !== null) ||
-      (value.entryType === 'people_served' && people === null && schoolRegistrations === null) ||
-      (value.entryType === 'business_metrics' && employees === null && hours === null && revenue === null) ||
+      (!dynamic && value.entryType === 'people_served' && people === null && schoolRegistrations === null) ||
+      (value.entryType === 'business_metrics' && employees === null && hours === null && revenue === null &&
+        !Object.keys(value.metrics || {}).length) ||
       (value.entryType === 'story' && [people, schoolRegistrations, employees, hours, revenue].some(metric => metric !== null))) return false;
   if (typeof value.noPeople !== 'boolean' || (value.noPeople && value.consents.length)) return false;
   const content = new Set([...value.photos, ...(value.story ? ['story'] : [])]);
@@ -67,19 +75,40 @@ module.exports = function createRoutes(db, auth) {
   field.get('/records/new', (req, res) => res.redirect('/fieldapp/' + new URL(req.originalUrl, 'http://localhost').search));
   field.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, fieldGuard);
   field.get('/api/setup', async (req, res) => {
-    const { rows } = await query(db,
-      `SELECT w.id::text, w.kind, w.name
-       FROM field_app.work w JOIN field_app.assignment a ON a.work_id = w.id
-       WHERE a.subject = $1 AND w.active ORDER BY w.kind, w.name`, [req.staff.subject]
-    );
-    res.json({ owner: req.staff.subject, name: req.staff.display_name, works: rows,
-      readyUntil: Date.now() + 45 * 86400000 });
+    res.json(await getSetup(db, req.staff, req.fieldSessionUntil));
+  });
+
+  field.post('/api/businesses', auth.sameOrigin, correctOwner, async (req, res) => {
+    const { id, name, lat, lon } = req.body || {};
+    if (!uuid(id) || typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
+        !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+      return res.sendStatus(422);
+    }
+    const site = await createBusiness(db, req.staff, { id, name: name.trim(), lat, lon });
+    if (!site) return res.sendStatus(409);
+    res.status(201).json(site);
+  });
+
+  field.post('/api/projects', auth.sameOrigin, correctOwner, async (req, res) => {
+    const { id, name, description = '', projectType, lat, lon } = req.body || {};
+    if (!uuid(id) || typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
+        typeof description !== 'string' || description.trim().length > 3000 ||
+        typeof projectType !== 'string' || !/^[1-9][0-9]{0,18}$/.test(projectType) ||
+        BigInt(projectType) > 9223372036854775807n ||
+        !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+      return res.sendStatus(422);
+    }
+    const site = await createProject(db, req.staff, {
+      id, name: name.trim(), description: description.trim(), projectType, lat, lon,
+    });
+    if (!site) return res.sendStatus(422);
+    res.status(201).json(site);
   });
 
   // Load a previous report on demand so its personal details are not downloaded during setup.
   const ownRecord = `FROM field_app.record r JOIN field_app.revision v ON v.id = r.current_revision
-    JOIN field_app.work w ON w.id = r.work_id JOIN field_app.assignment a ON a.work_id = w.id
-    WHERE r.id = $1 AND a.subject = $2 AND r.created_by = $2 AND w.active`;
+    JOIN field_app.work w ON w.id = r.work_id
+    WHERE r.id = $1 AND r.created_by = $2 AND w.active`;
   field.get('/api/edit/:id', async (req, res) => {
     if (!uuid(req.params.id)) return res.sendStatus(404);
     const { rows } = await query(db, 'SELECT v.payload, w.name ' + ownRecord, [req.params.id, req.staff.subject]);
@@ -92,8 +121,7 @@ module.exports = function createRoutes(db, auth) {
     const { rows } = await query(db,
       `SELECT p.jpeg FROM field_app.photo p JOIN field_app.revision v ON v.id = p.revision_id
        JOIN field_app.record r ON r.id = v.record_id JOIN field_app.work w ON w.id = r.work_id
-       JOIN field_app.assignment a ON a.work_id = w.id
-       WHERE r.id = $1 AND a.subject = $2 AND r.created_by = $2 AND w.active AND v.id = $3 AND p.id = $4`,
+       WHERE r.id = $1 AND r.created_by = $2 AND w.active AND v.id = $3 AND p.id = $4`,
       [id, req.staff.subject, revision, photo]
     );
     if (!rows.length) return res.sendStatus(404);
@@ -111,16 +139,25 @@ module.exports = function createRoutes(db, auth) {
       );
       if (existing.rowCount) return existing.rows[0].recorded_by === req.staff.subject &&
         existing.rows[0].record_id === record.id && existing.rows[0].identical ? 200 : 409;
-      const assigned = await query(client,
-        `SELECT w.kind, w.name FROM field_app.work w JOIN field_app.assignment a ON a.work_id = w.id
-         WHERE w.id = $1 AND a.subject = $2 AND w.active`, [record.workId, req.staff.subject]
-      );
-      if (!assigned.rowCount) return 403;
-      const { kind, name } = assigned.rows[0];
-      const schoolSupport = kind === 'project' && name.trim().toLowerCase() === 'school fee support';
-      if (kind !== 'business' && (record.entryType === 'business_metrics' || record.employees !== null || record.revenue !== null)) return 422;
-      if (!schoolSupport && record.schoolRegistrations != null) return 422;
-      if (schoolSupport && record.schoolRegistrations !== undefined && record.people !== null) return 422;
+      const assigned = await query(client, siteDetails + ' AND w.id = $2',
+        [req.staff.subject, record.workId]);
+      const site = assigned.rows[0];
+      if (!site) return 403;
+      if (record.metrics !== undefined) {
+        if ((!site.project_id && !site.business_id) || !site.employee_id || record.projectType !== site.site_type_id) return 422;
+        if (record.entryType === 'business_metrics' && site.kind !== 'business') return 422;
+        if ([record.people, record.schoolRegistrations, record.employees, record.revenue].some(value => value != null)) return 422;
+        const definitions = (await getTypes(client)).find(type => type.id === site.project_type_id)?.metrics || [];
+        if (Object.entries(record.metrics).some(([id, value]) => {
+          const metric = definitions.find(item => item.id === id);
+          return !metric || (metric.type === 'integer' && !Number.isInteger(value));
+        })) return 422;
+      } else {
+        const schoolSupport = site.kind === 'project' && site.name.trim().toLowerCase() === 'school fee support';
+        if (site.kind !== 'business' && (record.entryType === 'business_metrics' || record.employees !== null || record.revenue !== null)) return 422;
+        if (!schoolSupport && record.schoolRegistrations != null) return 422;
+        if (schoolSupport && record.schoolRegistrations !== undefined && record.people !== null) return 422;
+      }
       if (!record.base) await query(client,
         'INSERT INTO field_app.record (id, work_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
         [record.id, record.workId, req.staff.subject]
@@ -188,6 +225,9 @@ module.exports = function createRoutes(db, auth) {
       if (status === 'pending') {
         await query(client, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'", [revision.current_revision]);
         await query(client, 'UPDATE field_app.record SET current_revision = $2 WHERE id = $1', [revision.record_id, revision.id]);
+        const site = (await query(client, siteDetails + ' AND w.id = $2',
+          [revision.recorded_by, revision.payload.workId])).rows[0];
+        if ((site?.project_id || site?.business_id) && site.employee_id) await saveVisit(client, site, revision.payload, 'pending');
       }
       await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [revision.id, status]);
       return status;
@@ -206,7 +246,9 @@ module.exports = function createRoutes(db, auth) {
        LEFT JOIN field_app.revision active_version ON active_version.id = r.current_revision
        WHERE v.status IN ('pending','conflict') ORDER BY v.submitted_at LIMIT 100`
     );
-    res.render('fieldapp/review.ejs', { records: rows });
+    const { rows: metrics } = await query(db, 'SELECT metric_id::text, metric_type_name FROM public.metric_type');
+    const metricNames = Object.fromEntries(metrics.map(metric => [metric.metric_id, metric.metric_type_name]));
+    res.render('fieldapp/review.ejs', { records: rows, metricNames });
   });
   admin.get('/:revision/photos/:photo', adminGuard, async (req, res) => {
     const { revision, photo } = req.params;
@@ -233,8 +275,14 @@ module.exports = function createRoutes(db, auth) {
       }
       if (action === 'approve' && (version.status !== 'pending' || version.current_revision !== version.id)) return false;
       if (!['pending','conflict'].includes(version.status) || action === 'use_revision') return false;
-      await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1',
-        [version.id, action === 'approve' ? 'approved' : 'rejected']);
+      const status = action === 'approve' ? 'approved' : 'rejected';
+      if (version.current_revision === version.id) {
+        const site = (await query(client, siteDetails + ' AND w.id = $2',
+          [version.recorded_by, version.payload.workId])).rows[0];
+        if ((site?.project_id || site?.business_id) && site.employee_id) await saveVisit(client, site, version.payload, status);
+        else if (version.payload.metrics !== undefined) return false;
+      }
+      await query(client, 'UPDATE field_app.revision SET status = $2 WHERE id = $1', [version.id, status]);
       return true;
     });
     if (!changed) return res.sendStatus(409);

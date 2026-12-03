@@ -15,21 +15,29 @@ require the configuration below.
 
 ### Configure PostgreSQL and Cognito
 
-1. Run [field/schema.sql](field/schema.sql) against the project database. This checkout
-   contained no shared database schema, so the field app has its own `field_app`
-   schema. Load the work and assignment tables from your team's approved project and
-   business data when you integrate the public and admin modules.
+1. Run [field/schema.sql](field/schema.sql), then
+   [the metrics migration](field/migrate-field-record-metrics.sql) if it has not
+   already been applied, [the field sites migration](field/migrate-field-sites.sql),
+   and [the project creation migration](field/migrate-project-creation.sql).
 2. Create a Cognito user pool and app client with managed login, authorization-code
    grant, PKCE, the `openid` scope, MFA required, and self-registration disabled.
    Enable refresh-token rotation with a short retry grace period and set refresh
-   token validity to 90 days. Register these exact callback URLs for your HTTPS
-   origin: `/fieldapp/auth/callback`, `/admin/auth/callback`, and
+   token validity to 90 days. Register the callback URLs on your app origin:
+   `/fieldapp/auth/callback`, `/admin/auth/callback`, and
    `/admin/field-records/auth/callback`.
-3. Create each user in Cognito, add their immutable user `sub` and name to
-   `field_app.staff`, and grant `field_access` or `admin_access` as appropriate.
-   Assign field staff to work via `field_app.assignment`.
+3. Create each user in Cognito and add their immutable `sub`, display name, and
+   matching `public.employees.employee_id` to `field_app.staff`. Enable
+   `field_access` for workers. Field review uses the linked employee's `admin`
+   role. In Admin → Projects → Workers, manage project staffing independently
+   of who can submit a visit.
 4. Set these environment variables and run `npm ci` and `npm start`. Use HTTPS in
    production and supply secrets via your deployment's secret configuration.
+
+Set each project's type and enter site latitude and longitude on the admin
+project or business form. Sites with coordinates appear as pins, and all
+available sites can be selected from the list. Use **+ New project** or **+ New business** to create a site at an adjustable
+pin, starting at your current location when available. The metric inputs come from `project_metrics` and
+`metric_type`.
 
 Open `/fieldapp/` on the configured origin and sign in. Submit a report to queue
 it, then select **Sync** under **Saved records**. Sync saves the report and its
@@ -103,7 +111,7 @@ cleanup of expired session rows and orphaned incomplete uploads.
 ### How it works
 
 - The service worker caches generic EJS shells only. IndexedDB stores the worker's
-  assigned project and business names, drafts, consent details, and compressed photos per device.
+  project and business names and metric definitions, drafts, consent details, and compressed photos per device.
   Increment the shell cache version when deploying changes to cached files.
 - Offline access runs for 45 days after the last successful authorization check.
   The field cookie lasts up to 90 days. The admin cookie lasts eight hours and
@@ -112,7 +120,7 @@ cleanup of expired session rows and orphaned incomplete uploads.
 - On reconnect, the client checks the active account and uploads only its queued
   entries. Open Saved records from the hamburger menu to continue a draft or edit a queued record. Editing moves it back to drafts until it is saved again. Metadata and individual photos use stable IDs. Review starts after
   all photos are received. A retry may resend a photo, but cannot create duplicates.
-- The field form starts with a project or business dropdown. For conflict testing,
+- The field form shows sites by type on a map, with a list available when the map cannot load. New business creation requires a connection. For conflict testing,
   open `/fieldapp/?edit=RECORD_ID` online to download a submitted report for editing.
   When another version was submitted first, admin review retains both versions.
 - To revoke a lost phone's server session, delete its session row. Setting a staff

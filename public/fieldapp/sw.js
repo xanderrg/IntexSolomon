@@ -3,9 +3,9 @@
 
 import { syncOutbox } from './sync.js';
 
-const cacheName = 'srca-field-shell-v9';
+const cacheName = 'srca-field-shell-v13';
 const scope = '/fieldapp/';
-const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'sites.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const allowed = new Set(files.map(file => scope + file));
 
 // Only cache the explicit generic shell and scripts. API responses and login are always online.

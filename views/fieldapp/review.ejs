@@ -14,6 +14,9 @@
         <% for (const [key, label] of [['people','People served'],['schoolRegistrations','School registrations'],['employees','Employees'],['hours','Hours contributed'],['revenue','Monthly revenue (SBD)'],['note','Note'],['story','Story']]) { %>
           <% if (record.payload[key] != null && record.payload[key] !== '') { %><dt><%= label %></dt><dd><%= record.payload[key] %></dd><% } %>
         <% } %>
+        <% for (const [id, value] of Object.entries(record.payload.metrics || {})) { %>
+          <dt><%= metricNames[id] || ('Metric ' + id) %></dt><dd><%= value %></dd>
+        <% } %>
       </dl>
       <% for (const photo of record.expected_photos) { %>
         <p><a href="/admin/field-records/<%= record.id %>/photos/<%= photo %>">View photo <%= photo %></a></p>
@@ -30,6 +33,9 @@
           <p>Current note: <%= record.current_payload.note %></p>
           <p>Current story: <%= record.current_payload.story %></p>
           <p>Current metrics: <%= ['people','schoolRegistrations','employees','hours','revenue'].map(key => key + ': ' + (record.current_payload[key] ?? '—')).join(' · ') %></p>
+          <% for (const [id, value] of Object.entries(record.current_payload.metrics || {})) { %>
+            <p><%= metricNames[id] || ('Metric ' + id) %>: <%= value %></p>
+          <% } %>
           <% for (const photo of record.current_payload.photos) { %>
             <p><a href="/admin/field-records/<%= record.current_revision %>/photos/<%= photo %>">View current photo <%= photo %></a></p>
           <% } %>

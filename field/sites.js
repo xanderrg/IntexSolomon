@@ -1,0 +1,167 @@
+const query = require('./query');
+
+const siteDetails = `
+  SELECT w.id::text, w.kind, COALESCE(p.project_name, b.business_name, w.name) AS name,
+    w.project_id::text, w.business_id::text, s.employee_id::text,
+    t.project_type_id::text, COALESCE(t.project_type_id::text, 'unclassified') AS site_type_id,
+    t.project_type_name,
+    (COALESCE(p.gps_location, b.gps_location))[0] AS lon,
+    (COALESCE(p.gps_location, b.gps_location))[1] AS lat
+  FROM field_app.work w
+  JOIN field_app.staff s ON s.subject = $1
+  LEFT JOIN public.projects p ON p.project_id = w.project_id
+  LEFT JOIN public.businesses b ON b.business_id = w.business_id
+  LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
+    OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+  WHERE w.active
+`;
+
+async function getTypes(db) {
+  const { rows } = await query(db, `
+    SELECT t.project_type_id::text AS id, t.project_type_name AS name,
+      COALESCE(jsonb_agg(jsonb_build_object('id', m.metric_id::text, 'name', m.metric_type_name,
+        'type', m.metric_value_type) ORDER BY m.metric_type_name)
+        FILTER (WHERE m.metric_id IS NOT NULL), '[]'::jsonb) AS metrics
+    FROM public.project_type t
+    LEFT JOIN public.project_metrics pm USING (project_type_id)
+    LEFT JOIN public.metric_type m USING (metric_id)
+    GROUP BY t.project_type_id ORDER BY t.project_type_id
+  `);
+  return rows;
+}
+
+async function registerSites(db) {
+  // Give each shared site a stable field-app ID without changing existing assignments.
+  await db.raw(`
+    INSERT INTO field_app.work (kind, name, pillar, project_id)
+    SELECT 'project', COALESCE(p.project_name, 'Project ' || p.project_id),
+      CASE lower(pi.pillar_name) WHEN 'education' THEN 'Education'
+        WHEN 'job creation' THEN 'Job Creation' ELSE 'Basic Human Needs' END, p.project_id
+    FROM public.projects p LEFT JOIN public.pillars pi USING (pillar_id)
+    WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.project_id = p.project_id)
+    ON CONFLICT (project_id) DO NOTHING
+  `);
+  await db.raw(`
+    INSERT INTO field_app.work (kind, name, pillar, business_id)
+    SELECT 'business', COALESCE(b.business_name, 'Business ' || b.business_id), 'Job Creation', b.business_id
+    FROM public.businesses b WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.business_id = b.business_id)
+    ON CONFLICT (business_id) DO NOTHING
+  `);
+}
+
+async function getSetup(db, staff, sessionUntil) {
+  await registerSites(db);
+  const [sites, types] = await Promise.all([
+    query(db, siteDetails + ' AND (w.project_id IS NOT NULL OR w.business_id IS NOT NULL) ORDER BY name', [staff.subject]),
+    getTypes(db),
+  ]);
+  if (sites.rows.some(site => site.site_type_id === 'unclassified')) {
+    types.push({ id: 'unclassified', name: 'Unclassified sites', metrics: [] });
+  }
+  return { owner: staff.subject, name: staff.display_name, sessionUntil,
+    works: sites.rows.map(site => ({
+      id: site.id, name: site.name, kind: site.kind, project_type_id: site.site_type_id,
+      lat: site.lat, lon: site.lon,
+    })), types,
+    readyUntil: Date.now() + 45 * 86400_000 };
+}
+
+async function createBusiness(db, staff, { id, name, lat, lon }) {
+  return db.transaction(async trx => {
+    // Existing business IDs are entered manually. Serialize allocation with other inserts.
+    await trx.raw('LOCK TABLE public.businesses IN SHARE ROW EXCLUSIVE MODE');
+    const existing = await trx.withSchema('public').table('businesses')
+      .where('field_creation_id', id).first('business_id');
+    if (existing) {
+      const { rows } = await query(trx, siteDetails + ' AND w.business_id = $2',
+        [staff.subject, existing.business_id]);
+      return rows[0] || null;
+    }
+    const { rows } = await query(trx, `
+      INSERT INTO public.businesses (business_id, business_name, is_published, gps_location, field_creation_id)
+      SELECT COALESCE(MAX(business_id), 0) + 1, $1, false, point($2, $3), $4 FROM public.businesses
+      RETURNING business_id
+    `, [name, lon, lat, id]);
+    const businessId = rows[0].business_id;
+    const [work] = await trx.withSchema('field_app').table('work').insert({
+      kind: 'business', name, pillar: 'Job Creation', business_id: businessId,
+    }).returning('id');
+    const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
+    return result.rows[0];
+  });
+}
+
+async function createProject(db, staff, { id, name, description, projectType, lat, lon }) {
+  return db.transaction(async trx => {
+    const types = () => trx.withSchema('public').table('project_type');
+    const type = await types().where('project_type_id', projectType).first('project_type_name');
+    if (!type || type.project_type_name === 'Business') return null;
+    await trx.raw('LOCK TABLE public.projects IN SHARE ROW EXCLUSIVE MODE');
+    const projects = () => trx.withSchema('public').table('projects');
+    const existing = await projects().where('field_creation_id', id).first('project_id');
+    if (existing) {
+      const { rows } = await query(trx, siteDetails + ' AND w.project_id = $2', [staff.subject, existing.project_id]);
+      return rows[0] || null;
+    }
+
+    const pillar = type.project_type_name === 'School Fee Support' ? 'Education' : 'Basic Human Needs';
+    const sharedPillar = await trx.withSchema('public').table('pillars')
+      .whereRaw('lower(pillar_name) = lower(?)', [pillar]).first('pillar_id');
+    const values = {
+      project_name: name, project_type_id: projectType, pillar_id: sharedPillar?.pillar_id ?? null,
+      project_description: description || null, is_published: false, field_creation_id: id,
+      gps_location: trx.raw('point(?, ?)', [lon, lat]),
+    };
+    const { rows } = await trx.raw(`
+      SELECT column_default, is_identity FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'projects' AND column_name = 'project_id'
+    `);
+    if (!rows[0]?.column_default && rows[0]?.is_identity !== 'YES') {
+      const next = await trx.raw('SELECT COALESCE(MAX(project_id), 0) + 1 AS id FROM public.projects');
+      values.project_id = next.rows[0].id;
+    }
+    const [project] = await projects().insert(values).returning('project_id');
+    const [work] = await trx.withSchema('field_app').table('work').insert({
+      kind: 'project', name, pillar, description: description || null, project_id: project.project_id,
+    }).returning('id');
+    const result = await query(trx, siteDetails + ' AND w.id = $2', [staff.subject, work.id]);
+    return result.rows[0];
+  });
+}
+
+const legacyKeys = new Map([
+  ['People Served', 'people'], ['School Registrations', 'schoolRegistrations'],
+  ['Employee Count', 'employees'], ['Monthly Revenue', 'revenue'],
+]);
+
+async function saveVisit(trx, site, payload, status) {
+  const records = () => trx.withSchema('public').table('field_record');
+  const existing = await records().where('field_record_id', payload.id).forUpdate().first();
+  if (status !== 'approved' && existing?.review_status === 'approved') return;
+  const values = {
+    field_record_id: payload.id, project_id: site.project_id, business_id: site.business_id,
+    project_type_id: site.project_type_id, recorded_by: site.employee_id,
+    hours_contributed: payload.hours, entry_date: payload.date, field_note: payload.note,
+    gps_location: trx.raw('point(?, ?)', [payload.lon, payload.lat]),
+    entry_type: payload.entryType, review_status: status,
+  };
+  const definitions = (await getTypes(trx)).find(type => type.id === site.project_type_id)?.metrics || [];
+  const metrics = payload.metrics || Object.fromEntries(definitions.flatMap(metric => {
+    const value = payload[legacyKeys.get(metric.name)];
+    return value == null ? [] : [[metric.id, value]];
+  }));
+  for (const [name, column] of [['People Served', 'people_served'], ['School Registrations', 'school_registrations'],
+    ['Employee Count', 'employee_count'], ['Monthly Revenue', 'monthly_revenue']]) {
+    const definition = definitions.find(metric => metric.name === name);
+    values[column] = (definition && metrics[definition.id]) ?? payload[legacyKeys.get(name)] ?? null;
+  }
+  await records().insert(values).onConflict('field_record_id').merge();
+  const metricsTable = () => trx.withSchema('public').table('field_record_metric');
+  await metricsTable().where('field_record_id', payload.id).del();
+  const entries = Object.entries(metrics).map(([metric_id, numeric_value]) => ({
+    field_record_id: payload.id, metric_id, numeric_value,
+  }));
+  if (entries.length) await metricsTable().insert(entries);
+}
+
+module.exports = { siteDetails, getTypes, getSetup, registerSites, createBusiness, createProject, saveVisit };

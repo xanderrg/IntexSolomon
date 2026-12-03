@@ -142,3 +142,40 @@ button:disabled { opacity: .55; cursor: default; }
 #saved-panel ul { margin: .45rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 #saved-panel li + li { margin-top: .45rem; }
 #saved-panel li a { display: inline-block; padding: .35rem .25rem; font-weight: 700; }
+
+#site-map-panel {
+  position: relative;
+  isolation: isolate;
+}
+#site-map {
+  min-height: 18rem;
+  background: #e8f1f6;
+  border: 1px solid #b6cbd5;
+  border-radius: .6rem;
+}
+#new-business, #new-project {
+  position: absolute;
+  z-index: 500;
+  top: .55rem;
+  right: .55rem;
+}
+#site-map-status:empty {
+  display: none;
+}
+.site-coordinates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+}
+
+#site-editor {
+  display: grid;
+  gap: .65rem;
+  margin-block: .75rem;
+  padding: .85rem;
+  background: var(--sand);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+#site-editor h2 { font-size: 1.15rem; }
+#site-editor button { justify-self: start; }
