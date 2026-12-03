@@ -1,4 +1,5 @@
 const express = require('express');
+const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminDeleteUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const queryField = require('./field/query');
 const { siteDetails, saveVisit } = require('./field/sites');
 
@@ -8,6 +9,7 @@ const validUuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4
 
 module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
   const router = express.Router();
+  const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2' });
   router.use(requireLogin);
   const role = req => String(req.session?.adminRole || '').toLowerCase();
   const actor = req => String(req.employee?.employee_id || req.session?.employeeId || '');
@@ -27,57 +29,125 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       count('inquiries', () => db('inquiries').where(builder => builder.whereNull('status').orWhereIn('status', ['New', 'In Conversation'])).count({ count: '*' }).first()),
       count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
     ]);
-    const pendingAccounts = role(req) === 'admin'
-      ? await count('accounts', () => db('employees').where('account_status', 'pending').count({ count: '*' }).first()) : 0;
     return render(res, 'admin/dashboard.ejs', { ...base(req, 'dashboard'),
-      counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent, pendingAccounts }, errors,
-      showUsers: role(req) === 'admin' });
+      counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent }, errors,
+      showEmployees: role(req) === 'admin' });
   });
 
-  router.get('/users', requireAdminRoles('admin'), async (req, res) => {
-    try {
-      const users = await db('employees').select('employee_id', 'emp_username', 'emp_first_name', 'emp_last_name',
-        'admin_role', 'emp_note', 'cognito_sub', 'account_status', 'account_approved_at', 'account_approved_by')
-        .orderBy('emp_last_name').orderBy('emp_first_name');
-      const approverIds = [...new Set(users.map(u => u.account_approved_by).filter(Boolean).map(String))];
-      const approvers = approverIds.length ? await db('employees').whereIn('employee_id', approverIds)
-        .select('employee_id', 'emp_first_name', 'emp_last_name') : [];
-      const approverName = new Map(approvers.map(u => [String(u.employee_id), `${u.emp_first_name} ${u.emp_last_name}`]));
-      return render(res, 'admin/users.ejs', { ...base(req, 'users'), users: users.map(u => ({ ...u,
-        approvedByName: approverName.get(String(u.account_approved_by)) || '' })),
-        pageError: null, pageNotice: req.query.notice === 'saved' ? 'User access changes saved.' : '' });
-    } catch (error) {
-      console.error('Unable to load admin users:', error.message);
-      return res.status(503).render('admin/users.ejs', { ...base(req, 'users'), users: [], pageNotice: '',
-        pageError: 'Apply the admin access migration, then reload this page.' });
+  const employeeList = () => db('employees').select('employee_id', 'emp_username', 'emp_email', 'emp_first_name', 'emp_last_name',
+    'admin_role', 'emp_note', 'cognito_sub', 'field_access', 'field_active')
+    .orderBy('emp_last_name').orderBy('emp_first_name');
+  const renderEmployees = async (req, res, options = {}) => {
+    const employees = await employeeList();
+    return res.status(options.status || 200).render('admin/users.ejs', { ...base(req, 'employees'), employees,
+      formValues: options.formValues || {}, canInvite: Boolean(process.env.COGNITO_USER_POOL_ID),
+      pageError: options.pageError || null,
+      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : '') });
+  };
+
+  router.get('/users', requireAdminRoles('admin'), (req, res) => res.redirect(303, '/admin/employees'));
+  router.get('/employees', requireAdminRoles('admin'), async (req, res) => {
+    try { return await renderEmployees(req, res); }
+    catch (error) {
+      console.error('Unable to load admin employees:', error.message);
+      return res.status(503).render('admin/users.ejs', { ...base(req, 'employees'), employees: [], formValues: {}, canInvite: false,
+        pageNotice: '', pageError: 'The employee table is unavailable. Apply the employee invitation migration, then reload this page.' });
     }
   });
-  router.get('/users/:id/history', requireAdminRoles('admin'), async (req, res) => {
+
+  router.post('/employees', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    const formValues = {
+      emp_first_name: String(req.body?.emp_first_name || '').trim(),
+      emp_last_name: String(req.body?.emp_last_name || '').trim(),
+      emp_email: String(req.body?.emp_email || '').trim().toLowerCase(),
+      emp_username: String(req.body?.emp_username || '').trim(),
+      admin_role: ['Admin', 'Editor', 'Viewer'].includes(req.body?.admin_role) ? req.body.admin_role : 'Viewer'
+    };
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const usernamePattern = /^[A-Za-z0-9._-]{1,128}$/;
+    let errorMessage = '';
+    if (!formValues.emp_first_name || formValues.emp_first_name.length > 100) errorMessage = 'Enter a first name (100 characters or fewer).';
+    else if (!formValues.emp_last_name || formValues.emp_last_name.length > 100) errorMessage = 'Enter a last name (100 characters or fewer).';
+    else if (!emailPattern.test(formValues.emp_email) || formValues.emp_email.length > 254) errorMessage = 'Enter a valid email address.';
+    else if (!usernamePattern.test(formValues.emp_username)) errorMessage = 'Use a username with letters, numbers, periods, underscores, or hyphens.';
+    else if (!process.env.COGNITO_USER_POOL_ID) errorMessage = 'Set COGNITO_USER_POOL_ID on the server before inviting employees.';
+    if (errorMessage) return renderEmployees(req, res, { status: 422, formValues, pageError: errorMessage });
+
+    let employeeId;
+    let cognitoUserCreated = false;
+    try {
+      const duplicate = await db('employees')
+        .whereRaw('lower(emp_username) = ?', [formValues.emp_username.toLowerCase()])
+        .orWhereRaw('lower(emp_email) = ?', [formValues.emp_email])
+        .first('employee_id');
+      if (duplicate) return renderEmployees(req, res, { status: 409, formValues, pageError: 'That username or email is already assigned to an employee.' });
+
+      const [created] = await db('employees').insert({
+        emp_username: formValues.emp_username,
+        emp_email: formValues.emp_email,
+        emp_password: null,
+        emp_first_name: formValues.emp_first_name,
+        emp_last_name: formValues.emp_last_name,
+        admin_role: formValues.admin_role,
+        account_status: 'approved',
+        cognito_sub: null,
+        field_access: false,
+        field_active: true,
+        field_display_name: `${formValues.emp_first_name} ${formValues.emp_last_name}`
+      }).returning('employee_id');
+      employeeId = created.employee_id;
+
+      const createdUser = await cognito.send(new AdminCreateUserCommand({
+        UserPoolId: process.env.COGNITO_USER_POOL_ID,
+        Username: formValues.emp_username,
+        UserAttributes: [
+          { Name: 'email', Value: formValues.emp_email },
+          { Name: 'given_name', Value: formValues.emp_first_name },
+          { Name: 'family_name', Value: formValues.emp_last_name }
+        ],
+        DesiredDeliveryMediums: ['EMAIL']
+      }));
+      cognitoUserCreated = true;
+      const cognitoSub = createdUser.User?.Attributes?.find(attribute => attribute.Name === 'sub')?.Value;
+      if (!cognitoSub) throw new Error('Cognito created the account but did not return its user ID.');
+
+      await db.transaction(async trx => {
+        await trx('employees').where({ employee_id: employeeId }).update({ cognito_sub: cognitoSub });
+        await trx('employee_access_audit').insert({ employee_id: employeeId, actor_employee_id: actor(req),
+          event_type: 'employee_created', old_role: null, new_role: formValues.admin_role });
+      });
+      return res.redirect(303, '/admin/employees?notice=invited');
+    } catch (error) {
+      console.error('Unable to create employee invitation:', error.name || error.code || error.message);
+      if (cognitoUserCreated) {
+        try { await cognito.send(new AdminDeleteUserCommand({ UserPoolId: process.env.COGNITO_USER_POOL_ID, Username: formValues.emp_username })); }
+        catch (cleanupError) { console.error('Unable to clean up unlinked Cognito employee:', cleanupError.name || cleanupError.message); }
+      }
+      if (employeeId != null) {
+        try { await db('employees').where({ employee_id: employeeId }).del(); }
+        catch (cleanupError) { console.error('Unable to clean up unlinked employee row:', cleanupError.message); }
+      }
+      const duplicateCode = error.code === '23505' || error.name === 'UsernameExistsException' || error.name === 'AliasExistsException';
+      const message = duplicateCode ? 'That username or email is already in use.' :
+        error.name === 'NotAuthorizedException' || error.name === 'AccessDeniedException'
+          ? 'Beanstalk needs Cognito AdminCreateUser and AdminDeleteUser permission for this user pool.'
+          : 'The employee account could not be created. Check the employee migration, Cognito settings, and Beanstalk role permission.';
+      try { return await renderEmployees(req, res, { status: 503, formValues, pageError: message }); }
+      catch (renderError) { return res.status(503).send(message); }
+    }
+  });
+
+  router.get(['/users/:id/history', '/employees/:id/history'], requireAdminRoles('admin'), async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     try {
       const rows = await db('employee_access_audit as a').leftJoin('employees as actor', 'actor.employee_id', 'a.actor_employee_id')
         .where('a.employee_id', req.params.id).select('a.event_type', 'a.old_role', 'a.new_role', 'a.created_at',
           'actor.emp_first_name as actor_first_name', 'actor.emp_last_name as actor_last_name').orderBy('a.created_at', 'desc');
       return res.json(rows);
-    } catch (error) { console.error('Unable to load user access history:', error.message); return res.status(503).json({ error: 'User history is unavailable until the migration is applied.' }); }
+    } catch (error) { console.error('Unable to load employee history:', error.message); return res.status(503).json({ error: 'Employee history is unavailable until the admin access migration is applied.' }); }
   });
-  router.post('/users/:id/approve', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
-    if (!validId(req.params.id)) return res.sendStatus(404);
-    try {
-      const changed = await db.transaction(async trx => {
-        const user = await trx('employees').where({ employee_id: req.params.id }).forUpdate().first();
-        if (!user || user.account_status !== 'pending') return false;
-        const initialRole = user.admin_role || 'Viewer';
-        await trx('employees').where({ employee_id: req.params.id }).update({ account_status: 'approved',
-          admin_role: initialRole, account_approved_by: actor(req), account_approved_at: trx.fn.now() });
-        await trx('employee_access_audit').insert({ employee_id: req.params.id, actor_employee_id: actor(req),
-          event_type: 'account_approved', old_role: initialRole, new_role: initialRole });
-        return true;
-      });
-      return res.redirect(303, `/admin/users?notice=${changed ? 'saved' : 'unchanged'}`);
-    } catch (error) { console.error('Unable to approve employee account:', error.message); return res.status(503).send('Unable to approve the account. Check the admin access migration.'); }
-  });
-  router.post('/users/:id/role', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+
+  router.post(['/users/:id/role', '/employees/:id/role'], requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     const nextRole = String(req.body?.admin_role || '');
     if (!['Admin', 'Editor', 'Viewer'].includes(nextRole)) return res.sendStatus(422);
@@ -91,7 +161,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         await trx('employee_access_audit').insert({ employee_id: req.params.id, actor_employee_id: actor(req),
           event_type: 'role_changed', old_role: oldRole, new_role: nextRole });
       });
-      return res.redirect(303, '/admin/users?notice=saved');
+      return res.redirect(303, '/admin/employees?notice=saved');
     } catch (error) { console.error('Unable to update employee role:', error.message); return res.status(503).send('Unable to update the role. Check the admin access migration.'); }
   });
 

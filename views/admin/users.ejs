@@ -1,13 +1,27 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Users | Solomon Rise &amp; Care</title></head><body class="admin-site">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><p class="section-eyebrow">Access management</p><h1>Users</h1><p>Approve accounts and manage Admin, Editor, and Viewer roles. Passwords are managed by Cognito and are never shown here.</p></header>
+  <header class="admin-workspace__heading"><p class="section-eyebrow">Access management</p><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %><% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
-  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>ID</th><th>Employee</th><th>Username</th><th>Cognito sub</th><th>Role</th><th>Access</th><th>Approved by</th><th>Actions/history</th></tr></thead><tbody>
-  <% users.forEach(user => { %><tr>
-    <td><%= user.employee_id %></td><td><%= user.emp_first_name %> <%= user.emp_last_name %><% if (user.emp_note) { %><small class="admin-cell-note"><%= user.emp_note %></small><% } %></td><td><%= user.emp_username || '—' %></td><td><%= user.cognito_sub || '—' %></td>
-    <td><form class="admin-inline-form" action="/admin/users/<%= user.employee_id %>/role" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label class="visually-hidden" for="role-<%= user.employee_id %>">Role for <%= user.emp_username %></label><select id="role-<%= user.employee_id %>" name="admin_role"><% ['Admin','Editor','Viewer'].forEach(role => { %><option value="<%= role %>" <%= String(user.admin_role).toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select><button type="submit">Save</button></form></td>
-    <td><%= user.account_status || 'pending' %></td><td><%= user.approvedByName || (user.account_approved_at ? 'Previously approved' : '—') %></td>
-    <td><% if (user.account_status === 'pending') { %><form action="/admin/users/<%= user.employee_id %>/approve" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit">Approve account</button></form><% } %><details class="admin-user-history" data-history-url="/admin/users/<%= user.employee_id %>/history"><summary>Access history</summary><div class="admin-user-history__body" aria-live="polite">Open to load this user’s account approvals and role changes.</div></details></td>
+  <section class="employee-create-card" aria-labelledby="employee-create-heading">
+    <h2 id="employee-create-heading">Add employee</h2>
+    <% if (!canInvite) { %><p class="admin-notice admin-notice--error">Set COGNITO_USER_POOL_ID on the server before creating invitations.</p><% } %>
+    <form class="employee-create-form" action="/admin/employees" method="post">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>First name<input name="emp_first_name" autocomplete="given-name" maxlength="100" required value="<%= formValues.emp_first_name || '' %>"></label>
+      <label>Last name<input name="emp_last_name" autocomplete="family-name" maxlength="100" required value="<%= formValues.emp_last_name || '' %>"></label>
+      <label>Email<input id="new-employee-email" name="emp_email" type="email" autocomplete="email" maxlength="254" required value="<%= formValues.emp_email || '' %>"></label>
+      <label>Login username<input id="new-employee-username" name="emp_username" autocomplete="off" maxlength="128" required value="<%= formValues.emp_username || '' %>"><small>Prefills from the part before @ in the email; you can edit it.</small></label>
+      <label>Role<select name="admin_role"><% ['Viewer','Editor','Admin'].forEach(role => { %><option value="<%= role %>" <%= String(formValues.admin_role || 'Viewer').toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select></label>
+      <p class="employee-create-form__help">Cognito emails a generated temporary password. They choose a permanent password on first sign-in. Later, they can use “Forgot password” to receive a code and set a new one.</p>
+      <button type="submit" <%= canInvite ? '' : 'disabled' %>>Create employee and send invitation</button>
+    </form>
+  </section>
+  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>ID</th><th>Employee</th><th>Email</th><th>Username</th><th>Cognito sub</th><th>Role</th><th>Field access</th><th>History</th></tr></thead><tbody>
+  <% employees.forEach(employee => { %><tr>
+    <td><%= employee.employee_id %></td><td><%= employee.emp_first_name %> <%= employee.emp_last_name %><% if (employee.emp_note) { %><small class="admin-cell-note"><%= employee.emp_note %></small><% } %></td><td><%= employee.emp_email || '—' %></td><td><%= employee.emp_username || '—' %></td><td><%= employee.cognito_sub || '—' %></td>
+    <td><form class="admin-inline-form" action="/admin/employees/<%= employee.employee_id %>/role" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label class="visually-hidden" for="role-<%= employee.employee_id %>">Role for <%= employee.emp_username %></label><select id="role-<%= employee.employee_id %>" name="admin_role"><% ['Admin','Editor','Viewer'].forEach(role => { %><option value="<%= role %>" <%= String(employee.admin_role).toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select><button type="submit">Save</button></form></td>
+    <td><%= employee.field_access && employee.field_active ? 'Enabled' : 'Not enabled' %></td>
+    <td><details class="admin-user-history" data-history-url="/admin/employees/<%= employee.employee_id %>/history"><summary>View</summary><div class="admin-user-history__body" aria-live="polite">Open to load this employee’s account and role history.</div></details></td>
   </tr><% }); %>
   </tbody></table></div>
 </main></div><script src="/admin-workspace.js" defer></script><%- include('../partials/footer.ejs') %></body></html>

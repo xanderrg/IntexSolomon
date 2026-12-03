@@ -26,11 +26,11 @@
                             <span><%= field.label %></span>
                         </label>
                     <% } else if (field.type === 'textarea') { %>
-                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span class="required-asterisk" aria-hidden="true">*</span><% } %>
                             <textarea id="<%= field.name %>" name="<%= field.name %>" rows="<%= field.rows || 5 %>" maxlength="<%= field.maxLength || 2000 %>" <%= field.required ? 'required' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>><%= field.value || '' %></textarea>
                         </label>
                     <% } else if (field.type === 'select') { %>
-                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span class="required-asterisk" aria-hidden="true">*</span><% } %>
                             <select id="<%= field.name %>" name="<%= field.name %>" <%= field.required ? 'required' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
                                 <% if (field.placeholder) { %><option value=""><%= field.placeholder %></option><% } %>
                                 <% (field.options || []).forEach(function(option) { %>
@@ -39,7 +39,7 @@
                             </select>
                         </label>
                     <% } else { %>
-                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span aria-hidden="true">*</span><% } %>
+                        <label for="<%= field.name %>"><%= field.label %><% if (field.required) { %> <span class="required-asterisk" aria-hidden="true">*</span><% } %>
                             <input id="<%= field.name %>" name="<%= field.name %>" type="<%= field.type || 'text' %>" value="<%= field.value || '' %>" maxlength="<%= field.maxLength || 254 %>" <%= field.required ? 'required' : '' %> <%= field.min !== undefined ? 'min="' + field.min + '"' : '' %> <%= field.max !== undefined ? 'max="' + field.max + '"' : '' %> <%= field.step ? 'step="' + field.step + '"' : '' %> <%= fieldError ? 'aria-invalid="true" aria-describedby="' + field.name + '-error"' : '' %>>
                         </label>
                     <% } %>

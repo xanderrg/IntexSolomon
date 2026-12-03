@@ -91,6 +91,86 @@
                         <p class="dynamic-data" data-dynamic-field="get_involved.university_projects.area_enterprise_description">Discuss planning and skills that may support local employment and potential pilots.</p>
                     </article>
                 </div>
+                <div class="university-opportunity-list" aria-labelledby="university_opportunities_heading">
+                    <h3 id="university_opportunities_heading">Current student opportunities</h3>
+                    <% if (universityProjects && universityProjects.length) { %>
+                        <div class="university-opportunity-grid">
+                            <% universityProjects.forEach(function(project) { %>
+                                <article class="university-opportunity-card">
+                                    <p class="content-tag"><%= project.univ_project_pillar %></p>
+                                    <h4><%= project.univ_project_title %></h4>
+                                    <p><%= project.univ_project_desc %></p>
+                                    <button
+                                        class="button university-opportunity-card__button"
+                                        type="button"
+                                        data-apply-project
+                                        data-project-id="<%= project.univ_project_id %>"
+                                        data-project-title="<%= project.univ_project_title %>"
+                                        data-project-pillar="<%= project.univ_project_pillar %>"
+                                        data-project-description="<%= project.univ_project_desc %>">
+                                        Submit a proposal
+                                    </button>
+                                </article>
+                            <% }); %>
+                        </div>
+                    <% } else { %>
+                        <p class="university-opportunity-empty">There are no published student opportunities right now. Please check back later.</p>
+                    <% } %>
+                </div>
+                <form id="universityProposalForm" class="university-proposal-form" hidden enctype="multipart/form-data" novalidate>
+                    <input id="proposalProjectId" type="hidden" name="univ_project_id">
+                    <p class="section-eyebrow">Student application</p>
+                    <h3 id="university_proposal_heading">Submit a project proposal</h3>
+                    <p class="content-note">[PLACEHOLDER: We will decide together what your proposal document should include.]</p>
+                    <div class="university-proposal-project" aria-live="polite">
+                        <p><strong>Opportunity:</strong> <span id="proposalProjectTitle"></span></p>
+                        <p><strong>Pillar:</strong> <span id="proposalProjectPillar"></span></p>
+                        <p><strong>Description:</strong> <span id="proposalProjectDescription"></span></p>
+                    </div>
+                    <div class="form-grid">
+                        <label for="proposalTitle">Project proposal title <span class="required-asterisk" aria-hidden="true">*</span>
+                            <input id="proposalTitle" name="proposal_title" type="text" maxlength="200" required>
+                        </label>
+                        <label for="proposalPillar">Pillar <span class="required-asterisk" aria-hidden="true">*</span>
+                            <select id="proposalPillar" name="proposal_pillar" required>
+                                <option value="" selected disabled>Choose a pillar</option>
+                                <% universityProjectPillars.forEach(function(pillar) { %>
+                                    <option value="<%= pillar %>"><%= pillar %></option>
+                                <% }); %>
+                            </select>
+                        </label>
+                    </div>
+                    <label for="proposalDescription">Project proposal description <span class="required-asterisk" aria-hidden="true">*</span>
+                        <textarea id="proposalDescription" name="proposal_description" rows="5" maxlength="5000" required></textarea>
+                    </label>
+                    <div class="form-grid">
+                        <label for="proposalFirstName">First name <span class="required-asterisk" aria-hidden="true">*</span>
+                            <input id="proposalFirstName" name="contact_first_name" type="text" autocomplete="given-name" maxlength="150" required>
+                        </label>
+                        <label for="proposalLastName">Last name <span class="required-asterisk" aria-hidden="true">*</span>
+                            <input id="proposalLastName" name="contact_last_name" type="text" autocomplete="family-name" maxlength="150" required>
+                        </label>
+                        <label for="proposalEmail">Email <span class="required-asterisk" aria-hidden="true">*</span>
+                            <input id="proposalEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+                        </label>
+                        <label for="proposalPhone">Phone (optional)
+                            <input id="proposalPhone" name="contact_phone_number" type="tel" autocomplete="tel" maxlength="80">
+                        </label>
+                    </div>
+                    <label for="proposalDocument">Proposal document <span class="required-asterisk" aria-hidden="true">*</span>
+                        <input id="proposalDocument" name="proposal_document" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+                    </label>
+                    <p class="form-help">Upload one PDF, DOC, or DOCX file, up to 10 MB.</p>
+                    <label class="form-checkbox-label university-proposal-consent" for="proposalContactConsent">
+                        <input id="proposalContactConsent" name="contact_consent" type="checkbox" value="yes" required>
+                        <span>SR&amp;C may contact me about this proposal.<span class="required-asterisk" aria-hidden="true">*</span></span>
+                    </label>
+                    <p id="universityProposalStatus" class="university-proposal-status" role="status" aria-live="polite" hidden></p>
+                    <div class="university-proposal-actions">
+                    <button id="submitUniversityProposal" class="button button--primary" type="submit">Send proposal</button>
+                        <button class="button button--secondary" type="button" data-cancel-proposal>Cancel</button>
+                    </div>
+                </form>
                 <a id="university_projects_impact_link" class="university-project-link" href="/our_impact">Learn about SR&amp;C’s work <span aria-hidden="true">→</span></a>
             </div>
         </section>
@@ -102,7 +182,7 @@
                 <p id="inquiry_form_intro">Choose the inquiry type that best describes you. We’ll show the fields for that type.</p>
 
                 <div class="inquiry-type-step">
-                    <label for="inquiryType">Inquiry type <span aria-hidden="true">*</span>
+                    <label for="inquiryType">Inquiry type <span class="required-asterisk" aria-hidden="true">*</span>
                         <select id="inquiryType" name="inquiryType" required aria-describedby="inquiry_type_help">
                             <option value="" selected disabled>Choose an inquiry type</option>
                             <option value="donor">Individual donor</option>
@@ -122,16 +202,16 @@
                     <input id="sourcePage" type="hidden" name="sourcePage" value="">
 
                     <div class="form-grid">
-                        <label for="inquiryFirstName">First name <span aria-hidden="true">*</span>
+                        <label for="inquiryFirstName">First name <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="inquiryFirstName" name="firstName" type="text" autocomplete="given-name" required>
                         </label>
-                        <label for="inquiryLastName">Last name <span aria-hidden="true">*</span>
+                        <label for="inquiryLastName">Last name <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="inquiryLastName" name="lastName" type="text" autocomplete="family-name" required>
                         </label>
-                        <label for="inquiryEmail">Email <span aria-hidden="true">*</span>
+                        <label for="inquiryEmail">Email <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="inquiryEmail" name="email" type="email" autocomplete="email" required>
                         </label>
-                        <label for="inquiryPhone">Phone <span aria-hidden="true">*</span>
+                        <label for="inquiryPhone">Phone <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="inquiryPhone" name="phone" type="tel" autocomplete="tel" required>
                         </label>
                         <label id="inquiryOrganizationField" for="inquiryOrganization" hidden>Organization <span id="organizationRequiredIndicator" aria-hidden="true" hidden>*</span><span id="organizationOptionalIndicator"> (optional)</span>
@@ -140,7 +220,7 @@
                         <label id="inquiryRoleField" for="inquiryRole" hidden>Role <span id="roleRequiredIndicator" aria-hidden="true" hidden>*</span><span id="roleOptionalIndicator"> (optional)</span>
                             <input id="inquiryRole" name="organizationRole" type="text" autocomplete="organization-title">
                         </label>
-                        <label for="inquiryCountry">Country <span aria-hidden="true">*</span>
+                        <label for="inquiryCountry">Country <span class="required-asterisk" aria-hidden="true">*</span>
                             <select id="inquiryCountry" name="country" required>
                                 <option value="" selected disabled>Choose a location</option>
                                 <option>United States</option>
@@ -152,7 +232,7 @@
                                 <option value="other">Other</option>
                             </select>
                         </label>
-                        <label id="otherCountryField" for="otherCountry" hidden>Country (please specify) <span aria-hidden="true">*</span>
+                        <label id="otherCountryField" for="otherCountry" hidden>Country (please specify) <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name">
                         </label>
                         <label for="inquiryStateProvince">State/province (if applicable)
@@ -161,7 +241,7 @@
                     </div>
 
                     <div class="form-grid">
-                        <label for="pillarOfInterest">Pillar of interest <span aria-hidden="true">*</span>
+                        <label for="pillarOfInterest">Pillar of interest <span class="required-asterisk" aria-hidden="true">*</span>
                             <select id="pillarOfInterest" name="pillarOfInterest" required>
                                 <option value="" selected disabled>Choose one pillar</option>
                                 <option value="education">Education</option>
@@ -169,7 +249,7 @@
                                 <option value="job_creation">Job creation</option>
                             </select>
                         </label>
-                        <label for="supportType">Type of support <span aria-hidden="true">*</span>
+                        <label for="supportType">Type of support <span class="required-asterisk" aria-hidden="true">*</span>
                             <select id="supportType" name="supportType" required>
                                 <option value="" selected disabled>Choose one type of support</option>
                                 <option value="funding">Funding</option>
@@ -182,7 +262,7 @@
                     </div>
 
                     <div class="form-grid form-grid--conditional">
-                        <label id="givingRangeField" for="givingRange" hidden>Approximate giving range (USD) <span aria-hidden="true">*</span>
+                        <label id="givingRangeField" for="givingRange" hidden>Approximate giving range (USD) <span class="required-asterisk" aria-hidden="true">*</span>
                             <select id="givingRange" name="givingRange">
                                 <option value="" selected disabled>Choose a range</option>
                                 <option>Under $100</option>
@@ -194,21 +274,21 @@
                                 <option>Prefer not to say</option>
                             </select>
                         </label>
-                        <label id="universityField" for="universityInput" hidden>University <span aria-hidden="true">*</span>
+                        <label id="universityField" for="universityInput" hidden>University <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="universityInput" name="university" type="text" autocomplete="organization">
                         </label>
-                        <label id="programField" for="programInput" hidden>Program <span aria-hidden="true">*</span>
+                        <label id="programField" for="programInput" hidden>Program <span class="required-asterisk" aria-hidden="true">*</span>
                             <input id="programInput" name="program" type="text">
                         </label>
                     </div>
 
-                    <label for="inquiryMessage">Message <span aria-hidden="true">*</span>
+                    <label for="inquiryMessage">Message <span class="required-asterisk" aria-hidden="true">*</span>
                         <textarea id="inquiryMessage" name="message" required></textarea>
                     </label>
 
                     <div class="form-optional-consent">
                         <label class="form-checkbox-label"><input id="newsletterOptIn" type="checkbox" name="newsletterOptIn" value="yes"> I’d like to receive occasional updates from SR&amp;C.</label>
-                        <label class="form-checkbox-label"><input id="contactConsent" type="checkbox" name="contactConsent" value="yes" required> SR&amp;C may contact me about this inquiry. <span aria-hidden="true">*</span></label>
+                        <label class="form-checkbox-label"><input id="contactConsent" type="checkbox" name="contactConsent" value="yes" required> SR&amp;C may contact me about this inquiry. <span class="required-asterisk" aria-hidden="true">*</span></label>
                     </div>
 
                     <button id="inquirySubmitButton" class="button button--primary" type="submit" disabled>Send inquiry</button>
@@ -217,6 +297,7 @@
         </section>
     </main>
     <script src="/get-involved.js"></script>
+    <script src="/university-proposal.js"></script>
     <%- include('partials/footer.ejs') %>
 </body>
 </html>
