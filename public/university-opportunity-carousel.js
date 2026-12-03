@@ -3,14 +3,31 @@
     if (!track) return;
 
     const slides = Array.from(track.querySelectorAll('.university-opportunity-slide'));
+    const controls = document.querySelector('.university-opportunity-controls');
     const previousButton = document.querySelector('[data-opportunity-previous]');
     const nextButton = document.querySelector('[data-opportunity-next]');
     const status = document.getElementById('university_opportunity_status');
 
-    if (slides.length < 2 || !previousButton || !nextButton) return;
+    if (slides.length < 2 || !controls || !previousButton || !nextButton) return;
 
     let currentIndex = 0;
     let scrollTimer;
+
+    function syncCarouselVisibility() {
+        const canScroll = track.scrollWidth > track.clientWidth + 2;
+        controls.hidden = !canScroll;
+        if (canScroll) {
+            track.setAttribute('tabindex', '0');
+        } else {
+            track.removeAttribute('tabindex');
+            track.scrollLeft = 0;
+            currentIndex = 0;
+            previousButton.setAttribute('aria-disabled', 'true');
+            nextButton.setAttribute('aria-disabled', 'true');
+            if (status) status.textContent = '';
+        }
+        return canScroll;
+    }
 
     function indexAtCurrentPosition() {
         return slides.reduce((nearest, slide, index) => {
@@ -49,7 +66,9 @@
         window.clearTimeout(scrollTimer);
         scrollTimer = window.setTimeout(() => updateCarouselState(), 100);
     }, { passive: true });
-    window.addEventListener('resize', () => updateCarouselState());
+    window.addEventListener('resize', () => {
+        if (syncCarouselVisibility()) updateCarouselState();
+    });
 
-    updateCarouselState(true);
+    if (syncCarouselVisibility()) updateCarouselState(true);
 })();

@@ -2,7 +2,12 @@ const proposalForm = document.getElementById('universityProposalForm');
 const proposalProjectId = document.getElementById('proposalProjectId');
 const proposalStatus = document.getElementById('universityProposalStatus');
 const proposalSubmitButton = document.getElementById('submitUniversityProposal');
+const proposalSuccessDialog = document.getElementById('universityProposalSuccessDialog');
 let activeOpportunityButton = null;
+
+document.querySelector('[data-close-proposal-success]')?.addEventListener('click', () => {
+    proposalSuccessDialog?.close();
+});
 
 function showProposalStatus(message, isError = false) {
     if (!proposalStatus) return;
@@ -50,12 +55,14 @@ proposalForm?.addEventListener('submit', async (event) => {
             body: new FormData(proposalForm)
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Unable to submit the proposal.');
+        if (!response.ok || result.ok !== true) throw new Error(result.error || 'Unable to submit the proposal.');
 
         const selectedProjectId = proposalProjectId.value;
         proposalForm.reset();
         proposalProjectId.value = selectedProjectId;
         showProposalStatus(result.message || 'Your proposal was submitted successfully.');
+        if (proposalSuccessDialog?.showModal) proposalSuccessDialog.showModal();
+        else window.alert(result.message || 'Your proposal was submitted successfully.');
     } catch (error) {
         showProposalStatus(error.message, true);
     } finally {
