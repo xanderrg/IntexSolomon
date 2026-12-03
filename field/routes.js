@@ -75,7 +75,14 @@ module.exports = function createRoutes(db, auth) {
   field.get('/records/new', (req, res) => res.redirect('/fieldapp/' + new URL(req.originalUrl, 'http://localhost').search));
   field.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, fieldGuard);
   field.get('/api/setup', async (req, res) => {
-    res.json(await getSetup(db, req.staff, req.fieldSessionUntil));
+    try {
+      res.json(await getSetup(db, req.staff, req.fieldSessionUntil));
+    } catch (error) {
+      // Report schema and permission failures without logging the signed-in worker.
+      console.error('Field workspace setup failed:', error.code || error.name);
+      const databaseSetup = ['42P01', '42703', '42P10', '42501'].includes(error.code);
+      res.status(503).json({ error: databaseSetup ? 'field_database_setup' : 'field_workspace_unavailable' });
+    }
   });
 
   field.post('/api/businesses', auth.sameOrigin, correctOwner, async (req, res) => {
