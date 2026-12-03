@@ -450,44 +450,16 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
 
     .site-logo {
         align-items: center;
-        color: var(--sr-ink);
         display: inline-flex;
-        font-family: Manrope, sans-serif;
-        font-size: 1.5rem;
-        font-weight: 800;
-        gap: 12px;
-        letter-spacing: -.06em;
         min-height: 48px;
         min-width: 150px;
-        text-decoration: none;
-    }
-
-    .site-logo__mark {
-        align-items: center;
-        background: var(--sr-green-dark);
-        border-radius: 13px;
-        color: white;
-        display: grid;
-        flex: 0 0 43px;
-        font-family: "DM Sans", sans-serif;
-        font-size: 21px;
-        height: 43px;
-        justify-content: center;
-        letter-spacing: 0;
-    }
-
-    .site-logo__wordmark small {
-        color: var(--sr-green);
-        display: block;
-        font: 600 .61rem "DM Sans", sans-serif;
-        letter-spacing: .13em;
     }
 
     .site-logo img {
         display: block;
-        max-height: 52px;
-        max-width: 180px;
-        object-fit: contain;
+        height: auto;
+        max-width: 100%;
+        width: 240px;
     }
 
     .site-nav {
@@ -513,9 +485,6 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
     }
 
     @media (max-width: 600px) {
-    .site-logo { font-size: 1.2rem; }
-    .site-logo__mark { flex-basis: 38px; height: 38px; }
-
         .site-header__inner {
             align-items: flex-start;
             flex-direction: column;
@@ -595,7 +564,11 @@ main h2 { font-size: clamp(2.1rem, 4vw, 3.8rem); margin: 12px 0 18px; }
 main h3 { font-size: 1.35rem; }
 main p { line-height: 1.75; }
 
-.site-header__inner { width: min(1180px, calc(100% - 48px)); padding: 0; }
+.site-header__inner {
+    margin-inline: 24px max(24px, calc((100% - 1180px) / 2));
+    max-width: none;
+    padding: 0;
+}
 .site-nav { align-items: center; gap: 22px; }
 .site-nav a { background: transparent; font-weight: 700; padding: 12px 0; }
 .site-nav a:hover, .site-nav a:focus-visible { background: transparent; color: var(--sr-sea); }
@@ -928,7 +901,7 @@ main p { line-height: 1.75; }
 }
 
 @media (max-width: 600px) {
-    .site-header__inner { align-items: center; }
+    .site-header__inner { align-items: flex-start; }
     .site-nav { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; width: 100%; }
     .site-nav a { flex: 0 0 auto; }
     .page-section-nav { top: 102px; }

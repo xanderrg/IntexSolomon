@@ -141,6 +141,24 @@ class KnexAdminSessionStore extends session.Store {
 }
 
 // Serve shared CSS, uploaded media, and other browser assets from /public.
+const headerLogoPhotoId = '1e83bd75-0f37-486e-9ad4-b9142f247dec';
+
+app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
+    if (db) {
+        try {
+            const url = await getPhotoUrl(db, headerLogoPhotoId, { allowSvg: true });
+            if (url) {
+                res.set('Cache-Control', 'private, max-age=120');
+                return res.redirect(url);
+            }
+        } catch (error) {
+            console.error('Unable to load header logo:', error.message);
+        }
+    }
+    // Let static middleware serve the bundled PNG if the S3 logo is unavailable.
+    next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Restrict post-Cognito redirects to pages inside the admin site.
