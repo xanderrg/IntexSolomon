@@ -111,29 +111,29 @@
   transform:rotate(225deg);
 }
 
-.field-reports-page {
+.admin-workspace-page {
   display:flex;
   flex-direction:column;
   min-height:100vh;
   min-height:100dvh;
 }
-.field-reports-page > .site-header { flex-shrink:0; }
-.field-reports-page > .admin-workspace { flex:1 0 auto; }
+.admin-workspace-page > .site-header { flex-shrink:0; }
+.admin-workspace-page > .admin-workspace { flex:1 0 auto; }
 
 @media (min-width:761px) {
-  .field-reports-page {
+  .admin-workspace-page {
     height:100vh;
     height:100dvh;
     overflow:hidden;
   }
-  .field-reports-page > .admin-workspace {
+  .admin-workspace-page > .admin-workspace {
     flex:1;
     min-height:0;
     grid-template-rows:minmax(0,1fr);
   }
-  .field-reports-page .admin-workspace__main { overflow:auto; }
+  .admin-workspace-page > .admin-workspace > main { overflow:auto; }
   /* Keep all navigation reachable on short screens and at increased zoom. */
-  .field-reports-page .admin-side-nav { overflow-y:auto; }
+  .admin-workspace-page .admin-side-nav { overflow-y:auto; }
 }
 .field-report-status { display:inline-block; padding:4px 9px; border:1px solid #cad8ce; border-radius:999px; background:#f1f5f2; font-weight:700; text-transform:capitalize; }
 .field-report-status--approved { color:#176b52; }
