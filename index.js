@@ -7,6 +7,24 @@ const bodyParser = require("body-parser");
 const session = require("express-session");
 const multer = require("multer");
 const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
+
+const REPORT_TYPES = {
+    annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
+    financial: { title: 'Financial reports', intro: 'Financial statements and summaries shared for transparency.', pageName: 'reports/financial' },
+    governance: { title: 'Governance reports', intro: 'Governance policies and organizational documents available to the public.', pageName: 'reports/governance' }
+};
+
+let reportsS3Client;
+function getReportsS3Client() {
+    if (!process.env.REPORTS_S3_BUCKET) throw new Error('REPORTS_S3_BUCKET is not configured');
+    if (!reportsS3Client) {
+        const { S3Client } = require('@aws-sdk/client-s3');
+        reportsS3Client = new S3Client({ region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION });
+    }
+    return reportsS3Client;
+}
+
 const { createInquiry, InquiryValidationError, InquiryReferenceDataError } = require('./db/inquiries');
 const { getHomeContent, getImpactContent } = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
@@ -83,10 +101,26 @@ class KnexAdminSessionStore extends session.Store {
 // Serve shared CSS, uploaded media, and other browser assets from /public.
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Restrict post-Cognito redirects to pages inside the admin site.
+function safeAdminReturnTo(value) {
+    if (typeof value !== 'string' || value.startsWith('//')) return '/admin';
+    try {
+        const target = new URL(value, 'http://localhost');
+        if (target.origin !== 'http://localhost' ||
+            (target.pathname !== '/admin' && !target.pathname.startsWith('/admin/'))) return '/admin';
+        return target.pathname + target.search + target.hash;
+    } catch {
+        return '/admin';
+    }
+}
+
 // REQUIRE LOGIN FUNCTION
 
 async function requireLogin(req, res, next){
-    if (!req.session?.loggedIn) return res.redirect('/admin/login');
+    if (!req.session?.loggedIn) {
+        const returnTo = safeAdminReturnTo(req.originalUrl);
+        return res.redirect('/admin/login?returnTo=' + encodeURIComponent(returnTo));
+    }
     const employeeId = req.session.employeeId || req.session.employee_id;
     if (!db || !validRecordId(String(employeeId || ''))) {
         return res.status(403).render('admin/forbidden.ejs');
@@ -217,6 +251,9 @@ function projectTypeNotice(code) {
         donor_updated: 'Donor inquiry updated.',
         donor_deleted: 'Donor inquiry deleted.',
         donor_in_use: 'This inquiry has activity history and cannot be deleted.',
+        report_created: 'Report added.',
+        report_updated: 'Report updated.',
+        report_deleted: 'Report deleted.',
         record_delete_failed: 'That record could not be deleted. Refresh and try again.'
     })[code] || '';
 }
@@ -227,6 +264,7 @@ const adminResources = {
     projects: { table: 'projects', id: 'project_id', title: 'Projects', singular: 'project', editRoles: ['admin', 'editor'] },
     businesses: { table: 'businesses', id: 'business_id', title: 'Businesses', singular: 'business', editRoles: ['admin', 'editor'] },
     partners: { table: 'partners', id: 'partner_id', title: 'Partners', singular: 'partner', editRoles: ['admin', 'editor'] },
+    reports: { table: 'reports', id: 'report_id', title: 'Reports', singular: 'report', editRoles: ['admin', 'editor'] },
     donors: { table: 'inquiries', id: 'inquiry_id', title: 'Donor inquiries', singular: 'donor inquiry', editRoles: ['admin'], custom: true }
 };
 
@@ -237,7 +275,7 @@ function getAdminResource(resource) {
 function resourceCode(resource, suffix) {
     const prefixes = {
         'project-types': 'project_type', employees: 'employee', projects: 'project',
-        businesses: 'business', partners: 'partner', donors: 'donor'
+        businesses: 'business', partners: 'partner', reports: 'report', donors: 'donor'
     };
     return `${prefixes[resource] || 'record'}_${suffix}`;
 }
@@ -301,6 +339,13 @@ function fieldsForResource(resource, values, options = {}) {
         field('logo_alt_text', 'Logo alt text', 'text', values, { maxLength: 500, help: 'For example: “Partner name logo”.' }),
         field('display_order', 'Display order', 'number', values, { min: 0, step: '1' }),
         field('is_published', 'Show this partner on the public website', 'checkbox', values, { value: values?.is_published !== false })
+    ];
+    if (resource === 'reports') return [
+        field('category', 'Report type', 'select', values, { required: true, placeholder: 'Choose a report type', options: Object.entries(REPORT_TYPES).map(([value, config]) => ({ value, label: config.title })) }),
+        field('report_title', 'Report title', 'text', values, { required: true, maxLength: 200 }),
+        field('report_year', 'Report year', 'number', values, { required: true, min: 1900, max: 2200, step: '1' }),
+        field('report', 'S3 object key', 'text', values, { required: true, maxLength: 1024, help: 'Enter the exact object key inside the configured reports bucket, such as annual-reports-sr&c/annual-2025.pdf. Do not enter a public URL or credentials.' }),
+        field('is_published', 'Publish this report', 'checkbox', values, { value: values?.is_published === true })
     ];
     if (resource === 'donors') return [
         field('inquiry_type', 'Donor type', 'select', values, { required: true, options: [{ value: 'donor', label: 'Donor' }, { value: 'funder', label: 'Funder' }] }),
@@ -408,6 +453,20 @@ function parseAdminRecord(resource, body = {}) {
         const order = typeof body.display_order === 'string' ? body.display_order.trim() : '';
         values.display_order = order === '' ? 0 : Number(order);
         if (!Number.isInteger(values.display_order) || values.display_order < 0) errors.display_order = 'Enter a whole number of zero or more.';
+        values.is_published = body.is_published === 'true' || body.is_published === 'on';
+        return { values, errors };
+    }
+    if (resource === 'reports') {
+        values.category = Object.hasOwn(REPORT_TYPES, body.category) ? body.category : '';
+        if (!values.category) errors.category = 'Choose annual, financial, or governance.';
+        values.report_title = stringValue('report_title', 200, 'Report title', true);
+        const year = typeof body.report_year === 'string' ? body.report_year.trim() : '';
+        values.report_year = year === '' ? null : Number(year);
+        if (!Number.isInteger(values.report_year) || values.report_year < 1900 || values.report_year > 2200) errors.report_year = 'Enter a valid four-digit year.';
+        values.report = stringValue('report', 1024, 'S3 object key', true);
+        if (values.report && (values.report.startsWith('/') || values.report.split('/').includes('..') || values.report.includes('://') || values.report.includes('\\'))) {
+            errors.report = 'Enter an object key path inside the configured bucket, without a URL or parent-directory segments.';
+        }
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
         return { values, errors };
     }
@@ -640,8 +699,10 @@ function regenerateSession(req) {
     return new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
 }
 
-app.get('/admin/login', (req, res) => {
-    if (req.session?.loggedIn) return res.redirect('/admin');
+app.get('/admin/login', async (req, res) => {
+    if (req.session?.loggedIn) return res.redirect(safeAdminReturnTo(req.query.returnTo));
+    req.session.adminReturnTo = safeAdminReturnTo(req.query.returnTo || req.session?.adminReturnTo);
+    await saveSession(req);
     res.render('admin/login.ejs', {
         loginError: req.query.error === 'access' ? 'Your account does not have an Admin, Editor, or Viewer role.' : '',
         signInConfigured: Boolean(cognitoAdminConfig())
@@ -659,6 +720,7 @@ app.get('/admin/auth/login', async (req, res) => {
     const verifier = crypto.randomBytes(32).toString('base64url');
     req.session.oauthState = state;
     req.session.oauthVerifier = verifier;
+    req.session.oauthReturnTo = safeAdminReturnTo(req.session.adminReturnTo || req.query.returnTo);
     await saveSession(req);
 
     const authorizeUrl = new URL('/oauth2/authorize', config.cognitoOrigin);
@@ -676,6 +738,7 @@ app.get('/admin/auth/login', async (req, res) => {
 });
 
 app.get('/admin/auth/callback', async (req, res) => {
+    const returnTo = safeAdminReturnTo(req.session?.oauthReturnTo);
     const config = cognitoAdminConfig();
     const { code, state, error } = req.query;
     if (error || !config || typeof code !== 'string' || !stringMatches(req.session?.oauthState, state)) {
@@ -724,7 +787,7 @@ app.get('/admin/auth/callback', async (req, res) => {
         req.session.adminRole = role;
         req.session.cookie.maxAge = 8 * 60 * 60 * 1000;
         await saveSession(req);
-        return res.redirect('/admin');
+        return res.redirect(returnTo);
     } catch (authError) {
         console.error('Admin sign-in failed:', authError.message);
         return res.status(401).render('admin/login.ejs', {
@@ -759,6 +822,43 @@ async function formOptionsFor(resource) {
             .orderBy('project_type_name');
     }
     return options;
+}
+
+async function findReportPageId(category) {
+    const config = REPORT_TYPES[category];
+    if (!config) throw new Error('Choose a valid report category.');
+
+    // Existing report rows already carry the page_id for their category. Use
+    // that mapping first so report management does not depend on a separate
+    // page table being present in every environment.
+    const existingReport = await db('reports')
+        .select('page_id')
+        .where({ category })
+        .first();
+    if (existingReport) return existingReport.page_id;
+
+    const normalize = (value) => String(value || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+    const routeName = normalize(config.pageName);
+    const displayName = normalize(config.title);
+    let candidates;
+    try {
+        candidates = await db('pages').select('page_id', 'page_name');
+    } catch (error) {
+        if (error.code === '42P01') {
+            throw new Error(`Add a report or a page record named "${config.pageName}" before adding this report.`);
+        }
+        throw error;
+    }
+    const matchingPages = candidates.filter((page) => {
+        const pageName = normalize(page.page_name);
+        return pageName === routeName || pageName === displayName;
+    });
+    const page = matchingPages.find((candidate) => normalize(candidate.page_name) === routeName) || matchingPages[0];
+
+    if (!page) {
+        throw new Error(`Add a page record named "${config.pageName}" (or "${config.title}") before adding this report.`);
+    }
+    return page.page_id;
 }
 
 async function renderAdminRecordForm(req, res, { resource, record = {}, fieldErrors = {}, formError = '', status = 200 }) {
@@ -804,6 +904,16 @@ app.get('/admin', requireLogin, async (req, res) => {
                 .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name'),
             db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name')
         ]);
+        let reports = [];
+        let reportsTableAvailable = true;
+        try {
+            reports = await db('reports as r')
+                .select('r.report_id', 'r.page_id', 'r.category', 'r.report_title', 'r.report_year', 'r.is_published')
+                .orderBy('r.report_year', 'desc').orderBy('r.report_title');
+        } catch (error) {
+            reportsTableAvailable = false;
+            console.info('Reports table is not available yet; apply the reports migration to enable it.');
+        }
         let donors = [];
         if (['admin', 'viewer'].includes(role)) {
             donors = await db('inquiries as i')
@@ -852,6 +962,14 @@ app.get('/admin', requireLogin, async (req, res) => {
                 description: 'Published partner names and logos appear on the Home & About page.',
                 headers: ['ID', 'Name', 'Website', 'Public'], canManage: mayEdit('partners'), createUrl: '/admin/manage/partners/new',
                 rows: makeRows('partners', partners, 'partner_id', (r) => r.partner_name, (r) => [r.partner_id, r.partner_name, r.website_url, r.is_published ? 'Yes' : 'No'])
+            },
+            {
+                id: 'reports', title: 'Reports', singular: 'report',
+                description: reportsTableAvailable
+                    ? 'Published reports appear on the annual, financial, and governance pages. S3 object keys point to private PDFs in the configured reports bucket.'
+                    : 'Apply db/migrations/20261202_reports.sql to create the reports table and enable report management.',
+                headers: ['Type', 'Page', 'Year', 'Title', 'Public'], canManage: mayEdit('reports') && reportsTableAvailable, createUrl: '/admin/manage/reports/new',
+                rows: makeRows('reports', reports, 'report_id', (r) => r.report_title, (r) => [REPORT_TYPES[r.category]?.title || r.category, REPORT_TYPES[r.category]?.pageName || '—', r.report_year, r.report_title, r.is_published ? 'Yes' : 'No'])
             }
         ];
         if (['admin', 'viewer'].includes(role)) {
@@ -1035,11 +1153,15 @@ app.post('/admin/manage/:resource', requireLogin, requireResourceManager, requir
     if (Object.keys(errors).length) return renderAdminRecordForm(req, res, { resource, record: values, fieldErrors: errors, status: 400 });
 
     try {
+        if (resource === 'reports') values.page_id = await findReportPageId(values.category);
         if (resource === 'donors') await saveDonorInquiry(values);
         else await db(config.table).insert({ ...adminDatabaseValues(resource, values), ...(['project-types', 'projects', 'businesses', 'partners'].includes(resource) ? { updated_at: db.fn.now() } : {}) });
         const success = resourceCode(resource, 'created');
         return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
+        if (resource === 'reports' && /Add a page record/.test(error.message || '')) {
+            return renderAdminRecordForm(req, res, { resource, record: values, formError: error.message, status: 400 });
+        }
         console.error(`Unable to add ${resource}:`, error.message);
         return renderAdminRecordForm(req, res, { resource, record: values, formError: adminFormError(error), status: error?.code === '23505' ? 409 : 500 });
     }
@@ -1053,6 +1175,7 @@ app.post('/admin/manage/:resource/:id', requireLogin, requireResourceManager, re
     if (Object.keys(errors).length) return renderAdminRecordForm(req, res, { resource, record: { ...values, [config.id]: id }, fieldErrors: errors, status: 400 });
 
     try {
+        if (resource === 'reports') values.page_id = await findReportPageId(values.category);
         if (resource === 'donors') {
             const current = await fetchDonorInquiry(id);
             if (!current) return res.redirect(`/admin?error=donor_missing#donors-table`);
@@ -1066,6 +1189,9 @@ app.post('/admin/manage/:resource/:id', requireLogin, requireResourceManager, re
         const success = resourceCode(resource, 'updated');
         return res.redirect(303, `/admin?notice=${encodeURIComponent(success)}#${resource}-table`);
     } catch (error) {
+        if (resource === 'reports' && /Add a page record/.test(error.message || '')) {
+            return renderAdminRecordForm(req, res, { resource, record: { ...values, [config.id]: id }, formError: error.message, status: 400 });
+        }
         console.error(`Unable to update ${resource}:`, error.message);
         return renderAdminRecordForm(req, res, { resource, record: { ...values, [config.id]: id }, formError: adminFormError(error), status: error?.code === '23505' ? 409 : 500 });
     }
@@ -1160,10 +1286,154 @@ app.get('/our_impact', async (req, res) => {
     }
 });
 
+// Public report indexes. The database controls which reports are public;
+// private S3 object keys are only used by the server-side PDF route below.
+app.get('/reports/:type', async (req, res) => {
+    const type = req.params.type;
+    if (!Object.hasOwn(REPORT_TYPES, type)) return res.sendStatus(404);
+    const typeConfig = REPORT_TYPES[type];
+
+    let reports = [];
+    let reportsAvailable = Boolean(db);
+    if (db) {
+        try {
+            reports = await db('reports')
+                .where({ 'reports.category': type, 'reports.is_published': true })
+                .select('reports.report_id', 'reports.category as report_type', 'reports.report_title as title', 'reports.report_year')
+                .orderBy('reports.report_year', 'desc')
+                .orderBy('reports.report_title');
+        } catch (error) {
+            reportsAvailable = false;
+            console.error(`Unable to load ${type} reports:`, error.message);
+        }
+    }
+    const reportsByYear = reports.reduce((groups, report) => {
+        const existingGroup = groups.find((group) => group.year === report.report_year);
+        if (existingGroup) existingGroup.reports.push(report);
+        else groups.push({ year: report.report_year, reports: [report] });
+        return groups;
+    }, []);
+
+    return res.render('reports/index.ejs', {
+        type,
+        typeConfig,
+        reports,
+        reportsByYear,
+        reportsAvailable
+    });
+});
+
+app.get('/reports/:type/:id', async (req, res) => {
+    const { type, id } = req.params;
+    if (!Object.hasOwn(REPORT_TYPES, type)) return res.sendStatus(404);
+    const typeConfig = REPORT_TYPES[type];
+    if (!validRecordId(id) || !db) return res.sendStatus(404);
+    try {
+        const report = await db('reports')
+            .where({ 'reports.report_id': id, 'reports.category': type, 'reports.is_published': true })
+            .select('reports.report_id', 'reports.category as report_type', 'reports.report_title as title', 'reports.report_year')
+            .first();
+        if (!report) return res.sendStatus(404);
+        return res.render('reports/view.ejs', {
+            report,
+            typeConfig,
+            fileUrl: `/reports-file/${report.report_id}`
+        });
+    } catch (error) {
+        console.error('Unable to load public report:', error.message);
+        return res.status(503).send('Reports are temporarily unavailable.');
+    }
+});
+
+// Stream only an approved public row's object. The browser never gets arbitrary
+// bucket access, AWS credentials, or an unsigned public S3 URL.
+app.get('/reports-file/:id', async (req, res) => {
+    const { id } = req.params;
+    if (!validRecordId(id) || !db) return res.sendStatus(404);
+    try {
+        const report = await db('reports')
+            .where({ 'reports.report_id': id, 'reports.is_published': true })
+            .select('reports.report_id', 'reports.report_title as title', 'reports.report as s3_key')
+            .first();
+        if (!report) return res.sendStatus(404);
+        if (!process.env.REPORTS_S3_BUCKET) return res.status(503).send('The reports storage bucket is not configured yet.');
+        if (!report.s3_key || report.s3_key.startsWith('/') || report.s3_key.split('/').includes('..') || report.s3_key.includes('://') || report.s3_key.includes('\\')) {
+            return res.status(503).send('This report has no valid storage object configured.');
+        }
+
+        const { GetObjectCommand } = require('@aws-sdk/client-s3');
+        const object = await getReportsS3Client().send(new GetObjectCommand({
+            Bucket: process.env.REPORTS_S3_BUCKET,
+            Key: report.s3_key
+        }));
+        if (!object.Body) return res.status(404).send('The report file was not found.');
+        const fallbackName = `srca-report-${report.report_id}.pdf`;
+        const safeTitle = String(report.title || fallbackName).replace(/[^a-z0-9 _.-]/gi, '').trim() || fallbackName;
+        const filename = /\.pdf$/i.test(safeTitle) ? safeTitle : `${safeTitle}.pdf`;
+        res.set({
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `inline; filename="${filename}"`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=300',
+            'Content-Security-Policy': "frame-ancestors 'self'"
+        });
+        if (object.ContentLength) res.set('Content-Length', String(object.ContentLength));
+        await pipeline(object.Body, res);
+    } catch (error) {
+        if (res.headersSent) {
+            res.destroy(error);
+            return;
+        }
+        if (error?.name === 'NoSuchKey' || error?.name === 'NotFound') return res.status(404).send('The report file was not found.');
+        if (error?.code === 'MODULE_NOT_FOUND') return res.status(503).send('S3 report support is not installed yet.');
+        console.error('Unable to retrieve public report from S3:', error.name || 'S3 error');
+        return res.status(503).send('The report file is temporarily unavailable.');
+    }
+});
+
 // route for businesses.ejs (to DISPLAY the page) BUSINESSES ROUTE if need
 //app.get('/businesses', requireLogin, (req, res) => {
     //res.render('businesses.ejs');
 //});
+
+app.get('/admin/pages', requireLogin, async (req, res) => {
+    const role = getSessionRole(req);
+
+    try {
+        const pages = await db('pages as p')
+            .leftJoin(
+                'page_revision as pr',
+                'p.published_revision_id',
+                'pr.revision_id'
+            )
+            .select(
+                'p.page_id',
+                'p.page_name',
+                'p.published_revision_id',
+                'pr.version_num as published_version'
+            )
+            .orderBy('p.page_id');
+
+        return res.render('admin-pages.ejs', {
+            pages,
+            currentEmployee: req.employee,
+            currentRole: role.charAt(0).toUpperCase() + role.slice(1),
+            canEditPages: ['admin', 'editor'].includes(role),
+            adminError: null
+        });
+
+    } catch (error) {
+        console.error('Unable to load CMS pages:', error.message);
+
+        return res.status(503).render('admin-pages.ejs', {
+            pages: [],
+            currentEmployee: req.employee,
+            currentRole: role.charAt(0).toUpperCase() + role.slice(1),
+            canEditPages: ['admin', 'editor'].includes(role),
+            adminError: 'Unable to load website pages.'
+        });
+    }
+});
 
 // listener
 app.listen(port, () => console.log("Server is listening to the client!"));

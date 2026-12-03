@@ -40,6 +40,46 @@
             <p class="admin-notice">Connect the database and apply the approved schema migrations to manage records here.</p>
         <% } %>
 
+
+<!-- WEBSITE CONTENT MANAGEMENT -->
+<section class="admin-panel"
+         id="website-pages-panel"
+         aria-labelledby="website-pages-heading">
+
+    <div class="admin-panel__heading">
+        <div>
+            <p class="section-eyebrow">Content management</p>
+
+            <h2 id="website-pages-heading">
+                Website Pages
+            </h2>
+
+            <p>
+                Manage the text, images, and published content
+                displayed across the Solomon Rise & Care website.
+                Review previous revisions and prepare updates.
+            </p>
+        </div>
+
+        <% if (
+            ['admin', 'editor'].includes(
+                String(currentRole || '').toLowerCase()
+            )
+        ) { %>
+            <a class="button button--primary"
+               href="/admin/pages">
+                Manage Website Pages
+            </a>
+        <% } else { %>
+            <a class="button button--secondary"
+               href="/admin/pages">
+                View Website Pages
+            </a>
+        <% } %>
+    </div>
+</section>
+
+
         <% if (typeof managedTables !== 'undefined') { %>
             <% managedTables.forEach(function(table) { %>
                 <section class="admin-panel" id="<%= table.id %>-table" aria-labelledby="<%= table.id %>-heading">

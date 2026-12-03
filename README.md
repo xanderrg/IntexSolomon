@@ -62,6 +62,37 @@ sync using the application's database account.
 | `NODE_ENV` | Use `production` behind the AWS HTTPS load balancer |
 | `PORT` | Defaults to 3000 |
 
+### Public transparency reports
+
+The public report libraries are `/reports/annual`, `/reports/financial`, and
+`/reports/governance`. Each lists published rows from the Aurora `reports` table.
+Selecting a report opens its PDF in an in-page dialog; closing the dialog returns
+the visitor to the same year group. The PDF viewer streams the matching private
+S3 object through the app, so visitors never receive AWS credentials or direct
+bucket access. The admin report manager is part of `/admin`; Admin and Editor
+roles can add, edit, publish, and delete report metadata, while Viewer role
+remains read-only.
+
+Before enabling report pages, review and apply
+[`db/migrations/20261202_reports.sql`](db/migrations/20261202_reports.sql) in the
+Aurora environment and add the `reports` entity and columns to the team's ERD.
+Optional demo metadata matching the current table fields is in
+[`db/seeds/reports_demo.sql`](db/seeds/reports_demo.sql). Its sample records are
+published for viewer testing and use the three `*-reports-sr&c/` object keys.
+
+Set `AWS_REGION` and `REPORTS_S3_BUCKET` in the deployment environment. Give the
+application's AWS role `s3:GetObject` access to the report objects. The AWS SDK
+uses its default credential chain (prefer the deployment role); do not store
+AWS access keys, public S3 URLs, or secrets in Aurora. The `category` column
+selects the report library, `report_title` and `report_year` label the report,
+`page_id` links the report to a row in `pages.page_id`, and `report` stores only
+the S3 object key, for example `annual-reports-sr&c/annual-2025.pdf`. The demo
+seed expects existing `pages` rows named either `reports/annual`,
+`reports/financial`, `reports/governance` or their display titles, then links the
+sample report rows to them by `page_id`. When adding reports in `/admin`, the
+selected category resolves to the matching page row automatically; the app does
+not create or modify page records.
+
 ### Public inquiry storage
 
 The Get Involved form posts to `/api/inquiries`. Knex saves the contact and
