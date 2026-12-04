@@ -3055,7 +3055,7 @@ app.post(
 
 // listener
 app.listen(port, () => {
-    console.log("Server is listening to the client!");
+    console.log("Server is listening to the client.");
     if (db && inquiryEmail) {
         inquiryEmail.startInquiryEmailWorker(db, {
             region: process.env.INQUIRY_EMAIL_REGION || 'ap-southeast-2',
