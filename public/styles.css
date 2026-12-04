@@ -311,6 +311,7 @@ main p { color: var(--sr-muted); }
 #inquiryForm[hidden] { display: none; }
 .form-preview-note { background: #fff7df; border-left: 4px solid #8a4b00; border-radius: 6px; margin: 0; padding: 12px 16px; }
 .form-grid { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-field-label { align-items: baseline; display: inline-flex; gap: .25em; }
 .form-grid--conditional { margin-top: 0; }
 .form-choice-group { border: 1px solid var(--sr-line); border-radius: 12px; margin: 0; padding: 18px; }
 .form-choice-group legend { color: var(--sr-ink); font-weight: 700; padding: 0 6px; }

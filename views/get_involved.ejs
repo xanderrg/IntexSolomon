@@ -355,25 +355,25 @@
                     <input id="sourcePage" type="hidden" name="sourcePage" value="">
 
                     <div class="form-grid">
-                        <label for="inquiryFirstName">First name <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="inquiryFirstName"><span class="form-field-label">First name <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="inquiryFirstName" name="firstName" type="text" autocomplete="given-name" required>
                         </label>
-                        <label for="inquiryLastName">Last name <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="inquiryLastName"><span class="form-field-label">Last name <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="inquiryLastName" name="lastName" type="text" autocomplete="family-name" required>
                         </label>
-                        <label for="inquiryEmail">Email <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="inquiryEmail"><span class="form-field-label">Email <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="inquiryEmail" name="email" type="email" autocomplete="email" required>
                         </label>
-                        <label for="inquiryPhone">Phone <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="inquiryPhone"><span class="form-field-label">Phone <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="inquiryPhone" name="phone" type="tel" autocomplete="tel" required>
                         </label>
-                        <label id="inquiryOrganizationField" for="inquiryOrganization" hidden>Organization <span id="organizationRequiredIndicator" aria-hidden="true" hidden>*</span><span id="organizationOptionalIndicator"> (optional)</span>
+                        <label id="inquiryOrganizationField" for="inquiryOrganization" hidden><span class="form-field-label">Organization <span id="organizationRequiredIndicator" aria-hidden="true" hidden>*</span><span id="organizationOptionalIndicator"> (optional)</span></span>
                             <input id="inquiryOrganization" name="organization" type="text" autocomplete="organization">
                         </label>
-                        <label id="inquiryRoleField" for="inquiryRole" hidden>Role <span id="roleRequiredIndicator" aria-hidden="true" hidden>*</span><span id="roleOptionalIndicator"> (optional)</span>
+                        <label id="inquiryRoleField" for="inquiryRole" hidden><span class="form-field-label">Role <span id="roleRequiredIndicator" aria-hidden="true" hidden>*</span><span id="roleOptionalIndicator"> (optional)</span></span>
                             <input id="inquiryRole" name="organizationRole" type="text" autocomplete="organization-title">
                         </label>
-                        <label for="inquiryCountry">Country <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="inquiryCountry"><span class="form-field-label">Country <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <select id="inquiryCountry" name="country" required>
                                 <option value="" selected disabled>Choose a location</option>
                                 <option>United States</option>
@@ -385,16 +385,16 @@
                                 <option value="other">Other</option>
                             </select>
                         </label>
-                        <label id="otherCountryField" for="otherCountry" hidden>Country (please specify) <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label id="otherCountryField" for="otherCountry" hidden><span class="form-field-label">Country (please specify) <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name">
                         </label>
-                        <label for="inquiryStateProvince">State/province (if applicable)
+                        <label for="inquiryStateProvince"><span class="form-field-label">State/province (if applicable)</span>
                             <input id="inquiryStateProvince" name="stateProvince" type="text" autocomplete="address-level1">
                         </label>
                     </div>
 
                     <div class="form-grid">
-                        <label for="pillarOfInterest">Pillar of interest <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="pillarOfInterest"><span class="form-field-label">Pillar of interest <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <select id="pillarOfInterest" name="pillarOfInterest" required>
                                 <option value="" selected disabled>Choose one pillar</option>
                                 <option value="education">Education</option>
@@ -402,7 +402,7 @@
                                 <option value="job_creation">Job creation</option>
                             </select>
                         </label>
-                        <label for="supportType">Type of support <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label for="supportType"><span class="form-field-label">Type of support <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <select id="supportType" name="supportType" required>
                                 <option value="" selected disabled>Choose one type of support</option>
                                 <option value="funding">Funding</option>
@@ -415,7 +415,7 @@
                     </div>
 
                     <div class="form-grid form-grid--conditional">
-                        <label id="givingRangeField" for="givingRange" hidden>Approximate giving range (USD) <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label id="givingRangeField" for="givingRange" hidden><span class="form-field-label">Approximate giving range (USD) <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <select id="givingRange" name="givingRange">
                                 <option value="" selected disabled>Choose a range</option>
                                 <option>Under $100</option>
@@ -427,15 +427,15 @@
                                 <option>Prefer not to say</option>
                             </select>
                         </label>
-                        <label id="universityField" for="universityInput" hidden>University <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label id="universityField" for="universityInput" hidden><span class="form-field-label">University <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="universityInput" name="university" type="text" autocomplete="organization">
                         </label>
-                        <label id="programField" for="programInput" hidden>Program <span class="required-asterisk" aria-hidden="true">*</span>
+                        <label id="programField" for="programInput" hidden><span class="form-field-label">Program <span class="required-asterisk" aria-hidden="true">*</span></span>
                             <input id="programInput" name="program" type="text">
                         </label>
                     </div>
 
-                    <label for="inquiryMessage">Message <span class="required-asterisk" aria-hidden="true">*</span>
+                    <label for="inquiryMessage"><span class="form-field-label">Message <span class="required-asterisk" aria-hidden="true">*</span></span>
                         <textarea id="inquiryMessage" name="message" required></textarea>
                     </label>
 
