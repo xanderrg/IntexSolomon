@@ -32,6 +32,13 @@
         typeof content !== 'undefined' && content && typeof content[key] === 'string'
             ? content[key]
             : fallback; %>
+    <% const snapshotData = typeof impactSnapshot !== 'undefined' ? impactSnapshot : null; %>
+    <% const snapshotYear = typeof impactCalendarYear !== 'undefined' && Number.isInteger(impactCalendarYear)
+        ? impactCalendarYear
+        : new Date().getFullYear(); %>
+    <% const snapshotCount = key => snapshotData && snapshotData[key] != null
+        ? Number(snapshotData[key]).toLocaleString('en-US')
+        : '—'; %>
 
     <!-- Text and photo fields on this page use the shared inline CMS editor. -->
     <main id="main-content" class="our-impact-main" tabindex="-1">
@@ -58,24 +65,20 @@
         <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
             <div class="section-heading">
                 <h2 id="headline_results_main_heading" data-cms-field="impact.snapshot.heading"><%= cms('impact.snapshot.heading', 'A snapshot of SR&amp;C’s reach') %></h2>
-                <p id="headline_results_as_of" class="content-note" data-cms-field="approved_results.as_of_date"><%= cms('approved_results.as_of_date', 'Source: SR&amp;C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.') %></p>
+                <p id="headline_results_as_of" class="content-note"><% if (snapshotData) { %>Only approved field reports and published projects or businesses are included. School registrations show new registrations dated in calendar year <%= snapshotData.calendarYear %>.<% } else { %>Live impact totals are temporarily unavailable.<% } %></p>
             </div>
-            <div id="headline_results_cards" class="facts-grid facts-grid--programs">
-                <article id="result_children_in_school" class="fact-card">
-                    <p class="fact-card__value" data-cms-field="approved_results.children_in_school"><%= cms('approved_results.children_in_school', '977') %></p>
-                    <p class="fact-card__label" data-cms-field="impact.results.children_label"><%= cms('impact.results.children_label', 'Children and youth in school this year') %></p>
+            <div id="headline_results_cards" class="facts-grid facts-grid--programs facts-grid--impact-snapshot">
+                <article id="result_local_jobs" class="fact-card">
+                    <p class="fact-card__value"><%= snapshotCount('jobsCreated') %></p>
+                    <p class="fact-card__label">Local jobs supported</p>
                 </article>
                 <article id="result_wash_stations" class="fact-card">
-                    <p class="fact-card__value" data-cms-field="approved_results.wash_stations_built"><%= cms('approved_results.wash_stations_built', '105') %></p>
-                    <p class="fact-card__label" data-cms-field="impact.results.wash_label"><%= cms('impact.results.wash_label', 'WASH stations built, serving 450+ people') %></p>
+                    <p class="fact-card__value"><%= snapshotCount('washStations') %></p>
+                    <p class="fact-card__label">WASH stations built</p>
                 </article>
-                <article id="result_food_support" class="fact-card">
-                    <p class="fact-card__value" data-cms-field="approved_results.households_receiving_food_support"><%= cms('approved_results.households_receiving_food_support', '65') %></p>
-                    <p class="fact-card__label" data-cms-field="impact.results.food_label"><%= cms('impact.results.food_label', 'Widows and single mothers receiving food support') %></p>
-                </article>
-                <article id="result_local_employees" class="fact-card">
-                    <p class="fact-card__value" data-cms-field="organization.employee_count"><%= cms('organization.employee_count', '110') %></p>
-                    <p class="fact-card__label" data-cms-field="impact.results.employees_label"><%= cms('impact.results.employees_label', 'Local SR&amp;C employees') %></p>
+                <article id="result_children_in_school" class="fact-card">
+                    <p class="fact-card__value"><%= snapshotCount('schoolRegistrations') %></p>
+                    <p class="fact-card__label">Children registered for school in <%= snapshotYear %></p>
                 </article>
             </div>
         </section>
@@ -92,6 +95,11 @@
                 </div>
                 <p id="status" class="content-note" role="status" aria-live="polite">Loading map and approved locations...</p>
                 <p id="impact_map_help" class="map-help" data-cms-field="impact_map.help"><%= cms('impact_map.help', 'Keyboard: Tab to the map, pins, and controls. Use arrow keys to pan and + or - to zoom. Press Enter or Space on a pin to open its details.') %></p>
+                <ul class="impact-map-legend" aria-label="Map marker colors by pillar">
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--education"></span>Education</li>
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--basic-human-needs"></span>Basic human needs</li>
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--job-creation"></span>Job creation</li>
+                </ul>
                 <div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
                 <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
                     <h3 id="impact_map_locations_heading" data-cms-field="impact_map.locations_heading"><%= cms('impact_map.locations_heading', 'Locations shown on the map') %></h3>

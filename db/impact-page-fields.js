@@ -3,24 +3,12 @@ const impactPageFields = [
     { field_key: 'impact.heading', content_type: 'text', content_value: 'Our Impact' },
     {
         field_key: 'impact.introduction', content_type: 'text',
-        content_value: 'Explore SR&C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&C in November 2026; future live results will come from approved field entries.'
+        content_value: 'Explore SR&C’s work in education, clean water and shelter, food support, and job creation. The snapshot below is calculated from approved field reports and published projects and businesses.'
     },
     { field_key: 'impact.nav.snapshot', content_type: 'text', content_value: 'Snapshot' },
     { field_key: 'impact.nav.map', content_type: 'text', content_value: 'Map' },
     { field_key: 'impact.nav.projects', content_type: 'text', content_value: 'Projects & Businesses' },
     { field_key: 'impact.snapshot.heading', content_type: 'text', content_value: 'A snapshot of SR&C’s reach' },
-    {
-        field_key: 'approved_results.as_of_date', content_type: 'text',
-        content_value: 'Source: SR&C program data, November 2026. These snapshot figures will be replaced by results calculated from approved field entries.'
-    },
-    { field_key: 'approved_results.children_in_school', content_type: 'text', content_value: '977' },
-    { field_key: 'impact.results.children_label', content_type: 'text', content_value: 'Children and youth in school this year' },
-    { field_key: 'approved_results.wash_stations_built', content_type: 'text', content_value: '105' },
-    { field_key: 'impact.results.wash_label', content_type: 'text', content_value: 'WASH stations built, serving 450+ people' },
-    { field_key: 'approved_results.households_receiving_food_support', content_type: 'text', content_value: '65' },
-    { field_key: 'impact.results.food_label', content_type: 'text', content_value: 'Widows and single mothers receiving food support' },
-    { field_key: 'organization.employee_count', content_type: 'text', content_value: '110' },
-    { field_key: 'impact.results.employees_label', content_type: 'text', content_value: 'Local SR&C employees' },
     { field_key: 'impact_map.heading', content_type: 'text', content_value: 'Impact map' },
     {
         field_key: 'impact_map.introduction', content_type: 'text',

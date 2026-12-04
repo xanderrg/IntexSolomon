@@ -86,6 +86,15 @@ main p { color: var(--sr-muted); }
 .map-canvas { background: #e8f1eb; border: 1px solid var(--sr-line); border-radius: var(--sr-radius); display: none; height: 400px; max-width: 100%; overflow: hidden; z-index: 0; }
 .map-country-name { color: var(--sr-ink); font-size: 1.15rem; font-weight: 750; margin-bottom: 12px; }
 .leaflet-container { font: inherit; }
+.impact-map-legend { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
+.impact-map-legend li { display:flex; align-items:center; gap:.45rem; font-size:.9rem; }
+.impact-map-pin-wrap { background:transparent; border:0; }
+.impact-map-pin, .impact-map-legend__swatch { display:inline-block; width:16px; height:16px; border:2px solid #173b34; border-radius:50%; box-shadow:0 1px 5px #17251f88; }
+.impact-map-pin { width:18px; height:18px; }
+.impact-map-pin--education { background:#2878b5; }
+.impact-map-pin--basic-human-needs { background:#d97706; }
+.impact-map-pin--job-creation { background:#25845b; }
+.impact-map-pin--other { background:#6b7280; }
 .leaflet-container.gesture-zoom-map { touch-action: none; }
 .business-facts { border-top: 1px solid var(--sr-line); margin: 20px 0 0; }
 .business-facts div { border-bottom: 1px solid var(--sr-line); display: flex; gap: 16px; justify-content: space-between; padding: 10px 0; }
@@ -4513,3 +4522,8 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .field-report-table thead th,
 .stories-photos-table thead th { background: #f2f7f4; color: var(--sr-ink, #123c42); }
 .employee-table .employee-field-access-state + .employee-action-form .employee-action-button { border-radius: 6px; }
+/* The impact snapshot uses exactly three metrics on desktop. */
+.facts-grid--impact-snapshot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .facts-grid--impact-snapshot { grid-template-columns: 1fr; }
+}

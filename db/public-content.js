@@ -110,6 +110,94 @@ async function getBusinesses(db, latestByBusiness) {
     });
 }
 
+function getSolomonCalendarYear(date = new Date()) {
+    return Number(new Intl.DateTimeFormat('en', {
+        timeZone: 'Pacific/Guadalcanal',
+        year: 'numeric'
+    }).format(date));
+}
+
+async function configuredMetric(db, projectTypeName, preferredNames) {
+    const rows = await db('project_type as pt')
+        .join('project_metrics as pm', 'pm.project_type_id', 'pt.project_type_id')
+        .join('metric_type as mt', 'mt.metric_id', 'pm.metric_id')
+        .whereRaw('LOWER(TRIM(pt.project_type_name)) = ?', [projectTypeName.toLowerCase()])
+        .select('mt.metric_id', 'mt.metric_type_name');
+
+    for (const preferredName of preferredNames) {
+        const match = rows.find(row =>
+            String(row.metric_type_name).trim().toLowerCase() === preferredName.toLowerCase());
+        if (match) return match;
+    }
+    return null;
+}
+
+async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
+    const [employeeMetric, registrationMetric] = await Promise.all([
+        configuredMetric(db, 'Business', ['People Impacted', 'Employee Count']),
+        configuredMetric(db, 'School Fee Support', ['People Impacted', 'School Registrations', 'People Served'])
+    ]);
+    const schoolLegacyValue = registrationMetric?.metric_type_name?.trim().toLowerCase() === 'people served'
+        ? 'fr.people_served::numeric'
+        : 'fr.school_registrations::numeric';
+    const yearStart = `${calendarYear}-01-01`;
+    const nextYearStart = `${calendarYear + 1}-01-01`;
+
+    const [jobsResult, washResult, schoolResult] = await Promise.all([
+        db.raw(`
+            SELECT COALESCE(SUM(latest.employee_count), 0) AS total
+            FROM (
+                SELECT DISTINCT ON (b.business_id)
+                    COALESCE(frm.numeric_value, fr.employee_count::numeric) AS employee_count
+                FROM public.businesses AS b
+                JOIN public.project_type AS pt
+                  ON pt.project_type_id = b.project_type_id
+                JOIN public.field_record AS fr
+                  ON fr.business_id = b.business_id
+                LEFT JOIN public.field_record_metric AS frm
+                  ON frm.field_record_id = fr.field_record_id
+                 AND frm.metric_id = ?
+                WHERE b.is_published = TRUE
+                  AND LOWER(TRIM(pt.project_type_name)) = 'business'
+                  AND LOWER(TRIM(fr.review_status)) = 'approved'
+                  AND COALESCE(frm.numeric_value, fr.employee_count::numeric) IS NOT NULL
+                ORDER BY b.business_id, fr.entry_date DESC NULLS LAST,
+                         fr.reviewed_at DESC NULLS LAST, fr.field_record_id DESC
+            ) AS latest
+        `, [employeeMetric?.metric_id || null]),
+        db('projects as p')
+            .join('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+            .where('p.is_published', true)
+            .whereRaw('LOWER(TRIM(pt.project_type_name)) = ?', ['wash station'])
+            .countDistinct({ total: 'p.project_id' })
+            .first(),
+        db.raw(`
+            SELECT COALESCE(SUM(COALESCE(frm.numeric_value, ${schoolLegacyValue})), 0) AS total
+            FROM public.field_record AS fr
+            JOIN public.projects AS p
+              ON p.project_id = fr.project_id
+             AND p.is_published = TRUE
+            JOIN public.project_type AS pt
+              ON pt.project_type_id = p.project_type_id
+            LEFT JOIN public.field_record_metric AS frm
+              ON frm.field_record_id = fr.field_record_id
+             AND frm.metric_id = ?
+            WHERE LOWER(TRIM(pt.project_type_name)) = 'school fee support'
+              AND LOWER(TRIM(fr.review_status)) = 'approved'
+              AND fr.entry_date >= ?::date
+              AND fr.entry_date < ?::date
+              AND COALESCE(frm.numeric_value, ${schoolLegacyValue}) IS NOT NULL
+        `, [registrationMetric?.metric_id || null, yearStart, nextYearStart])
+    ]);
+
+    return {
+        calendarYear,
+        jobsCreated: Number(jobsResult.rows[0]?.total || 0),
+        washStations: Number(washResult?.total || 0),
+        schoolRegistrations: Number(schoolResult.rows[0]?.total || 0)
+    };
+}
+
 async function getCurrentPartners(db) {
     const rows = await db('partners')
         .where('is_published', true)
@@ -207,12 +295,15 @@ async function getHomeContent(db, options = {}) {
 }
 
 async function getImpactContent(db) {
-    const { latestByProject, latestByBusiness } = await latestApprovedReports(db);
+    const [{ latestByProject, latestByBusiness }, impactSnapshot] = await Promise.all([
+        latestApprovedReports(db),
+        getImpactSnapshot(db)
+    ]);
     const [approvedProjects, approvedBusinesses] = await Promise.all([
         getProjects(db, latestByProject),
         getBusinesses(db, latestByBusiness)
     ]);
-    return { approvedProjects, approvedBusinesses };
+    return { approvedProjects, approvedBusinesses, impactSnapshot };
 }
 
 async function getImpactPageContent(db, options = {}) {
@@ -253,6 +344,8 @@ async function getGetInvolvedPageContent(db, options = {}) {
 module.exports = {
     getHomeContent,
     getImpactContent,
+    getImpactSnapshot,
+    getSolomonCalendarYear,
     getImpactPageContent,
     getGetInvolvedPageContent,
     getPageContent
