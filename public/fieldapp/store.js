@@ -1,5 +1,8 @@
+// Owns IndexedDB access for profiles, records, and offline sites. Upgrades existing storage in place and resolves writes after transactions commit.
+
 // User data belongs in IndexedDB. The service worker cache is only for app files.
 let opening;
+// Reuse the database connection within this tab and release it when another tab needs a schema upgrade.
 function openStorage() {
   if (opening) return opening;
   const attempt = new Promise((resolve, reject) => {
@@ -35,6 +38,7 @@ function openStorage() {
   return attempt;
 }
 
+// Resolve reads and writes when the transaction completes so callers can rely on the result being committed.
 async function access(store, mode, operation) {
   const db = await openStorage();
   return new Promise((resolve, reject) => {

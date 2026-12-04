@@ -67,7 +67,7 @@
             <div id="headline_results_cards" class="facts-grid facts-grid--programs facts-grid--impact-snapshot">
                 <article id="result_local_jobs" class="fact-card">
                     <p class="fact-card__value">24</p>
-                    <p class="fact-card__label">Local jobs supported</p>
+                    <p class="fact-card__label">Current local employees</p>
                 </article>
                 <article id="result_wash_stations" class="fact-card">
                     <p class="fact-card__value">12</p>
@@ -92,11 +92,12 @@
                 </div>
                 <p id="status" class="content-note" role="status" aria-live="polite">Static placeholder — the live site loads approved locations here.</p>
                 <p id="impact_map_help" class="map-help" data-cms-field="impact_map.help">Keyboard: Tab to the map, pins, and controls. Use arrow keys to pan and + or - to zoom. Press Enter or Space on a pin to open its details.</p>
+                <ul class="impact-map-legend" aria-label="Map marker colors by pillar">
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--education"></span>Education</li>
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--basic-human-needs"></span>Basic human needs</li>
+                    <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--job-creation"></span>Job creation</li>
+                </ul>
                 <div id="map" class="map-canvas" role="img" aria-label="Static Solomon Islands map placeholder" style="display:grid; place-items:center; background:linear-gradient(135deg,#e8f1eb,#dcecef); color:#31565a; font-weight:700;">Interactive Solomon Islands map preview</div>
-                <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
-                    <h3 id="impact_map_locations_heading" data-cms-field="impact_map.locations_heading">Locations shown on the map</h3>
-                    <ul id="impactLocationList" aria-labelledby="impact_map_locations_heading"></ul>
-                </div>
             </div>
         </section>
 

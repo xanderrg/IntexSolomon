@@ -18,6 +18,7 @@ They love the people in the Solomon Islands and know that God loves them too. Th
 
 Corey and Janis have 8 children and 31 grandchildren, and they enjoy running, horse riding, golf, and spending time with their family.$bio$)
 )
+-- Populate page_content using the rows or query defined below.
 INSERT INTO page_content (revision_id, field_key, content_type, content_value)
 SELECT home.revision_id, field.field_key, home.content_type, field.content_value
 FROM published_home AS home

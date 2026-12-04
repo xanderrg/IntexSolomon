@@ -2,6 +2,7 @@
 -- Deleted employee usernames and emails can be reused after Cognito deletion.
 BEGIN;
 
+-- Adjust the existing public.employees schema for this migration.
 ALTER TABLE public.employees
     ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
     ADD COLUMN IF NOT EXISTS deleted_by bigint REFERENCES public.employees(employee_id) ON DELETE RESTRICT;
@@ -14,6 +15,7 @@ ALTER TABLE public.employees
 
 DROP INDEX IF EXISTS public.employees_username_unique_idx;
 DROP INDEX IF EXISTS public.employees_email_unique_idx;
+-- Add the employees_username_unique_idx index for the columns and conditions below.
 CREATE UNIQUE INDEX employees_username_unique_idx
     ON public.employees (lower(emp_username))
     WHERE emp_username IS NOT NULL AND account_status <> 'deleted';

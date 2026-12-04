@@ -37,6 +37,7 @@ WITH requested_files (s3_file_key) AS (
         ('solomon-logo-images/logo-svg/SR&C Logo 8.svg'),
         ('solomon-logo-images/logo-svg/SR&C Logo 9.svg')
 )
+-- Populate public.photo_library using the rows or query defined below.
 INSERT INTO public.photo_library (s3_file_key)
 SELECT requested_files.s3_file_key
 FROM requested_files

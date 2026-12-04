@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Shows the workers assigned to one project and renders assignment controls for authorized staff. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -20,7 +20,7 @@
         <li>
           <%= worker.display_name %><%= !worker.active || !worker.field_access ? ' (inactive for field work)' : '' %>
           <% if (canManage) { %>
-            <form method="post">
+            <%# Send the enabled inputs to the route named by this form’s action. %><form method="post">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="subject" value="<%= worker.subject %>">
               <button class="admin-action-link" type="submit" name="action" value="unassign">Unassign <%= worker.display_name %></button>

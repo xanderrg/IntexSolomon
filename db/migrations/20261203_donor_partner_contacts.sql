@@ -5,6 +5,7 @@ BEGIN;
 DROP TABLE IF EXISTS donors;
 DROP TABLE IF EXISTS partners;
 
+-- Define donors and its initial keys and constraints.
 CREATE TABLE donors (
     contact_id bigint PRIMARY KEY
         REFERENCES contact(contact_id) ON DELETE CASCADE
@@ -26,6 +27,7 @@ CREATE TABLE partners (
     CHECK (logo_url IS NULL OR logo_url ~* '^(https?://|/)')
 );
 
+-- Add the partners_public_order_idx index for the columns and conditions below.
 CREATE INDEX partners_public_order_idx
     ON partners(is_published, display_order, partner_name);
 

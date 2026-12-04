@@ -1,3 +1,5 @@
+// Supplies editable defaults for the Our Impact page without requiring an existing revision to contain every field.
+
 const impactPageFields = [
     { field_key: 'impact.hero_image', content_type: 'image', content_value: '' },
     { field_key: 'impact.heading', content_type: 'text', content_value: 'Our Impact' },

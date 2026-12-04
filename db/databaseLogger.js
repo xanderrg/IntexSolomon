@@ -1,3 +1,5 @@
+// Classifies database errors and records operation outcomes with request IDs. Staff can use these signals to diagnose database reliability.
+
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID } = require('node:crypto');
 
@@ -7,6 +9,7 @@ function emit(event) {
   console.error(JSON.stringify({ timestamp: new Date().toISOString(), ...event }));
 }
 
+// Translate database error codes into categories useful for operational monitoring.
 function classifyDatabaseError(error) {
   const code = error?.code || error?.originalError?.code || '';
   const message = error?.message || '';
@@ -30,6 +33,7 @@ function logDatabaseError(error, context = {}) {
   if (error && (typeof error === 'object' || typeof error === 'function')) error.fieldDbLogged = true;
 }
 
+// Carry request metadata into the field database logging context.
 function fieldRequest(req, res, next) {
   const supplied = req.get('x-request-id');
   const requestId = typeof supplied === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(supplied)
@@ -38,12 +42,14 @@ function fieldRequest(req, res, next) {
   fieldContext.run({ requestId, operation: 'field_request' }, next);
 }
 
+// Associate database work with the operation that triggered it.
 function withDatabaseOperation(operation, callback) {
   const current = fieldContext.getStore();
   if (!current) return callback();
   return fieldContext.run({ ...current, operation }, callback);
 }
 
+// Record the outcome of database work with the available request context.
 function monitorFieldDatabase(db) {
   if (!db || db.__fieldDbMonitorAttached) return;
   Object.defineProperty(db, '__fieldDbMonitorAttached', { value: true });

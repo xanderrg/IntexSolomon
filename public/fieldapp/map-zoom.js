@@ -1,3 +1,5 @@
+// Configures shared map gestures. Leaflet handles wheel and mobile pinch zoom, and the desktop Safari handler keeps trackpad gestures on the map.
+
 export function createZoomableMap(L, mapElement) {
   const map = L.map(mapElement, { scrollWheelZoom: true, touchZoom: true });
   mapElement.classList.add('gesture-zoom-map');

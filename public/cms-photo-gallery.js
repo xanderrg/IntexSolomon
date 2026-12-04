@@ -1,3 +1,5 @@
+// Filters the photo picker by S3 folder and writes the selected library ID into the page editor form.
+
 
 document.addEventListener('DOMContentLoaded', () => {
     const dialog = document.getElementById('cms-photo-dialog');
@@ -14,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeInput = null;
     let activePreview = null;
 
+    // Use the selected folder to control visible items, including photos in its subfolders.
     function filterPhotos() {
         const selectedFolder = folderFilter?.value || '';
         let visibleCount = 0;
@@ -35,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     folderFilter?.addEventListener('change', filterPhotos);
     filterPhotos();
 
+    // Remember the editor input that should receive the selected photo ID.
     function openPicker(fieldKey, preview = null) {
         activeInput = [...document.querySelectorAll('input[name^="photos["]')]
             .find(input => input.dataset.fieldKey === fieldKey) || null;
@@ -61,11 +65,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const photoId = button.dataset.photoId;
             const photoUrl = button.dataset.photoUrl;
+            const photoAlt = button.dataset.photoAlt || 'user submitted image';
 
             activeInput.value = photoId;
 
             if (activePreview && photoUrl) {
                 activePreview.src = photoUrl;
+                activePreview.alt = photoAlt;
                 activePreview.hidden = false;
             } else if (activePreview) {
                 // Keep the selected library ID even when this browser cannot
@@ -80,7 +86,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 previewFrame.contentWindow.postMessage({
                     type: 'cms-image-value',
                     fieldKey,
-                    value: photoUrl
+                    value: photoUrl,
+                    altText: photoAlt
                 }, window.location.origin);
             }
 

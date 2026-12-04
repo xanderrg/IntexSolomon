@@ -22,6 +22,7 @@ BEGIN
 END
 $preflight$;
 
+-- Adjust the existing public.field_record schema for this migration.
 ALTER TABLE public.field_record DROP COLUMN IF EXISTS project_type_id;
 
 COMMIT;

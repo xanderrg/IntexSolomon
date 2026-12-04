@@ -1,3 +1,5 @@
+/* Shared styles for the public site, staff workspace, and field app. Page-specific selectors keep their layouts independent. */
+/* Brand tokens keep text, actions, and backgrounds consistent across templates. */
 :root {
     --sr-ink: #123c42;
     --sr-sea: #086b79;
@@ -7,7 +9,7 @@
     --sr-sand: #f6f5ee;
     --sr-paper: #fff;
     --sr-muted: #52676a;
-    --sr-line: #dce8e4;
+    --sr-line: #718b83;
     --sr-radius: 20px;
     --sr-shadow: 0 15px 40px rgb(10 68 69 / 7%);
 }
@@ -86,7 +88,7 @@ main p { color: var(--sr-muted); }
 .map-canvas { background: #e8f1eb; border: 1px solid var(--sr-line); border-radius: var(--sr-radius); display: none; height: 400px; max-width: 100%; overflow: hidden; z-index: 0; }
 .map-country-name { color: var(--sr-ink); font-size: 1.15rem; font-weight: 750; margin-bottom: 12px; }
 .leaflet-container { font: inherit; }
-.impact-map-legend { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
+.impact-map-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
 .impact-map-legend li { display:flex; align-items:center; gap:.45rem; font-size:.9rem; }
 .impact-map-pin-wrap { background:transparent; border:0; }
 .impact-map-pin, .impact-map-legend__swatch { display:inline-block; width:16px; height:16px; border:2px solid #173b34; border-radius:50%; box-shadow:0 1px 5px #17251f88; }
@@ -252,6 +254,7 @@ main p { color: var(--sr-muted); }
     .university-opportunity-track { padding-inline: 46px; }
     .university-opportunity-controls .button { min-height: 40px; min-width: 40px; }
 }
+
 .university-proposal-form {
     background: #fff;
     border: 1px solid var(--sr-line);
@@ -394,7 +397,7 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
         }
 
         #mission_section {
-            --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 94%), rgb(5 69 77 / 76%) 42%, rgb(5 69 77 / 22%));
+            --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 96%) 0%, rgb(5 69 77 / 94%) 75%, rgb(5 69 77 / 72%) 100%);
             margin: 28px auto 36px !important;
             max-width: 1240px !important;
             padding: clamp(56px, 9vw, 112px) clamp(28px, 7vw, 88px) !important;
@@ -1939,7 +1942,23 @@ h1 { font-size: clamp(1.85rem, 6vw, 2.75rem); letter-spacing: -.04em; }
 #sign-in { margin-top: .75rem; }
 #field-status, #gps-status, #save-status, #saved-status, .field-meta { color: var(--muted); }
 [role="status"]:empty, #photo-list:empty { display: none; }
+/* Local photo previews and their per-item consent headings. */
+body.field-app-page #photo-list { list-style: none; padding: 0; }
+body.field-app-page #photo-list > li + li { margin-top: 1rem; }
+.field-photo-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
+.field-photo-heading img { width: 56px; height: 56px; object-fit: cover; border-radius: .4rem; }
+.field-item-consent { margin: .5rem 0 1rem; }
+body.field-app-page .field-consent-heading {
+    margin: 0 0 .5rem;
+    padding: .4rem .75rem;
+    border-radius: .35rem;
+    background: var(--sr-green-dark);
+    color: #fff;
+    font-size: 1rem;
+}
+.field-item-consent fieldset { margin: .5rem 0; }
 
+/* Field reporting controls are arranged for narrow screens and touch input. */
 .field-form { display: grid; gap: 1rem; }
 #configured-metrics label { display:grid; gap:.3rem; }
 .metric-description { display:block; color:var(--muted); font-size:.92rem; line-height:1.35; }
@@ -2268,7 +2287,7 @@ button:disabled { opacity: .55; cursor: default; }
     --sr-sand: #f6f5ee;
     --sr-paper: #fff;
     --sr-muted: #52676a;
-    --sr-line: #dce8e4;
+    --sr-line: #718b83;
     --sr-radius: 20px;
     --sr-shadow: 0 15px 40px rgb(10 68 69 / 7%);
 }
@@ -2646,7 +2665,7 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
         }
 
         #mission_section {
-            --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 94%), rgb(5 69 77 / 76%) 42%, rgb(5 69 77 / 22%));
+            --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 96%) 0%, rgb(5 69 77 / 94%) 75%, rgb(5 69 77 / 72%) 100%);
             margin: 28px auto 36px !important;
             max-width: 1240px !important;
             padding: clamp(56px, 9vw, 112px) clamp(28px, 7vw, 88px) !important;
@@ -4607,8 +4626,47 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
     #university_projects_section .university-opportunity-card { min-height: 420px; }
 }
 @media (max-width: 620px) {
-    #university_projects_section .university-opportunity-slide { flex-basis: 100%; }
-    #university_projects_section .university-opportunity-card { min-height: 360px; }
+    #university_projects_section .university-project-panel { padding: 18px; }
+    #university_projects_section .university-opportunity-controls {
+        inset: auto;
+        justify-content: flex-end;
+        margin: 0 0 8px;
+        position: relative;
+        transform: none;
+    }
+    #university_projects_section .university-opportunity-track { gap: 12px; padding: 6px 4px 10px; }
+    #university_projects_section .university-opportunity-slide { flex: 0 0 100%; }
+    #university_projects_section .university-opportunity-card {
+        min-height: 0;
+        padding: 24px;
+    }
+    #university_projects_section .university-opportunity-card .content-tag { margin-bottom: 16px; }
+    #university_projects_section .university-opportunity-card h4 { font-size: 1.35rem; }
+    #university_projects_section .university-opportunity-card > p:not(.content-tag) {
+        font-size: 1rem;
+        line-height: 1.6;
+    }
+    #university_projects_section .university-opportunity-card__button {
+        min-height: 52px;
+        padding: 12px 24px;
+    }
+}
+
+/* Mobile public navigation: keep the brand on the left and menu control on the right. */
+.site-menu-toggle { display:none; }
+@media (max-width: 760px) {
+    #mission_section { --mission-photo-shade: linear-gradient(90deg, rgb(4 54 62 / 96%), rgb(5 69 77 / 96%)); }
+    .site-header__inner { align-items:center; flex-direction:row; gap:12px; min-height:74px; padding:8px 16px; position:relative; }
+    .site-logo { flex:1 1 auto; gap:9px; min-width:0; }
+    .site-logo img { flex:0 0 auto; width:52px; }
+    .site-logo__name { font-size:1rem; white-space:normal; }
+    .site-menu-toggle { align-items:center; background:transparent; border:1px solid var(--sr-line, #dce8e4); border-radius:8px; color:var(--sr-ink, #123c42); cursor:pointer; display:flex; flex:0 0 46px; flex-direction:column; gap:5px; height:44px; justify-content:center; margin-left:auto; padding:8px; width:46px; }
+    .site-menu-toggle span { background:currentColor; border-radius:2px; display:block; height:2px; width:22px; }
+    .site-menu-toggle:focus-visible { outline:3px solid var(--sr-green, #236b51); outline-offset:2px; }
+    .site-nav { background:#fff; border:1px solid var(--sr-line, #dce8e4); border-radius:10px; box-shadow:0 8px 24px rgb(6 75 87 / 14%); display:none; flex-direction:column; gap:2px; padding:8px; position:absolute; right:16px; top:calc(100% - 4px); width:min(250px, calc(100vw - 32px)); z-index:1001; }
+    .site-nav.is-open { display:flex; }
+    .site-nav a { padding:12px; }
+    .admin-site .site-menu-toggle { display:none; }
 }
 
 /* Privacy page and footer navigation */

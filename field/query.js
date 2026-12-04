@@ -1,3 +1,5 @@
+// Runs field SQL using the current database or transaction and preserves operational context for logging.
+
 
 const { logDatabaseError } = require('../db/databaseLogger');
 

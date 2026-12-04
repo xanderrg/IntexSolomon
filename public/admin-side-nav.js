@@ -1,3 +1,5 @@
+// Controls the admin sidebar on small screens and keeps the menu state available to assistive technology.
+
 document.addEventListener('DOMContentLoaded', () => {
   const sidebar = document.querySelector('.admin-side-nav');
   if (!sidebar) return;

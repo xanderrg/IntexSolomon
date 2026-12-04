@@ -1,3 +1,5 @@
+// Field API and review endpoints. Accepts report details, uploads each expected photo, and finalizes a revision only after its attachments arrive.
+
 const express = require('express');
 const multer = require('multer');
 const query = require('./query');
@@ -11,6 +13,7 @@ const photoLimit = 512 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: photoLimit, files: 1, fields: 0 } });
 const readJpegBody = express.raw({ type: 'image/jpeg', limit: photoLimit, inflate: false });
 
+// Check report IDs, metrics, coordinates, and consent before accepting a revision.
 function validate(value) {
   if (!value || !uuid(value.id) || !uuid(value.revision) ||
       (value.base !== null && !uuid(value.base)) || !/^[1-9][0-9]{0,17}$/.test(value.workId) ||
@@ -38,17 +41,21 @@ function validate(value) {
       !number(schoolRegistrations, true) || (schoolRegistrations !== null && people !== null)) return false;
   if (typeof value.noPeople !== 'boolean' || (value.noPeople && value.consents.length)) return false;
   const content = new Set([...value.photos, ...(value.story ? ['story'] : [])]);
+  const exemptions = value.consentExemptContent ?? [];
+  if (!Array.isArray(exemptions) || exemptions.length > content.size ||
+      new Set(exemptions).size !== exemptions.length || exemptions.some(id => !content.has(id)) ||
+      (value.consentVersion === 4 && value.noPeople)) return false;
   const covered = new Set();
   for (const consent of value.consents) {
     const hasName = name => typeof name === 'string' && name.trim() && name.length <= 150;
-    if (!consent || !content.has(consent.content)) return false;
+    if (!consent || !content.has(consent.content) || exemptions.includes(consent.content)) return false;
     const splitNames = consent?.subject_first !== undefined || consent?.subject_last !== undefined;
-    if (value.consentVersion === 2 || value.consentVersion === 3) {
+    if ([2, 3, 4].includes(value.consentVersion)) {
       const giver = consent.minor
         ? [consent.guardian_first, consent.guardian_last]
         : [consent.subject_first, consent.subject_last];
       if (!giver.every(hasName) || giver.map(name => name.trim()).join(' ') !== consent.grantedBy ||
-          (value.consentVersion === 3 && consent.minor && !consent.guardian) ||
+          (value.consentVersion >= 3 && consent.minor && !consent.guardian) ||
           (!consent.minor && (consent.guardian || consent.guardian_first !== undefined ||
             consent.guardian_last !== undefined))) return false;
     } else if (!hasName(consent.grantedBy)) return false;
@@ -59,7 +66,7 @@ function validate(value) {
         consent.granted !== true || typeof consent.grantedAt !== 'string' || !Number.isFinite(Date.parse(consent.grantedAt)) || (consent.minor && consent.content !== 'story' && !consent.guardian)) return false;
     covered.add(consent.content);
   }
-  return value.noPeople || [...content].every(item => covered.has(item));
+  return value.noPeople || [...content].every(item => covered.has(item) || exemptions.includes(item));
 }
 
 module.exports = function createRoutes(db, auth) {
@@ -158,6 +165,7 @@ module.exports = function createRoutes(db, auth) {
     const record = req.body;
     if (!validate(record)) return res.status(422).json({ error: 'Check the record fields and consent.' });
     const result = await monitoredTransaction(db, async client => {
+      // Accept a retry only when the saved revision belongs to this user and its payload matches.
       const existing = await query(client,
         'SELECT record_id, recorded_by, payload = $2::jsonb AS identical FROM field_app.revision WHERE id = $1',
         [record.revision, record]
@@ -169,6 +177,7 @@ module.exports = function createRoutes(db, auth) {
       const site = sites.rows[0];
       if (!site) return 403;
       if ((!site.project_id && !site.business_id) || !site.employee_id) return 503;
+      // Validate configurable metrics against the selected site type and keep support for older reports with fixed fields.
       if (record.metrics !== undefined) {
         if (record.projectType !== site.site_type_id) return 422;
         if ([record.people, record.schoolRegistrations, record.employees, record.revenue].some(value => value != null)) return 422;
@@ -187,6 +196,7 @@ module.exports = function createRoutes(db, auth) {
         'INSERT INTO field_app.record (id, work_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
         [record.id, record.workId, req.staff.subject]
       );
+      // Lock the parent record while checking ownership and confirming the edit refers to a completed revision.
       const parent = await query(client, 'SELECT * FROM field_app.record WHERE id = $1 FOR UPDATE', [record.id]);
       const item = parent.rows[0];
       if (!item || String(item.work_id) !== record.workId || item.created_by !== req.staff.subject) return 409;
@@ -200,6 +210,7 @@ module.exports = function createRoutes(db, auth) {
         [record.revision, record.id, record.base, req.staff.subject, record, record.photos]
       );
       if (written.rowCount) return 200;
+      // If another upload inserted this revision first, check whether it was the same submission.
       const concurrent = await query(client,
         'SELECT 1 FROM field_app.revision WHERE id = $1 AND record_id = $2 AND recorded_by = $3 AND payload = $4::jsonb',
         [record.revision, record.id, req.staff.subject, record]
@@ -246,7 +257,9 @@ module.exports = function createRoutes(db, auth) {
       );
       const revision = result.rows[0];
       if (!revision) return null;
+      // Return the existing result when the phone retries completion after missing the first response.
       if (revision.status !== 'uploading') return revision.status;
+      // Leave the revision in uploading state until every expected photo has been stored.
       const count = await query(client, 'SELECT count(*)::int AS count FROM field_app.photo WHERE revision_id = $1', [revision.id]);
       if (count.rows[0].count !== revision.expected_photos.length) return null;
       // An edited outbox item may replace a version that finished uploading before
@@ -257,6 +270,7 @@ module.exports = function createRoutes(db, auth) {
           'SELECT 1 FROM field_app.revision WHERE id = $1 AND record_id = $2 AND recorded_by = $3 AND status = $4',
           [revision.current_revision, revision.record_id, revision.recorded_by, 'pending']
         )).rowCount > 0;
+      // Queue changes based on the current revision for review. Preserve competing edits as conflicts.
       const status = revision.base_revision === revision.current_revision || replacesUnconfirmedUpload ? 'pending' : 'conflict';
       if (status === 'pending') {
         const site = (await query(client, siteDetails + ' AND w.id = $2',
@@ -311,6 +325,7 @@ module.exports = function createRoutes(db, auth) {
       );
       const version = rows[0];
       if (!version) return false;
+      // Promote a selected conflict to the current pending revision so it can be reviewed.
       if (action === 'use_revision' && version.status === 'conflict') {
         await query(client, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'", [version.current_revision]);
         await query(client, "UPDATE field_app.revision SET status = 'pending' WHERE id = $1", [version.id]);

@@ -1,3 +1,5 @@
+// Command-line PostgreSQL connectivity diagnostic. Checks database access and the field storage the web app depends on.
+
 require('dotenv').config({ quiet: true });
 const db = require('./connection');
 
