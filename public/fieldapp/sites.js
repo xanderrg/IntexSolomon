@@ -24,6 +24,20 @@ function loadLeaflet() {
 
 // Use the same country boundary as the impact map. Coordinates stay on the device.
 let boundaryRequest;
+let coastlineRequest;
+function loadCoastline() {
+  coastlineRequest ||= fetch('/fieldapp/solomon-coastline.geojson', { signal: AbortSignal.timeout(8000) })
+    .then(response => {
+      if (!response.ok) throw new Error('Coastline unavailable');
+      return response.json();
+    })
+    .catch(() => {
+      coastlineRequest = null;
+      return null;
+    });
+  return coastlineRequest;
+}
+
 function loadBoundary() {
   boundaryRequest ||= fetch('/api/country?country=Solomon%20Islands', { signal: AbortSignal.timeout(8000) })
     .then(response => response.ok ? response.json() : null)
@@ -195,15 +209,19 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       map = L.map('site-map').setView(center, 6);
       pinIcon = L.divIcon({ className: 'field-map-pin', iconSize: [16, 16], iconAnchor: [8, 8] });
       map.createPane('field-country').style.zIndex = '190';
-      // Draw the saved coastline below the street tiles so the map still has context offline.
+      // The country boundary frames the map. The detailed land polygons draw the islands.
       void loadBoundary().then(boundary => {
-        if (!boundary) return;
-        overviewBoundary = boundary;
-        L.geoJSON(boundary, {
-          pane: 'field-country', interactive: false,
+        overviewBoundary = boundary || overviewBoundary;
+        if (!centeredPoint && !position && !selection.value && editor?.hidden) fitCountry();
+      });
+      void loadCoastline().then(coastline => {
+        if (!coastline) return;
+        const pane = 'field-country';
+        L.geoJSON(coastline, {
+          pane, renderer: L.canvas({ pane }), interactive: false,
+          attribution: '<a href="https://doi.org/10.5281/zenodo.7007502">GSHHG</a>',
           style: { color: '#4c7762', weight: 1, fillColor: '#b7d5aa', fillOpacity: 1 },
         }).addTo(map);
-        if (!centeredPoint && !position && !selection.value && editor?.hidden) fitCountry();
       });
       fitMapToWorkArea();
       const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -321,6 +339,12 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     for (const input of inputs) input.disabled = true;
     placement?.dragging.disable();
     try {
+      const coastline = await loadCoastline();
+      if (coastline && !insideBoundary([payload.lat, payload.lon], coastline) &&
+          !window.confirm('This pin appears to be in water or outside the mapped coastline. Save this location anyway?')) {
+        editorStatus.textContent = 'Zoom in and move the pin onto the island, then try again.';
+        return;
+      }
       let site;
       if (profile.preview) {
         site = { id: String(1 + Math.max(0, ...[...works.keys()].map(Number))),
