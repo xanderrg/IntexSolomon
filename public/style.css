@@ -86,6 +86,7 @@ main p { color: var(--sr-muted); }
 .map-canvas { background: #e8f1eb; border: 1px solid var(--sr-line); border-radius: var(--sr-radius); display: none; height: 400px; max-width: 100%; overflow: hidden; z-index: 0; }
 .map-country-name { color: var(--sr-ink); font-size: 1.15rem; font-weight: 750; margin-bottom: 12px; }
 .leaflet-container { font: inherit; }
+.leaflet-container.gesture-zoom-map { touch-action: none; }
 .business-facts { border-top: 1px solid var(--sr-line); margin: 20px 0 0; }
 .business-facts div { border-bottom: 1px solid var(--sr-line); display: flex; gap: 16px; justify-content: space-between; padding: 10px 0; }
 .business-facts dt { color: var(--sr-muted); }
