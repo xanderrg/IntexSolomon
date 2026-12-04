@@ -1,6 +1,19 @@
+import { createZoomableMap } from './map-zoom.js';
+
 const $ = selector => document.querySelector(selector);
 const center = [-9.1, 159.6];
 const bounds = [[-12.7, 154.5], [-5.0, 167.2]];
+// Selected place coordinates from GeoNames (CC BY 4.0), rounded for map labels.
+const towns = [
+  ['Honiara', -9.433, 159.950, 5],
+  ['Gizo', -8.103, 156.842, 6],
+  ['Auki', -8.768, 160.698, 7],
+  ['Lata', -10.725, 165.797, 7],
+  ['Kirakira', -10.454, 161.920, 7],
+  ['Taro', -6.711, 156.397, 8],
+  ['Buala', -8.145, 159.592, 8],
+  ['Tulagi', -9.103, 160.151, 9],
+];
 let leaflet;
 function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
@@ -206,7 +219,8 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     try {
       L = await loadLeaflet();
       if (map || !type.value) return;
-      map = L.map('site-map').setView(center, 6);
+      const mapElement = $('#site-map');
+      map = createZoomableMap(L, mapElement).setView(center, 6);
       pinIcon = L.divIcon({ className: 'field-map-pin', iconSize: [16, 16], iconAnchor: [8, 8] });
       map.createPane('field-country').style.zIndex = '190';
       // The country boundary frames the map. The detailed land polygons draw the islands.
@@ -227,14 +241,34 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       });
+      const labels = L.layerGroup();
+      const updateLabels = () => {
+        labels.clearLayers();
+        if (navigator.onLine) return;
+        for (const [name, lat, lon, minimumZoom] of towns) {
+          if (map.getZoom() < minimumZoom) continue;
+          L.tooltip({ permanent: true, interactive: false, direction: 'top',
+            offset: [0, -9], className: 'field-town-label' })
+            .setLatLng([lat, lon]).setContent(name).addTo(labels);
+        }
+      };
       const updateTiles = () => {
-        if (navigator.onLine && !map.hasLayer(tiles)) tiles.addTo(map);
-        if (!navigator.onLine && map.hasLayer(tiles)) tiles.remove();
+        if (navigator.onLine) {
+          labels.remove();
+          tiles.addTo(map);
+          map.attributionControl.removeAttribution('<a href="https://www.geonames.org/">GeoNames</a>');
+        } else {
+          tiles.remove();
+          labels.addTo(map);
+          map.attributionControl.addAttribution('<a href="https://www.geonames.org/">GeoNames</a>');
+        }
+        updateLabels();
         notice.textContent = navigator.onLine ? '' : 'Offline map · saved site pins and island outlines';
       };
       updateTiles();
       window.addEventListener('online', updateTiles);
       window.addEventListener('offline', updateTiles);
+      map.on('zoomend', updateLabels);
       pins = L.layerGroup().addTo(map);
       map.on('click', event => {
         if (editableLocation && !saving) {
