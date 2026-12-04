@@ -23,8 +23,8 @@
       const canEdit = ['admin', 'editor'].includes(String(currentRole).toLowerCase());
       const canAssign = String(currentRole).toLowerCase() === 'admin';
     %>
-      <tr class="inquiry-summary-row">
-        <td data-label="Received"><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %></td>
+      <tr class="inquiry-summary-row <%= item.is_overdue ? 'inquiry-summary-row--overdue' : '' %>">
+        <td data-label="Received"><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %><% if (item.is_overdue) { %><span class="inquiry-overdue-badge" aria-label="This new inquiry has waited at least five days for a response">Needs response · 5+ days</span><% } %></td>
         <td data-label="Type"><%= item.inquiry_type || '—' %><% if (item.program) { %><small class="admin-cell-note"><%= item.program %></small><% } %></td>
         <td data-label="Contact"><strong><%= contactName %></strong><% if (item.email) { %><a class="admin-cell-note" href="mailto:<%= item.email %>"><%= item.email %></a><% } %></td>
         <td data-label="Organization / school"><%= item.university || item.organization || '—' %></td>

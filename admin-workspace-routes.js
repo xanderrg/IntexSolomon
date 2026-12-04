@@ -63,7 +63,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
   const inSolomonBounds = (lat, lon) => lat >= -12.7 && lat <= -5 && lon >= 154.5 && lon <= 167.2;
   const renderProjectCatalog = async (req, res, options = {}) => {
     const activePillar = pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education';
-    const [types, projectCounts, businessCounts, metricValues] = await Promise.all([
+    const [types, projectCounts, businessCounts, metricValues, instances] = await Promise.all([
       db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
         .leftJoin('project_metrics as pm', 'pm.project_type_id', 't.project_type_id')
         .leftJoin('metric_type as mt', 'mt.metric_id', 'pm.metric_id')
@@ -74,7 +74,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       db('businesses').select('project_type_id').count({ count: '*' }).groupBy('project_type_id'),
       db.raw(`
         SELECT COALESCE(p.project_type_id, b.project_type_id) AS project_type_id,
-          COALESCE(p.project_id::text, b.business_id::text) AS instance_id,
+          COALESCE('project:' || p.project_id::text, 'business:' || b.business_id::text) AS instance_id,
           r.field_record_id::text AS field_record_id, r.entry_date, mt.metric_type_name,
           COALESCE(frm.numeric_value, CASE mt.metric_type_name
             WHEN 'People Served' THEN COALESCE(r.people_served, r.school_registrations)::numeric
@@ -91,6 +91,19 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         LEFT JOIN public.field_record_metric frm ON frm.field_record_id = r.field_record_id AND frm.metric_id = mt.metric_id
         WHERE r.review_status = 'approved'
       `),
+      db.raw(`
+        SELECT 'project'::text AS instance_kind, p.project_id::text AS instance_id,
+          p.project_type_id, p.project_name AS instance_name,
+          p.project_description AS instance_description, p.date_created,
+          (p.gps_location)[1] AS latitude, (p.gps_location)[0] AS longitude
+        FROM public.projects p
+        UNION ALL
+        SELECT 'business'::text AS instance_kind, b.business_id::text AS instance_id,
+          b.project_type_id, b.business_name AS instance_name,
+          b.description AS instance_description, b.date_created,
+          (b.gps_location)[1] AS latitude, (b.gps_location)[0] AS longitude
+        FROM public.businesses b
+      `),
     ]);
     const countMap = rows => new Map(rows.map(row => [String(row.project_type_id), Number(row.count || 0)]));
     const projectCountMap = countMap(projectCounts);
@@ -103,47 +116,56 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       if (!map.has(row.metric_type_name)) map.set(row.metric_type_name, []);
       if (row.numeric_value != null) map.get(row.metric_type_name).push({ ...row, numeric_value: Number(row.numeric_value) });
     }
+    const summarizeMetric = (values, metricName) => {
+      if (/employee count/i.test(metricName)) {
+        const latestByInstance = new Map();
+        for (const value of [...values].sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
+          if (!latestByInstance.has(value.instance_id)) latestByInstance.set(value.instance_id, value.numeric_value);
+        }
+        const total = latestByInstance.size ? [...latestByInstance.values()].reduce((sum, value) => sum + value, 0) : null;
+        return { value: total, footnote: total == null ? 'no approved values yet' : 'latest approved value' };
+      }
+      if (/monthly revenue/i.test(metricName)) {
+        const monthOf = value => new Date(value.entry_date).toISOString().slice(0, 7);
+        const byMonth = new Map();
+        for (const value of [...values].sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
+          const month = monthOf(value);
+          if (!byMonth.has(month)) byMonth.set(month, new Map());
+          if (!byMonth.get(month).has(value.instance_id)) byMonth.get(month).set(value.instance_id, value.numeric_value);
+        }
+        const monthlyTotals = [...byMonth].map(([month, byInstance]) => ({
+          month, total: [...byInstance.values()].reduce((sum, value) => sum + value, 0),
+        })).sort((a, b) => a.month.localeCompare(b.month));
+        const latestMonth = monthlyTotals.at(-1);
+        return { value: latestMonth?.total ?? null, latestPeriod: latestMonth?.month || null,
+          averageValue: monthlyTotals.length ? monthlyTotals.reduce((sum, item) => sum + item.total, 0) / monthlyTotals.length : null,
+          footnote: monthlyTotals.length ? `average across ${monthlyTotals.length} reported month${monthlyTotals.length === 1 ? '' : 's'}` : 'no approved values yet' };
+      }
+      const total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : null;
+      return { value: total, footnote: total == null ? 'no approved values yet' : 'sum of approved reports' };
+    };
     const rows = types.filter(type => type.pillar_name === activePillar).map(type => {
       const projectCount = projectCountMap.get(String(type.project_type_id)) || 0;
       const businessCount = businessCountMap.get(String(type.project_type_id)) || 0;
-      const isBusiness = type.pillar_name === 'Job Creation';
       const metrics = (type.metrics || []).map(metric => {
         const values = typeSummaries.get(String(type.project_type_id))?.get(metric.name) || [];
-        let total = null;
-        let footnote = 'sum of approved reports';
-        if (/employee count/i.test(metric.name)) {
-          const latest = new Map();
-          for (const value of values.sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
-            if (!latest.has(value.instance_id)) latest.set(value.instance_id, value.numeric_value);
-          }
-          total = latest.size ? [...latest.values()].reduce((sum, value) => sum + value, 0) : null;
-          footnote = latest.size ? 'latest approved value per business' : 'no approved values yet';
-        } else if (/monthly revenue/i.test(metric.name)) {
-          const monthOf = value => new Date(value.entry_date).toISOString().slice(0, 7);
-          const byMonth = new Map();
-          for (const value of [...values].sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
-            const month = monthOf(value);
-            if (!byMonth.has(month)) byMonth.set(month, new Map());
-            const byBusiness = byMonth.get(month);
-            if (!byBusiness.has(value.instance_id)) byBusiness.set(value.instance_id, value.numeric_value);
-          }
-          const monthlyTotals = [...byMonth].map(([month, byBusiness]) => ({
-            month, total: [...byBusiness.values()].reduce((sum, value) => sum + value, 0),
-          })).sort((a, b) => a.month.localeCompare(b.month));
-          const latestMonth = monthlyTotals.at(-1);
-          const average = monthlyTotals.length
-            ? monthlyTotals.reduce((sum, item) => sum + item.total, 0) / monthlyTotals.length : null;
-          total = latestMonth?.total ?? null;
-          footnote = monthlyTotals.length ? `average across ${monthlyTotals.length} reported month${monthlyTotals.length === 1 ? '' : 's'}` : 'no approved values yet';
-          return { name: metric.name, value: total, latestPeriod: latestMonth?.month || null,
-            averageValue: average, reportedMonths: monthlyTotals.length, footnote };
-        } else {
-          total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : null;
-          if (total == null) footnote = 'no approved values yet';
-        }
-        return { name: metric.name, value: total, footnote };
+        const summary = summarizeMetric(values, metric.name);
+        if (summary.averageValue !== undefined) return { name: metric.name, ...summary };
+        return { name: metric.name, ...summary,
+          footnote: /employee count/i.test(metric.name) && summary.value != null ? 'latest approved value per business' : summary.footnote };
       });
-      return { ...type, projectCount, businessCount, instanceCount: projectCount + businessCount, metrics };
+      const typeInstances = instances.rows.filter(instance => String(instance.project_type_id) === String(type.project_type_id))
+        .sort((a, b) => String(a.instance_name || '').localeCompare(String(b.instance_name || '')))
+        .map(instance => {
+          const key = `${instance.instance_kind}:${instance.instance_id}`;
+          const instanceMetrics = (type.metrics || []).map(metric => {
+            const values = typeSummaries.get(String(type.project_type_id))?.get(metric.name) || [];
+            const summary = summarizeMetric(values.filter(value => value.instance_id === key), metric.name);
+            return { name: metric.name, ...summary };
+          });
+          return { ...instance, metrics: instanceMetrics };
+        });
+      return { ...type, projectCount, businessCount, instanceCount: projectCount + businessCount, metrics, instances: typeInstances };
     });
     return render(res, 'admin/project-catalog.ejs', { ...base(req, 'project-catalog'), pillarOrder,
       activePillar, rows, canManage: ['admin', 'editor'].includes(role(req)), pageError: options.pageError || null,
@@ -281,9 +303,13 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       try { return Number((await query()).count || 0); }
       catch (error) { errors.push(label); console.error(`Admin dashboard ${label} count unavailable:`, error.message); return 0; }
     };
-    const [pendingReports, openInquiries, pendingContent] = await Promise.all([
+    const [pendingReports, openInquiries, overdueInquiries, pendingContent] = await Promise.all([
       count('field reports', () => queryField(db, "SELECT count(*) FROM field_app.revision WHERE status IN ('pending','conflict')").then(result => result.rows[0])),
       count('inquiries', () => db('inquiries').where(builder => builder.whereNull('status').orWhereIn('status', ['New', 'In Conversation'])).count({ count: '*' }).first()),
+      count('overdue inquiries', () => db('inquiries')
+        .where(builder => builder.whereNull('status').orWhere('status', 'New'))
+        .whereRaw("created_at <= NOW() - INTERVAL '5 days'")
+        .count({ count: '*' }).first()),
       count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
     ]);
     let databaseReliability = null;
@@ -298,7 +324,7 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       }
     }
     return render(res, 'admin/dashboard.ejs', { ...base(req, 'dashboard'),
-      counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent }, errors,
+      counts: { pendingReports, openInquiries, overdueInquiries, pendingStoriesPhotos: pendingContent }, errors,
       databaseReliability,
       databaseReliabilitySourceConfigured,
       showEmployees: role(req) === 'admin' });
@@ -487,6 +513,9 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
             'i.organization', 'i.organization_role', 'i.giving_range', 'i.created_at', 'i.assigned_employee',
             'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number',
             'ae.emp_first_name as assigned_first_name', 'ae.emp_last_name as assigned_last_name', 'ae.emp_username as assigned_username')
+          .select(db.raw("COALESCE(i.status, 'New') = 'New' AND i.created_at <= NOW() - INTERVAL '5 days' AS is_overdue"))
+          .orderByRaw("CASE WHEN COALESCE(i.status, 'New') = 'New' AND i.created_at <= NOW() - INTERVAL '5 days' THEN 0 ELSE 1 END ASC")
+          .orderByRaw("CASE WHEN COALESCE(i.status, 'New') = 'New' AND i.created_at <= NOW() - INTERVAL '5 days' THEN i.created_at END ASC NULLS LAST")
           .orderBy('i.created_at', 'desc').orderBy('i.inquiry_id', 'desc'),
         db('employees').whereRaw('LOWER(admin_role) IN (?, ?)', ['admin', 'editor'])
           .select('employee_id', 'emp_first_name', 'emp_last_name', 'emp_username').orderBy('emp_first_name').orderBy('emp_last_name')
