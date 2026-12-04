@@ -52,21 +52,23 @@ async function getProjects(db, latestByProject) {
     const rows = await db('projects as p')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id')
         .leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
+        .leftJoin('photo_library as photo', 'photo.photo_id', 'p.photo_id')
         .where('p.is_published', true)
         .select(
             'p.project_id as id',
             'p.project_name as name',
             'p.project_description as summary',
-            'p.image_url as imageUrl',
-            'p.image_alt as imageAlt',
+            'p.photo_id as photoId',
+            'photo.alt_text as imageAlt',
             'pt.project_type_name as projectType',
             'pi.pillar_name as pillar'
         )
         .orderBy('p.project_name');
-    return rows.map((row, index) => {
+    return Promise.all(rows.map(async (row, index) => {
         const report = latestByProject.get(String(row.id));
         return {
             ...row,
+            imageUrl: row.photoId ? await getPhotoUrl(db, row.photoId) : null,
             id: String(row.id),
             pillar: row.pillar || 'Pillar to be confirmed',
             summary: null,
@@ -75,27 +77,29 @@ async function getProjects(db, latestByProject) {
             anchorId: `project_card_${index + 1}`,
             url: `/our_impact#project_card_${index + 1}`
         };
-    });
+    }));
 }
 
 async function getBusinesses(db, latestByBusiness) {
     const rows = await db('businesses as b')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
+        .leftJoin('photo_library as photo', 'photo.photo_id', 'b.photo_id')
         .where('b.is_published', true)
         .select(
             'b.business_id as id',
             'b.business_name as name',
             'b.description',
-            'b.image_url as imageUrl',
-            'b.image_alt as imageAlt',
+            'b.photo_id as photoId',
+            'photo.alt_text as imageAlt',
             'b.num_jobs_created as jobsCreated',
             'pi.pillar_name as pillar'
         )
         .orderBy('b.business_name');
-    return rows.map((row, index) => {
+    return Promise.all(rows.map(async (row, index) => {
         const report = latestByBusiness.get(String(row.id));
         return {
             ...row,
+            imageUrl: row.photoId ? await getPhotoUrl(db, row.photoId) : null,
             id: String(row.id),
             pillar: row.pillar || 'Pillar to be confirmed',
             summary: row.description || null,
@@ -107,7 +111,7 @@ async function getBusinesses(db, latestByBusiness) {
             anchorId: `business_card_${index + 1}`,
             url: `/our_impact#business_card_${index + 1}`
         };
-    });
+    }));
 }
 
 function getSolomonCalendarYear(date = new Date()) {
@@ -134,7 +138,7 @@ async function configuredMetric(db, projectTypeName, preferredNames) {
 
 async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     const [employeeMetric, registrationMetric] = await Promise.all([
-        configuredMetric(db, 'Business', ['People Impacted', 'Employee Count']),
+        configuredMetric(db, 'Business', ['Employee Count', 'People Impacted']),
         configuredMetric(db, 'School Fee Support', ['People Impacted', 'School Registrations', 'People Served'])
     ]);
     const schoolLegacyValue = registrationMetric?.metric_type_name?.trim().toLowerCase() === 'people served'
@@ -300,8 +304,14 @@ async function getImpactContent(db) {
         getImpactSnapshot(db)
     ]);
     const [approvedProjects, approvedBusinesses] = await Promise.all([
-        getProjects(db, latestByProject),
-        getBusinesses(db, latestByBusiness)
+        getProjects(db, latestByProject).catch(error => {
+            console.error('Unable to load impact projects:', error.message);
+            return [];
+        }),
+        getBusinesses(db, latestByBusiness).catch(error => {
+            console.error('Unable to load impact businesses:', error.message);
+            return [];
+        })
     ]);
     return { approvedProjects, approvedBusinesses, impactSnapshot };
 }

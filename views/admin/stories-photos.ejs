@@ -16,14 +16,15 @@
         <p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p>
       </header>
       <nav class="project-pillar-tabs" aria-label="Filter stories and photos by pillar">
+        <a href="/admin/stories-photos?pillar=All%20pillars" class="<%= activePillar === 'All pillars' ? 'is-active' : '' %>" <%= activePillar === 'All pillars' ? 'aria-current="page"' : '' %>>All pillars</a>
         <% pillarOrder.forEach(pillar => { %><a href="/admin/stories-photos?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a><% }); %>
       </nav>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <div class="admin-table-wrap">
         <table class="admin-table admin-workspace-table stories-photos-table">
-          <thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
+          <thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Submitted</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
           <tbody>
-            <% if (!assets.length) { %><tr><td colspan="<%= canReview ? 6 : 5 %>">No stories or photos are available.</td></tr><% } %>
+            <% if (!assets.length) { %><tr><td colspan="<%= canReview ? 7 : 6 %>">No stories or photos are available.</td></tr><% } %>
             <% assets.forEach((item, index) => {
               const hasConsent = Number(item.consent_count) > 0;
               const withdrawn = Number(item.withdrawn_count) > 0;
@@ -38,6 +39,7 @@
                   </button>
                 </td>
                 <td data-label="Work"><%= item.work_title || 'Work unavailable' %><% if (item.pillar) { %><small class="admin-cell-note"><%= item.pillar %></small><% } %></td>
+                <td data-label="Submitted"><%= item.submitted_at ? new Date(item.submitted_at).toLocaleString() : '—' %></td>
                 <td data-label="Consent"><strong><%= hasConsent && !withdrawn ? 'Current consent recorded' : withdrawn ? 'Consent withdrawn' : 'Missing consent' %></strong><small class="admin-cell-note"><%= item.consent_count %> consent record(s)</small></td>
                 <td data-label="Status"><%= item.approval_status %></td>
                 <% if (canReview) { %>
@@ -55,7 +57,7 @@
                 <% } %>
               </tr>
               <tr class="stories-photos-details-row" id="<%= detailId %>" hidden>
-                <td colspan="<%= canReview ? 6 : 5 %>">
+                <td colspan="<%= canReview ? 7 : 6 %>">
                   <div class="field-report-form-preview">
                     <fieldset>
                       <legend><%= item.photo_id ? 'Photo' : 'Story' %></legend>

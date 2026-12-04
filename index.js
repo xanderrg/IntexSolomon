@@ -372,7 +372,7 @@ async function requireLogin(req, res, next){
             .where({ employee_id: employeeId })
             .first();
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || employee.account_status === 'blocked' || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.status(403).render('admin/forbidden.ejs');
         }
         req.employee = employee;
@@ -605,8 +605,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('project_type_id', 'Project type', 'select', values, { required: true, placeholder: 'Choose a project type', options: options.projectTypes || [] }),
         field('project_description', 'Public description', 'textarea', values, { maxLength: 3000 }),
-        field('image_url', 'Image URL or storage path', 'text', values, { maxLength: 1000 }),
-        field('image_alt', 'Image alt text', 'text', values, { maxLength: 500, help: 'Describe the image for people using screen readers. Leave blank only if the image is decorative.' }),
+        field('photo_id', 'Project photo', 'select', values, { placeholder: 'No photo', options: options.photos || [] }),
         field('is_published', 'Show this project on the public website', 'checkbox', values, { value: values?.is_published !== false })
     ];
     if (resource === 'businesses') return [
@@ -618,8 +617,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('description', 'Public description', 'textarea', values, { maxLength: 3000 }),
         field('num_jobs_created', 'Jobs created', 'number', values, { min: 0, step: '1' }),
-        field('image_url', 'Image URL or storage path', 'text', values, { maxLength: 1000 }),
-        field('image_alt', 'Image alt text', 'text', values, { maxLength: 500, help: 'Describe the image for people using screen readers. Leave blank only if the image is decorative.' }),
+        field('photo_id', 'Business photo', 'select', values, { placeholder: 'No photo', options: options.photos || [] }),
         field('is_published', 'Show this business on the public website', 'checkbox', values, { value: values?.is_published !== false })
     ];
     if (resource === 'partners') return [
@@ -678,6 +676,15 @@ function fieldsForResource(resource, values, options = {}) {
         field('newsletter_opt_in', 'The contact opted in to occasional updates', 'checkbox', values)
     ];
     return [];
+}
+
+function photoIdValue(value, errors) {
+    const photoId = typeof value === 'string' ? value.trim() : '';
+    if (photoId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(photoId)) {
+        errors.photo_id = 'Choose a photo from the library.';
+        return null;
+    }
+    return photoId || null;
 }
 
 function parseAdminRecord(resource, body = {}) {
@@ -749,9 +756,7 @@ function parseAdminRecord(resource, body = {}) {
         values.pillar_id = idValue('pillar_id', 'Pillar', true);
         values.project_type_id = idValue('project_type_id', 'Project type', true);
         values.project_description = stringValue('project_description', 3000, 'Description');
-        values.image_url = urlValue('image_url', 'Image URL');
-        values.image_alt = stringValue('image_alt', 500, 'Image alt text');
-        if (values.image_url && !values.image_alt) errors.image_alt = 'Add alt text for this image.';
+        values.photo_id = photoIdValue(body.photo_id, errors);
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
         return { values, errors };
     }
@@ -765,9 +770,7 @@ function parseAdminRecord(resource, body = {}) {
         const jobs = typeof body.num_jobs_created === 'string' ? body.num_jobs_created.trim() : '';
         values.num_jobs_created = jobs === '' ? null : Number(jobs);
         if (jobs !== '' && (!Number.isInteger(values.num_jobs_created) || values.num_jobs_created < 0)) errors.num_jobs_created = 'Enter a whole number of zero or more.';
-        values.image_url = urlValue('image_url', 'Image URL');
-        values.image_alt = stringValue('image_alt', 500, 'Image alt text');
-        if (values.image_url && !values.image_alt) errors.image_alt = 'Add alt text for this image.';
+        values.photo_id = photoIdValue(body.photo_id, errors);
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
         return { values, errors };
     }
@@ -1261,7 +1264,7 @@ app.get('/admin/auth/callback', async (req, res) => {
             ? await db('employees').select('employee_id', 'admin_role', 'account_status').where({ cognito_sub: userInfo.sub }).first()
             : null;
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || employee.account_status === 'blocked' || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.redirect('/admin/login?error=access');
         }
 
@@ -1315,6 +1318,15 @@ async function formOptionsFor(resource) {
         options.projectTypes = await db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
             .whereIn('p.pillar_name', allowedPillars).where('t.is_active', true)
             .select('t.project_type_id as value', 't.project_type_name as label').orderBy('t.project_type_name');
+        options.photos = await db('photo_library')
+            .whereNot('s3_file_key', 'like', 'field-photos/%')
+            .whereNot('s3_file_key', 'like', '%/field-photos/%')
+            .select('photo_id as value', 's3_file_key', 'alt_text')
+            .orderBy('s3_file_key')
+            .then(rows => rows.map(photo => ({
+                value: photo.value,
+                label: `${photo.s3_file_key.split('/').pop()}${photo.alt_text ? ` — ${photo.alt_text}` : ''}`
+            })));
     }
     if (resource === 'university-proposals') {
         options.universityProjects = await db('university_projects')
@@ -2285,10 +2297,12 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
             approvedGallery = await db('field_content as fc')
                 .leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
                 .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
-                .where('fc.approval_status', 'approved')
+                .leftJoin('field_content_review as review', 'review.content_id', 'fc.content_id')
+                .whereRaw("COALESCE(review.approval_status, fc.approval_status) = 'approved'")
                 .select('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
                 .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
-                .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
+                .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+                    'review.approval_status', 'fc.approval_status')
                 .havingRaw('count(cc.consent_id) > 0 AND count(cc.withdrawn_at) = 0')
                 .orderBy('fc.content_id', 'desc');
         } catch (galleryError) {

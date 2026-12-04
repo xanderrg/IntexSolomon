@@ -78,13 +78,15 @@ async function renderSaved() {
         field_link_missing: 'Site or staff link needs administrator attention',
         field_photo_storage_unavailable: 'Photo storage unavailable',
         field_photo_body_invalid: 'Server could not read the photo upload',
+        field_saved_photo_unreadable: 'Browser could not read a saved photo',
       }[record.errorCode] || ({
         photo: 'Photo upload unfinished',
         completion: 'Server confirmation unfinished',
         report: 'Report upload unfinished',
       })[record.errorStep];
       const label = record.state === 'queued' && !uploading && retryReason
-        ? retryReason : states[record.state];
+        ? [retryReason, record.errorStatus && `HTTP ${record.errorStatus}`].filter(Boolean).join(' · ')
+        : states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
       if (offlineReady() && ['draft', 'queued', 'blocked'].includes(record.state) && !uploading) {
         const link = document.createElement('a');
@@ -281,7 +283,7 @@ async function initializeForm() {
       for (const [index, id] of payload.photos.entries()) {
         const photo = await fetch('/fieldapp/api/edit/' + editId + '/photos/' + payload.revision + '/' + id, { cache: 'no-store' });
         if (!photo.ok) throw new Error('Could not download the complete report. Try again on Wi-Fi.');
-        attachments.push({ id, label: 'Saved photo ' + (index + 1), blob: await photo.blob() });
+        attachments.push({ id, label: 'Saved photo ' + (index + 1), bytes: await photo.arrayBuffer() });
       }
       const revision = crypto.randomUUID();
       const draft = { id: revision, owner: profile.owner, workName: name, state: 'draft', attachments,
@@ -665,7 +667,9 @@ async function initializeForm() {
       if (attachments.length + event.target.files.length > 8) throw new Error('Choose up to eight photos.');
       const photos = [];
       for (const file of event.target.files) {
-        photos.push({ id: crypto.randomUUID(), label: file.name, blob: await compress(file) });
+        const jpeg = await compress(file);
+        // Store the JPEG bytes with the report so they survive reopening the app offline.
+        photos.push({ id: crypto.randomUUID(), label: file.name, bytes: await jpeg.arrayBuffer() });
       }
       attachments = [...attachments, ...photos];
       showPhotos();
