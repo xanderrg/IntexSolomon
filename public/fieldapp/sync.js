@@ -19,6 +19,27 @@ export async function loadSetup() {
   return (await send('setup')).json();
 }
 
+function savedPhotoBytes(photo) {
+  if (photo.bytes instanceof ArrayBuffer) return Promise.resolve(photo.bytes);
+  if (!(photo.blob instanceof Blob)) return Promise.resolve(null);
+
+  // Older reports stored Blobs. Bound the read so a stale attachment cannot stall the queue.
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    const timeout = setTimeout(() => reader.abort(), 10000);
+    reader.onloadend = () => {
+      clearTimeout(timeout);
+      resolve(reader.result);
+    };
+    try {
+      reader.readAsArrayBuffer(photo.blob);
+    } catch {
+      clearTimeout(timeout);
+      resolve(null);
+    }
+  });
+}
+
 async function uploadOutbox(setup) {
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
   if (setup.preview) return { received: 0 };
@@ -86,8 +107,7 @@ async function uploadOutbox(setup) {
       });
       step = 'photo';
       for (const photo of attachments) {
-        // Materialize the IndexedDB-backed Blob before handing it to the browser's network stack.
-        const bytes = await photo.blob.arrayBuffer().catch(() => null);
+        const bytes = await savedPhotoBytes(photo);
         if (!bytes?.byteLength) {
           throw Object.assign(new Error('Saved photo bytes are unavailable'), { code: 'field_saved_photo_unreadable' });
         }
