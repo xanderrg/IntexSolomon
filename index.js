@@ -230,9 +230,9 @@ if (fieldPreview) {
         preview: true,
         readyUntil: Date.now() + 45 * 86400000,
         types: [
-            { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
-            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer' }, { id: '2', name: 'School Registrations', type: 'integer' }] },
-            { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
+            { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer', description: 'People served through this basic human needs project.' }, { id: '5', name: 'Hours Contributed', type: 'numeric', description: 'Hours contributed to this basic human needs project.' }] },
+            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer', description: 'Students registered through this project.' }, { id: '5', name: 'Hours Contributed', type: 'numeric', description: 'Hours contributed to education through this project.' }] },
+            { id: '3', name: 'Business', metrics: [{ id: '3', name: 'Employee Count', type: 'integer', description: 'Current number of employees at this business.' }, { id: '4', name: 'Monthly Revenue', type: 'numeric', description: 'Revenue for the latest full month (SBD).' }] },
         ],
         works: [
             { id: '1', kind: 'project', name: 'Water and sanitation', project_type_id: '1', lat: -9.43, lon: 159.95 },
@@ -425,6 +425,11 @@ function validRecordId(value) {
     return typeof value === 'string' && /^[1-9]\d*$/.test(value);
 }
 
+function validAdminDate(value) {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        !Number.isNaN(Date.parse(value)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
 function projectTypeFormValues(body = {}) {
     return {
         project_type_name: typeof body.project_type_name === 'string' ? body.project_type_name.trim() : '',
@@ -561,6 +566,7 @@ function fieldsForResource(resource, values, options = {}) {
     ];
     if (resource === 'projects') return [
         field('project_name', 'Project name', 'text', values, { required: true, maxLength: 100 }),
+        field('date_created', 'Date created', 'date', values),
         field('latitude', 'Site latitude', 'number', values, { step: 'any', value: values.latitude ?? values.gps_location?.y }),
         field('longitude', 'Site longitude', 'number', values, { step: 'any', value: values.longitude ?? values.gps_location?.x }),
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
@@ -572,6 +578,8 @@ function fieldsForResource(resource, values, options = {}) {
     ];
     if (resource === 'businesses') return [
         field('business_name', 'Business name', 'text', values, { required: true, maxLength: 100 }),
+        field('project_type_id', 'Business type', 'select', values, { required: true, placeholder: 'Choose a business type', options: options.projectTypes || [] }),
+        field('date_created', 'Date created', 'date', values),
         field('latitude', 'Site latitude', 'number', values, { step: 'any', value: values.latitude ?? values.gps_location?.y }),
         field('longitude', 'Site longitude', 'number', values, { step: 'any', value: values.longitude ?? values.gps_location?.x }),
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
@@ -703,6 +711,8 @@ function parseAdminRecord(resource, body = {}) {
     }
     if (resource === 'projects') {
         values.project_name = stringValue('project_name', 100, 'Project name', true);
+        values.date_created = stringValue('date_created', 10, 'Creation date') || null;
+        if (values.date_created && !validAdminDate(values.date_created)) errors.date_created = 'Enter a valid creation date.';
         values.pillar_id = idValue('pillar_id', 'Pillar', true);
         values.project_type_id = idValue('project_type_id', 'Project type', true);
         values.project_description = stringValue('project_description', 3000, 'Description');
@@ -714,6 +724,9 @@ function parseAdminRecord(resource, body = {}) {
     }
     if (resource === 'businesses') {
         values.business_name = stringValue('business_name', 100, 'Business name', true);
+        values.project_type_id = idValue('project_type_id', 'Business type', true);
+        values.date_created = stringValue('date_created', 10, 'Creation date') || null;
+        if (values.date_created && !validAdminDate(values.date_created)) errors.date_created = 'Enter a valid creation date.';
         values.pillar_id = idValue('pillar_id', 'Pillar', true);
         values.description = stringValue('description', 3000, 'Description');
         const jobs = typeof body.num_jobs_created === 'string' ? body.num_jobs_created.trim() : '';
@@ -1248,13 +1261,12 @@ app.use('/admin', createAdminWorkspace({
 async function formOptionsFor(resource) {
     const options = {};
     if (['projects', 'businesses'].includes(resource)) {
-        options.pillars = await db('pillars').select('pillar_id as value', 'pillar_name as label').orderBy('pillar_name');
-    }
-    if (resource === 'projects') {
-        options.projectTypes = await db('project_type')
-            .where('is_active', true)
-            .select('project_type_id as value', 'project_type_name as label')
-            .orderBy('project_type_name');
+        const allowedPillars = resource === 'projects' ? ['Education', 'Basic Human Needs'] : ['Job Creation'];
+        options.pillars = await db('pillars').whereIn('pillar_name', allowedPillars)
+            .select('pillar_id as value', 'pillar_name as label').orderBy('pillar_name');
+        options.projectTypes = await db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
+            .whereIn('p.pillar_name', allowedPillars).where('t.is_active', true)
+            .select('t.project_type_id as value', 't.project_type_name as label').orderBy('t.project_type_name');
     }
     if (resource === 'university-proposals') {
         options.universityProjects = await db('university_projects')
@@ -1383,7 +1395,8 @@ app.get(['/admin', '/admin/tables'], requireLogin, async (req, res) => {
             loadTableRows('projects', () => db('projects as p').leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id').leftJoin('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
                 .select('p.project_id', 'p.project_name', 'pi.pillar_name', 'pt.project_type_name', 'p.is_published').orderBy('p.project_name')),
             loadTableRows('businesses', () => db('businesses as b').leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
-                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name')),
+                .leftJoin('project_type as pt', 'pt.project_type_id', 'b.project_type_id')
+                .select('b.business_id', 'b.business_name', 'pi.pillar_name', 'pt.project_type_name', 'b.num_jobs_created', 'b.is_published').orderBy('b.business_name')),
             loadTableRows('partners', () => db('partners').select('partner_id', 'partner_name', 'website_url', 'is_published', 'display_order').orderBy('display_order').orderBy('partner_name'))
         ]);
         const reports = await loadTableRows('reports', () => db('reports as r')
@@ -1432,7 +1445,7 @@ app.get(['/admin', '/admin/tables'], requireLogin, async (req, res) => {
             {
                 id: 'project-types', title: 'Project types', singular: 'project type',
                 description: 'Create the templates that determine which metrics appear on project field reports.',
-                loadError: tableLoadErrors['project-types'], headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/manage/project-types/new',
+                loadError: tableLoadErrors['project-types'], headers: ['ID', 'Name', 'Description'], canManage: mayEdit('project-types'), createUrl: '/admin/project-catalog/new-type',
                 rows: makeRows('project-types', projectTypes, 'project_type_id', (r) => r.project_type_name, (r) => [r.project_type_id, r.project_type_name, r.project_type_description])
             },
             {
@@ -1444,14 +1457,14 @@ app.get(['/admin', '/admin/tables'], requireLogin, async (req, res) => {
             {
                 id: 'projects', title: 'Projects', singular: 'project',
                 description: 'Public project profiles and their pillar and project type.',
-                loadError: tableLoadErrors.projects, headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/manage/projects/new',
+                loadError: tableLoadErrors.projects, headers: ['ID', 'Name', 'Pillar', 'Project type', 'Public'], canManage: mayEdit('projects'), createUrl: '/admin/project-catalog/new-project',
                 rows: makeRows('projects', projects, 'project_id', (r) => r.project_name, (r) => [r.project_id, r.project_name, r.pillar_name, r.project_type_name, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'businesses', title: 'Businesses', singular: 'business',
                 description: 'Public business profiles. Approved field reports provide current employees and revenue.',
-                loadError: tableLoadErrors.businesses, headers: ['ID', 'Name', 'Pillar', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/manage/businesses/new',
-                rows: makeRows('businesses', businesses, 'business_id', (r) => r.business_name, (r) => [r.business_id, r.business_name, r.pillar_name, r.num_jobs_created, r.is_published ? 'Yes' : 'No'])
+                loadError: tableLoadErrors.businesses, headers: ['ID', 'Name', 'Pillar', 'Business type', 'Jobs created', 'Public'], canManage: mayEdit('businesses'), createUrl: '/admin/project-catalog/new-business',
+                rows: makeRows('businesses', businesses, 'business_id', (r) => r.business_name, (r) => [r.business_id, r.business_name, r.pillar_name, r.project_type_name, r.num_jobs_created, r.is_published ? 'Yes' : 'No'])
             },
             {
                 id: 'partners', title: 'Partners', singular: 'partner',
@@ -1809,7 +1822,13 @@ app.post('/admin/manage/:resource/:id', requireLogin, requireResourceManager, re
 });
 
 async function recordIsReferenced(resource, id) {
-    if (resource === 'project-types') return Boolean(await db('projects').where({ project_type_id: id }).first('project_id'));
+    if (resource === 'project-types') {
+        const [project, business] = await Promise.all([
+            db('projects').where({ project_type_id: id }).first('project_id'),
+            db('businesses').where({ project_type_id: id }).first('business_id')
+        ]);
+        return Boolean(project || business);
+    }
     if (resource === 'projects') return Boolean(await db('field_record').where({ project_id: id }).first('field_record_id'));
     if (resource === 'businesses') return Boolean(await db('field_record').where({ business_id: id }).first('field_record_id'));
     if (resource === 'employees') {

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <title>New <%= kind %> | Solomon Rise &amp; Care</title>
+</head>
+<body class="admin-site">
+  <%- include('../partials/header.ejs') %>
+  <div class="admin-workspace"><%- include('side-nav.ejs') %>
+    <main class="admin-workspace__main project-form-main" id="main-content">
+      <a href="/admin/project-catalog">← Projects &amp; businesses</a>
+      <header class="admin-workspace__heading"><p class="section-eyebrow"><%= kind === 'project' ? 'Project instance' : 'Business instance' %></p><h1>New <%= kind %></h1><p><%= kind === 'project' ? 'Add a specific project location under Education or Basic Human Needs.' : 'Add a business location under Job Creation.' %></p></header>
+      <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
+      <form id="instance-form" class="project-admin-form" method="post" action="/admin/project-catalog/new-<%= kind %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <fieldset><legend>Entry details</legend>
+          <label><%= kind === 'project' ? 'Project name' : 'Business name' %><input name="name" maxlength="100" required value="<%= values.name || '' %>"></label>
+          <% if (kind === 'project') { %>
+            <label>Project type<select name="project_type_id" required><option value="">Choose a type</option><% types.forEach(type => { %><option value="<%= type.value %>" <%= String(values.project_type_id || '') === String(type.value) ? 'selected' : '' %>><%= type.label %></option><% }); %></select></label>
+          <% } else { %><input type="hidden" name="project_type_id" value="<%= values.project_type_id || types[0]?.value || '' %>"><% } %>
+          <label>Date created<input type="date" name="date_created" required value="<%= values.date_created || '' %>"></label>
+          <label>Description (optional)<textarea name="description" maxlength="3000"><%= values.description || '' %></textarea></label>
+        </fieldset>
+        <fieldset><legend>Map location</legend><p id="instance-map-status" class="project-form-help" role="status">The map opens on Solomon Islands. Click the map or drag the pin to set the location.</p>
+          <div id="instance-map" aria-label="Choose the location on a map of Solomon Islands"></div>
+          <div class="site-coordinates"><label>Latitude<input id="instance-lat" name="latitude" type="number" step="any" min="-90" max="90" required value="<%= values.latitude || '' %>"></label><label>Longitude<input id="instance-lon" name="longitude" type="number" step="any" min="-180" max="180" required value="<%= values.longitude || '' %>"></label></div>
+        </fieldset>
+        <div class="project-form-actions"><button type="submit">Create <%= kind %></button><a href="/admin/project-catalog">Cancel</a></div>
+      </form>
+    </main>
+  </div><%- include('../partials/footer.ejs') %>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      const center = [-9.1, 159.6], bounds = [[-12.7, 154.5], [-5.0, 167.2]];
+      const status = document.getElementById('instance-map-status');
+      const lat = document.getElementById('instance-lat'), lon = document.getElementById('instance-lon');
+      const dateInput = document.querySelector('[name="date_created"]');
+      if (!dateInput.value) { const now = new Date(); dateInput.value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); }
+      if (!window.L) { status.textContent = 'The map could not load. Enter the coordinates for a location in Solomon Islands.'; return; }
+      const map = L.map('instance-map').setView(center, 6);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+      map.fitBounds(bounds);
+      let marker;
+      const put = point => {
+        lat.value = point.lat.toFixed(6); lon.value = point.lng.toFixed(6);
+        if (marker) marker.setLatLng(point);
+        else { marker = L.marker(point, { draggable: true }).addTo(map); marker.on('dragend', () => put(marker.getLatLng())); }
+      };
+      if (lat.value && lon.value) { const point = { lat: Number(lat.value), lng: Number(lon.value) }; put(point); map.setView(point, 13); }
+      map.on('click', event => {
+        const inside = event.latlng.lat >= bounds[0][0] && event.latlng.lat <= bounds[1][0] && event.latlng.lng >= bounds[0][1] && event.latlng.lng <= bounds[1][1];
+        if (!inside) { status.textContent = 'Choose a location in Solomon Islands.'; return; }
+        put(event.latlng); status.textContent = 'Location selected.';
+      });
+      for (const input of [lat, lon]) input.addEventListener('change', () => {
+        if (lat.value && lon.value && lat.validity.valid && lon.validity.valid) {
+          const point = { lat: Number(lat.value), lng: Number(lon.value) }; put(point); map.setView(point, 13);
+        }
+      });
+      if (navigator.geolocation && !lat.value && !lon.value) navigator.geolocation.getCurrentPosition(({ coords }) => {
+        const inside = coords.latitude >= bounds[0][0] && coords.latitude <= bounds[1][0] && coords.longitude >= bounds[0][1] && coords.longitude <= bounds[1][1];
+        if (inside) { const point = { lat: coords.latitude, lng: coords.longitude }; put(point); map.setView(point, 13); status.textContent = 'Your location is in Solomon Islands and was added to the map.'; }
+        else { map.fitBounds(bounds); status.textContent = 'Your location is outside Solomon Islands. Choose the project location on the map.'; }
+      }, () => { map.fitBounds(bounds); }, { enableHighAccuracy: true, timeout: 12000 });
+    })();
+  </script>
+</body>
+</html>

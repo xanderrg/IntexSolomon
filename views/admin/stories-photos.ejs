@@ -17,6 +17,9 @@
         <h1>Stories/Photos</h1>
         <p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p>
       </header>
+      <nav class="project-pillar-tabs" aria-label="Filter stories and photos by pillar">
+        <% pillarOrder.forEach(pillar => { %><a href="/admin/stories-photos?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a><% }); %>
+      </nav>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <div class="admin-table-wrap">
         <table class="admin-table admin-workspace-table stories-photos-table">
@@ -45,6 +48,7 @@
                     <% if (pending) { %>
                       <form class="admin-inline-form" action="/admin/stories-photos/<%= item.content_id %>/review" method="post">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <input type="hidden" name="pillar" value="<%= activePillar %>">
                         <button name="status" value="approved" <%= !hasConsent || withdrawn ? 'disabled title="Current consent is required"' : '' %>>Approve</button>
                         <button class="admin-danger-button" name="status" value="rejected">Reject</button>
                       </form>

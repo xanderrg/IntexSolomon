@@ -38,8 +38,9 @@ async function checkFieldStorage() {
         return;
     }
     await db.raw(`
-        SELECT e.cognito_sub, e.field_access, e.field_active, e.field_display_name, w.project_id, w.business_id, p.project_type_id,
-               p.gps_location, b.gps_location, r.project_type_id, photo.photo_library_id, photo.sha256, library.s3_file_key
+        SELECT e.cognito_sub, e.field_access, e.field_active, e.field_display_name, w.project_id, w.business_id,
+               p.project_type_id, b.project_type_id, p.gps_location, b.gps_location,
+               photo.photo_library_id, photo.sha256, library.s3_file_key
         FROM public.employees e, field_app.work w, public.projects p,
              public.businesses b, public.field_record r, field_app.photo photo, public.photo_library library LIMIT 0
     `);
