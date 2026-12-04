@@ -72,6 +72,12 @@ async function findPhotoIdForS3Key(database, s3Key) {
     return pathMatch?.photo_id || null;
 }
 
+function s3FolderPath(s3Key) {
+    if (typeof s3Key !== 'string') return '';
+    const separator = s3Key.lastIndexOf('/');
+    return separator >= 0 ? s3Key.slice(0, separator) : '';
+}
+
 async function getPublishedPageImageUrl(database, { pageName, fieldKey, fallbackS3Key, bucket }) {
     const publishedField = await database('pages as p')
         .join('page_revision as pr', 'p.published_revision_id', 'pr.revision_id')
@@ -2389,6 +2395,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 gallery.push({
                     photoId: field.photo_id,
                     fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
+                    folderPath: s3FolderPath(storedPhoto?.s3_file_key),
                     previewUrl: field.previewUrl || null,
                     selectable: true
                 });
@@ -2407,6 +2414,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
             gallery.push({
                 photoId: logoField.photo_id,
                 fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
+                folderPath: s3FolderPath(storedLogo?.s3_file_key),
                 previewUrl: logoField.previewUrl || null,
                 selectable: true
             });
