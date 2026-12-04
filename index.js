@@ -2283,6 +2283,7 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
                 'p.published_revision_id',
                 'pr.revision_id'
             )
+            .whereNotIn('p.page_name', Object.values(REPORT_TYPES).map(({ pageName }) => pageName))
             .select(
                 'p.page_id',
                 'p.page_name',
