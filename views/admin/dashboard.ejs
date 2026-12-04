@@ -43,6 +43,55 @@
           </p>
         <% } %>
       </section>
+      <section class="public-visitors" aria-labelledby="public-visitors-title">
+        <div class="public-visitors__heading">
+          <div>
+            <h2 id="public-visitors-title">Public site visitors</h2>
+            <p>Daily unique browsers; repeat browsers count once per day.</p>
+          </div>
+          <form class="public-visitors__filter" method="get" action="/admin/dashboard">
+            <label for="visitor-period">Time period</label>
+            <select id="visitor-period" name="visitorPeriod">
+              <option value="today" <%= visitorPeriod === 'today' ? 'selected' : '' %>>Today</option>
+              <option value="7d" <%= visitorPeriod === '7d' ? 'selected' : '' %>>Last 7 days</option>
+              <option value="30d" <%= visitorPeriod === '30d' ? 'selected' : '' %>>Last 30 days</option>
+              <option value="6mo" <%= visitorPeriod === '6mo' ? 'selected' : '' %>>Last 6 months</option>
+            </select>
+            <button type="submit">Apply</button>
+          </form>
+        </div>
+        <% if (visitorChart) { %>
+          <p class="public-visitors__period"><%= visitorSeries.label %> · UTC</p>
+          <figure class="public-visitors__figure">
+            <svg viewBox="0 0 720 246" role="img" aria-labelledby="visitor-chart-title visitor-chart-description">
+              <title id="visitor-chart-title">Unique public site browsers</title>
+              <desc id="visitor-chart-description">A time series of unique browsers per hour today or per day for the selected period.</desc>
+              <% visitorChart.yTicks.forEach(tick => { %>
+                <line x1="58" x2="704" y1="<%= tick.y %>" y2="<%= tick.y %>" class="public-visitors__gridline"></line>
+                <text x="48" y="<%= tick.y + 4 %>" text-anchor="end" class="public-visitors__axis-label"><%= tick.label %></text>
+              <% }); %>
+              <polyline points="<%= visitorChart.line %>" class="public-visitors__line"></polyline>
+              <% visitorChart.points.forEach(point => { %>
+                <circle cx="<%= point.x %>" cy="<%= point.y %>" r="3.5" class="public-visitors__point">
+                  <title><%= point.label %>: <%= point.value %> unique browsers</title>
+                </circle>
+              <% }); %>
+              <% visitorChart.labels.forEach(label => { %>
+                <text x="<%= label.x %>" y="232" text-anchor="middle" class="public-visitors__axis-label"><%= label.label %></text>
+              <% }); %>
+            </svg>
+            <figcaption>Counts are per UTC hour for today and per UTC day for longer periods.</figcaption>
+          </figure>
+        <% } else { %>
+          <p class="public-visitors__empty">
+            <% if (visitorDataError) { %>
+              CloudWatch visitor metrics are unavailable. Check the EB role’s CloudWatch metric permissions.
+            <% } else { %>
+              No visitor metrics are available for this period yet. Tracking starts with the deployment; earlier visits are not backfilled.
+            <% } %>
+          </p>
+        <% } %>
+      </section>
     </main>
   </div>
 </body></html>
