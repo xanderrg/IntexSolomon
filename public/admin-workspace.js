@@ -10,14 +10,21 @@ document.addEventListener('DOMContentLoaded', () => {
     emailInput.addEventListener('input', prefillUsername);
     usernameInput.addEventListener('input', () => { usernameInput.dataset.edited = 'true'; });
   }
-  document.querySelectorAll('.admin-user-history[data-history-url]').forEach(details => {
+  document.querySelectorAll('.employee-history-toggle[data-history-url]').forEach(button => {
     let loaded = false;
-    details.addEventListener('toggle', async () => {
-      if (!details.open || loaded) return;
+    button.addEventListener('click', async () => {
+      const historyRow = document.getElementById(button.getAttribute('aria-controls'));
+      if (!historyRow) return;
+      const opening = historyRow.hidden;
+      historyRow.hidden = !opening;
+      button.setAttribute('aria-expanded', String(opening));
+      button.querySelector('.employee-history-toggle__hint').textContent = opening ? 'Hide history' : 'View history';
+      if (!opening || loaded) return;
       loaded = true;
-      const body = details.querySelector('.admin-user-history__body');
+      const body = historyRow.querySelector('.employee-history__body');
+      body.textContent = 'Loading history…';
       try {
-        const response = await fetch(details.dataset.historyUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        const response = await fetch(button.dataset.historyUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'History could not be loaded.');
         if (!payload.length) { body.textContent = 'No employee creation or role changes recorded.'; return; }
@@ -47,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const opening = row.hidden;
       row.hidden = !opening;
       button.setAttribute('aria-expanded', String(opening));
-      button.querySelector('.inquiry-toggle-hint').textContent = opening ? 'Hide details & history' : 'View details & history';
+      button.querySelector('.inquiry-toggle-hint').textContent = opening ? 'Hide details' : 'View details';
       if (!opening) return;
       const list = row.querySelector('.inquiry-activity-list');
       if (!list || list.dataset.loaded === 'true' || list.dataset.loading === 'true') return;

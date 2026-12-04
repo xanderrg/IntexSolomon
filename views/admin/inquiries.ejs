@@ -13,9 +13,9 @@
     </dl>
   </section>
   <div class="admin-table-wrap inquiry-table-wrap"><table class="admin-table admin-workspace-table inquiry-table">
-    <thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th><th>Details</th></tr></thead>
+    <thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th></tr></thead>
     <tbody>
-    <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="7">No inquiries to show.</td></tr><% } %>
+    <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="6">No inquiries to show.</td></tr><% } %>
     <% inquiries.forEach((item, index) => {
       const detailsId = 'inquiry-details-' + index;
       const contactName = [item.contact_first_name, item.contact_last_name].filter(Boolean).join(' ') || '—';
@@ -24,7 +24,7 @@
       const canAssign = String(currentRole).toLowerCase() === 'admin';
     %>
       <tr class="inquiry-summary-row <%= item.is_overdue ? 'inquiry-summary-row--overdue' : '' %>">
-        <td data-label="Received"><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %><% if (item.is_overdue) { %><span class="inquiry-overdue-badge" aria-label="This new inquiry has waited at least five days for a response">Needs response · 5+ days</span><% } %></td>
+        <td data-label="Received"><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %><% if (item.is_overdue) { %><span class="inquiry-overdue-badge" aria-label="This new inquiry needs a response">Needs response</span><% } %><button class="inquiry-toggle" type="button" aria-expanded="false" aria-controls="<%= detailsId %>"><span class="inquiry-toggle-hint">View details</span></button></td>
         <td data-label="Type"><%= item.inquiry_type || '—' %><% if (item.program) { %><small class="admin-cell-note"><%= item.program %></small><% } %></td>
         <td data-label="Contact"><strong><%= contactName %></strong><% if (item.email) { %><a class="admin-cell-note" href="mailto:<%= item.email %>"><%= item.email %></a><% } %></td>
         <td data-label="Organization / school"><%= item.university || item.organization || '—' %></td>
@@ -51,10 +51,9 @@
             </form>
           <% } else { %><span><%= assignedName %></span><% } %>
         </td>
-        <td data-label="Details"><button class="inquiry-toggle" type="button" aria-expanded="false" aria-controls="<%= detailsId %>"><span class="inquiry-toggle-hint">View details &amp; history</span></button></td>
       </tr>
       <tr class="inquiry-details-row" id="<%= detailsId %>" hidden>
-        <td colspan="7">
+        <td colspan="6">
           <div class="inquiry-details-layout">
             <section class="inquiry-message-detail"><h3>Message</h3><p><%= item.inquiry_message || 'No message provided.' %></p></section>
             <section><h3>Inquiry details</h3><dl class="inquiry-detail-list">
