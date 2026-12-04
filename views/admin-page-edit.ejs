@@ -269,12 +269,15 @@
         <p class="admin-notice admin-notice--error">
             <%= galleryError %>
         </p>
-    <% } else if (gallery.length) { %>
+    <% } else { %>
 
-        <% const photoFolders = [...new Set(gallery.flatMap(photo => {
-            const parts = String(photo.folderPath || '').split('/').filter(Boolean);
-            return parts.map((part, index) => parts.slice(0, index + 1).join('/'));
-        }))].sort((a, b) => a.localeCompare(b)); %>
+        <% const photoFolders = [...new Set([
+            'Basic Human Needs', 'Businesses', 'Education',
+            ...gallery.flatMap(photo => {
+                const parts = String(photo.folderPath || '').split('/').filter(Boolean);
+                return parts.map((part, index) => parts.slice(0, index + 1).join('/'));
+            })
+        ])].sort((a, b) => a.localeCompare(b)); %>
         <div class="cms-photo-picker-tools">
             <label for="cms-photo-folder-filter">S3 folder
                 <select id="cms-photo-folder-filter">
@@ -321,8 +324,6 @@
         </div>
         <p id="cms-photo-empty-folder" class="cms-photo-empty" hidden>No photos are in this folder.</p>
 
-    <% } else { %>
-        <p>No photos are available.</p>
     <% } %>
 </dialog>
 
