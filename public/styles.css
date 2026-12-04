@@ -4775,3 +4775,20 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
   .admin-side-nav nav .admin-side-nav__page-editor { display: none !important; }
   .admin-workspace__main { min-width: 0; }
 }
+
+/* Keep each approved metric's latest value directly above its average. */
+.project-catalog-instance-metrics { grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 100%; }
+.project-catalog-instance-metric {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .35rem;
+  min-width: 0;
+  padding: .7rem .8rem;
+  border: 1px solid var(--sr-line, #dce8e4);
+  border-radius: .65rem;
+  background: #f8faf8;
+}
+.project-catalog-instance-metric > strong { white-space: normal; }
+.project-catalog-instance-metric > span,
+.project-catalog-instance-metric > small { grid-column: 1; text-align: left; }
+.project-catalog-instance-metric > span + span { grid-column: 1; }
