@@ -2208,7 +2208,6 @@ button:disabled { opacity: .55; cursor: default; }
 .public-visitors__value span,
 .public-visitors__empty { color: #53665c; font-size: .95rem; }
 .public-visitors__empty { margin: 8px 0 0; padding: 20px 4px 4px; }
-
 /* Project catalog expansion uses the same type and color system as admin pages. */
 .project-catalog-toggle {
   display: inline-flex;
