@@ -94,13 +94,17 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       db.raw(`
         SELECT 'project'::text AS instance_kind, p.project_id::text AS instance_id,
           p.project_type_id, p.project_name AS instance_name,
-          p.project_description AS instance_description, p.date_created
+          p.project_description AS instance_description, p.date_created,
+          creator.emp_first_name AS created_by_first_name, creator.emp_last_name AS created_by_last_name
         FROM public.projects p
+        LEFT JOIN public.employees creator ON creator.employee_id = p.created_by
         UNION ALL
         SELECT 'business'::text AS instance_kind, b.business_id::text AS instance_id,
           b.project_type_id, b.business_name AS instance_name,
-          b.description AS instance_description, b.date_created
+          b.description AS instance_description, b.date_created,
+          creator.emp_first_name AS created_by_first_name, creator.emp_last_name AS created_by_last_name
         FROM public.businesses b
+        LEFT JOIN public.employees creator ON creator.employee_id = b.created_by
       `),
     ]);
     const countMap = rows => new Map(rows.map(row => [String(row.project_type_id), Number(row.count || 0)]));
@@ -279,10 +283,12 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       if (kind === 'project') {
         await db('projects').insert({ project_name: values.name, project_type_id: type.project_type_id, pillar_id: type.pillar_id,
           date_created: values.date_created, project_description: values.description || null,
+          created_by: actor(req),
           gps_location: db.raw('point(?, ?)', [longitude, latitude]), is_published: true });
       } else {
         await db('businesses').insert({ business_name: values.name, project_type_id: type.project_type_id, pillar_id: type.pillar_id,
           date_created: values.date_created, description: values.description || null,
+          created_by: actor(req),
           gps_location: db.raw('point(?, ?)', [longitude, latitude]), is_published: true });
       }
       return res.redirect(303, `/admin/project-catalog?pillar=${encodeURIComponent(type.pillar_name)}&notice=created`);
@@ -382,15 +388,18 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
   });
   */
 
-  const employeeList = () => db('employees').select('employee_id', 'emp_username', 'emp_email', 'emp_first_name', 'emp_last_name',
-    'admin_role', 'emp_note', 'cognito_sub', 'field_access', 'field_active')
+  const employeeList = (includeDeleted = false) => db('employees').select('employee_id', 'emp_username', 'emp_email', 'emp_first_name', 'emp_last_name',
+    'admin_role', 'emp_note', 'cognito_sub', 'field_access', 'field_active', 'account_status', 'deleted_at')
+    .where(includeDeleted ? { account_status: 'deleted' } : (builder) => builder.whereNot('account_status', 'deleted'))
     .orderBy('emp_last_name').orderBy('emp_first_name');
   const renderEmployees = async (req, res, options = {}) => {
-    const employees = await employeeList();
+    const view = ['maintain', 'add', 'deleted'].includes(req.query.view) ? req.query.view : 'maintain';
+    const [employees, deletedEmployees] = await Promise.all([employeeList(), employeeList(true)]);
     return res.status(options.status || 200).render('admin/users.ejs', { ...base(req, 'employees'), employees,
+      deletedEmployees, activeEmployeeView: options.view || view,
       formValues: options.formValues || {}, canInvite: Boolean(process.env.COGNITO_USER_POOL_ID),
       pageError: options.pageError || null,
-      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : req.query.notice === 'field_access_removed' ? 'Field access removed.' : req.query.notice === 'field_access_granted' ? 'Field access granted.' : req.query.notice === 'employee_deleted' ? 'Employee deleted.' : '') });
+      pageNotice: options.pageNotice || (req.query.notice === 'invited' ? 'Employee created. Cognito sent the invitation email.' : req.query.notice === 'saved' ? 'Employee role updated.' : req.query.notice === 'field_access_removed' ? 'Field access removed.' : req.query.notice === 'field_access_granted' ? 'Field access granted.' : req.query.notice === 'employee_deleted' ? 'Employee deleted. The account and its history remain in Deleted.' : req.query.notice === 'employee_deleted_cognito_pending' ? 'Site access is disabled, but Cognito could not remove the account. Its email cannot be reused until Cognito deletion succeeds.' : '') });
   };
 
   router.get('/users', requireAdminRoles('admin'), (req, res) => res.redirect(303, '/admin/employees'));
@@ -398,7 +407,8 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     try { return await renderEmployees(req, res); }
     catch (error) {
       console.error('Unable to load admin employees:', error.message);
-      return res.status(503).render('admin/users.ejs', { ...base(req, 'employees'), employees: [], formValues: {}, canInvite: false,
+      return res.status(503).render('admin/users.ejs', { ...base(req, 'employees'), employees: [], deletedEmployees: [],
+        activeEmployeeView: ['maintain', 'add', 'deleted'].includes(req.query.view) ? req.query.view : 'maintain', formValues: {}, canInvite: false,
         pageNotice: '', pageError: 'The employee table is unavailable. Apply the employee invitation migration, then reload this page.' });
     }
   });
@@ -424,9 +434,9 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     let employeeId;
     let cognitoUserCreated = false;
     try {
-      const duplicate = await db('employees')
-        .whereRaw('lower(emp_username) = ?', [formValues.emp_username.toLowerCase()])
-        .orWhereRaw('lower(emp_email) = ?', [formValues.emp_email])
+      const duplicate = await db('employees').whereNot('account_status', 'deleted')
+        .andWhere(builder => builder.whereRaw('lower(emp_username) = ?', [formValues.emp_username.toLowerCase()])
+          .orWhereRaw('lower(emp_email) = ?', [formValues.emp_email]))
         .first('employee_id');
       if (duplicate) return renderEmployees(req, res, { status: 409, formValues, pageError: 'That username or email is already assigned to an employee.' });
 
@@ -489,7 +499,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     if (!validId(req.params.id)) return res.sendStatus(404);
     try {
       const rows = await db('employee_access_audit as a').leftJoin('employees as actor', 'actor.employee_id', 'a.actor_employee_id')
-        .where('a.employee_id', req.params.id).select('a.event_type', 'a.old_role', 'a.new_role', 'a.created_at',
+        .where('a.employee_id', req.params.id).select('a.event_type', 'a.old_role', 'a.new_role', 'a.old_field_access', 'a.new_field_access', 'a.created_at',
           'actor.emp_first_name as actor_first_name', 'actor.emp_last_name as actor_last_name').orderBy('a.created_at', 'desc');
       return res.json(rows);
     } catch (error) { console.error('Unable to load employee history:', error.message); return res.status(503).json({ error: 'Employee history is unavailable until the admin access migration is applied.' }); }
@@ -497,22 +507,60 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
 
   router.post('/employees/:id/field-access/remove', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
-    try { const count = await db('employees').where({employee_id:req.params.id}).update({field_access:false}); if (!count) return res.sendStatus(404); return res.redirect(303,'/admin/employees?notice=field_access_removed'); }
+    try {
+      const changed = await db.transaction(async trx => {
+        const employee = await trx('employees').where({ employee_id: req.params.id }).whereNot('account_status', 'deleted').forUpdate().first('field_access', 'field_active');
+        if (!employee) return null;
+        if (employee.field_access || employee.field_active) {
+          await trx('employees').where({ employee_id: req.params.id }).update({ field_access: false, field_active: false });
+          await trx('employee_access_audit').insert({ employee_id: req.params.id, actor_employee_id: actor(req),
+            event_type: 'field_access_removed', old_field_access: Boolean(employee.field_access && employee.field_active), new_field_access: false });
+        }
+        return true;
+      });
+      if (!changed) return res.sendStatus(404);
+      return res.redirect(303,'/admin/employees?notice=field_access_removed');
+    }
     catch (error) { console.error('Unable to remove field access:',error.message); return res.status(503).send('Unable to remove Field access.'); }
   });
   router.post('/employees/:id/field-access/grant', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     try {
-      const count = await db('employees').where({ employee_id: req.params.id }).update({ field_access: true, field_active: true });
-      if (!count) return res.sendStatus(404);
+      const changed = await db.transaction(async trx => {
+        const employee = await trx('employees').where({ employee_id: req.params.id }).whereNot('account_status', 'deleted').forUpdate().first('field_access', 'field_active');
+        if (!employee) return false;
+        if (!employee.field_access || !employee.field_active) {
+          await trx('employees').where({ employee_id: req.params.id }).update({ field_access: true, field_active: true });
+          await trx('employee_access_audit').insert({ employee_id: req.params.id, actor_employee_id: actor(req),
+            event_type: 'field_access_granted', old_field_access: Boolean(employee.field_access && employee.field_active), new_field_access: true });
+        }
+        return true;
+      });
+      if (!changed) return res.sendStatus(404);
       return res.redirect(303, '/admin/employees?notice=field_access_granted');
     } catch (error) { console.error('Unable to grant employee Field access:', error.message); return res.status(503).send('Unable to grant Field access.'); }
   });
 
   router.post('/employees/:id/delete', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id) || actor(req)===req.params.id) return res.sendStatus(409);
-    try { const employee=await db('employees').where({employee_id:req.params.id}).first('emp_username'); if(!employee)return res.sendStatus(404); await db('employees').where({employee_id:req.params.id}).delete(); if(process.env.COGNITO_USER_POOL_ID) await cognito.send(new AdminDeleteUserCommand({UserPoolId:process.env.COGNITO_USER_POOL_ID,Username:employee.emp_username})); return res.redirect(303,'/admin/employees?notice=employee_deleted'); }
-    catch(error) { console.error('Unable to delete employee:',error.message); if(error.code==='23503')return res.status(409).send('This employee is referenced by existing records and cannot be deleted.'); return res.status(503).send('Unable to delete this employee.'); }
+    try {
+      const employee = await db('employees').where({ employee_id: req.params.id }).first('employee_id', 'emp_username', 'account_status', 'field_access', 'field_active');
+      if (!employee || employee.account_status === 'deleted') return res.sendStatus(404);
+      await db.transaction(async trx => {
+        await trx('employees').where({ employee_id: req.params.id }).update({ account_status: 'deleted', deleted_at: trx.fn.now(),
+          deleted_by: actor(req), field_access: false, field_active: false });
+        await trx('employee_access_audit').insert({ employee_id: req.params.id, actor_employee_id: actor(req), event_type: 'employee_deleted',
+          old_field_access: Boolean(employee.field_access && employee.field_active), new_field_access: false });
+      });
+      if (process.env.COGNITO_USER_POOL_ID) {
+        try { await cognito.send(new AdminDeleteUserCommand({ UserPoolId: process.env.COGNITO_USER_POOL_ID, Username: employee.emp_username })); }
+        catch (cognitoError) {
+          console.error('Unable to remove deleted employee from Cognito:', cognitoError.name || cognitoError.message);
+          return res.redirect(303, '/admin/employees?view=deleted&notice=employee_deleted_cognito_pending');
+        }
+      }
+      return res.redirect(303, '/admin/employees?view=deleted&notice=employee_deleted');
+    } catch(error) { console.error('Unable to delete employee:',error.message); if(error.code==='23503')return res.status(409).send('Unable to retain this employee history.'); return res.status(503).send('Unable to delete this employee.'); }
   });
 
   router.post(['/users/:id/role', '/employees/:id/role'], requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
@@ -522,7 +570,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     if (actor(req) === req.params.id && nextRole !== 'Admin') return res.status(409).send('You cannot remove your own Admin role.');
     try {
       await db.transaction(async trx => {
-        const user = await trx('employees').where({ employee_id: req.params.id }).forUpdate().first();
+        const user = await trx('employees').where({ employee_id: req.params.id }).whereNot('account_status', 'deleted').forUpdate().first();
         if (!user || String(user.admin_role || '').toLowerCase() === nextRole.toLowerCase()) return;
         const oldRole = user.admin_role || 'Viewer';
         await trx('employees').where({ employee_id: req.params.id }).update({ admin_role: nextRole });
@@ -550,13 +598,27 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         db('employees').whereRaw('LOWER(admin_role) IN (?, ?)', ['admin', 'editor'])
           .select('employee_id', 'emp_first_name', 'emp_last_name', 'emp_username').orderBy('emp_first_name').orderBy('emp_last_name')
       ]);
+      let exportAudit = [];
+      let exportAuditUnavailable = false;
+      if (role(req) === 'admin') {
+        try {
+          exportAudit = await db('admin_export_audit as a').leftJoin('employees as e', 'e.employee_id', 'a.actor_employee_id')
+            .where('a.export_type', 'inquiries_csv')
+            .select('a.export_id', 'a.created_at', 'a.record_count', 'e.emp_first_name', 'e.emp_last_name', 'e.emp_username')
+            .orderBy('a.created_at', 'desc').limit(10);
+        } catch (auditError) {
+          exportAuditUnavailable = true;
+          console.error('Unable to load inquiry export history:', auditError.message);
+        }
+      }
       const rows = inquiries.map(item => ({ ...item, conversionTarget: inquiryConversionTarget(item.inquiry_type) }));
       return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: rows, eligibleEmployees,
-        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, pageError: null });
+        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, exportAudit, exportAuditUnavailable, pageError: null });
     } catch (error) {
       console.error('Unable to load inquiries:', error.message);
       return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], eligibleEmployees: [],
-        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, pageError: 'The inquiry tables could not be loaded. Apply the inquiry workflow migration and reload.' });
+        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, exportAudit: [], exportAuditUnavailable: false,
+        pageError: 'The inquiry tables could not be loaded. Apply the inquiry workflow migration and reload.' });
     }
   });
 
@@ -1110,6 +1172,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         .leftJoin('field_content_review as review', 'review.content_id', 'fc.content_id')
         .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
         .leftJoin('field_app.record as ar', 'ar.id', 'fc.field_record_id')
+        .leftJoin('field_app.revision as current_revision', 'current_revision.id', 'ar.current_revision')
         .leftJoin('field_app.work as aw', 'aw.id', 'ar.work_id')
         .leftJoin('projects as ap', 'ap.project_id', 'aw.project_id')
         .leftJoin('businesses as ab', 'ab.business_id', 'aw.business_id')
@@ -1118,17 +1181,17 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
           db.raw('COALESCE(review.approval_status, fc.approval_status) AS approval_status'),
           db.raw('COALESCE(review.reviewed_at, fc.approved_at) AS approved_at'),
-          'aw.name as work_title', db.raw('COALESCE(content_pillar.pillar_name, aw.pillar) AS pillar'), db.raw('ar.current_revision::text as revision_id'))
+          'aw.name as work_title', 'current_revision.submitted_at',
+          db.raw('COALESCE(content_pillar.pillar_name, aw.pillar) AS pillar'), db.raw('ar.current_revision::text as revision_id'))
         .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
         .min({ consent_granted_at: 'cc.granted_at' })
         .select(db.raw("string_agg(DISTINCT concat_ws(' ', cc.subject_first, cc.subject_last), ', ') AS consent_people"))
         .select(db.raw("string_agg(DISTINCT cc.granted_by, ', ') AS consent_grantors"))
         .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
           'review.approval_status', 'fc.approval_status', 'review.reviewed_at', 'fc.approved_at',
-          'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision')
-        .orderByRaw("CASE WHEN COALESCE(review.approval_status, fc.approval_status) = 'pending' THEN 0 ELSE 1 END")
-        .orderBy('fc.content_id', 'desc');
+          'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision', 'current_revision.submitted_at');
       const staged = await queryField(db, `SELECT v.id::text AS revision_id, v.record_id::text AS field_record_id,
+          v.submitted_at,
           v.payload, v.status AS report_status, w.name AS work_title, w.pillar
         FROM field_app.revision v
         JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
@@ -1180,7 +1243,11 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         }
       }
       const assets = [...stagedItems, ...materialized];
-      assets.sort((a, b) => (a.approval_status === 'pending' ? 0 : 1) - (b.approval_status === 'pending' ? 0 : 1));
+      assets.sort((a, b) => {
+        const aTime = a.submitted_at ? new Date(a.submitted_at).getTime() : 0;
+        const bTime = b.submitted_at ? new Date(b.submitted_at).getTime() : 0;
+        return bTime - aTime || String(a.content_id).localeCompare(String(b.content_id));
+      });
       return render(res, 'admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets, canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: null });
     } catch (error) {
       console.error('Unable to load stories and photos:', error.message);

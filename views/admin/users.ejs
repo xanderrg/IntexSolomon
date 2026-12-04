@@ -2,10 +2,16 @@
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
   <header class="admin-workspace__heading"><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %><% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
+  <nav class="field-report-tabs employee-view-tabs" aria-label="Employee management views">
+    <% [['maintain','Maintain'],['add','Add'],['deleted','Deleted']].forEach(([view,label]) => { %>
+      <a class="field-report-tab <%= activeEmployeeView === view ? 'is-active' : '' %>" href="/admin/employees?view=<%= view %>" <%= activeEmployeeView === view ? 'aria-current="page"' : '' %>><%= label %><%= view === 'deleted' && deletedEmployees.length ? ` (${deletedEmployees.length})` : '' %></a>
+    <% }); %>
+  </nav>
+  <% if (activeEmployeeView === 'add') { %>
   <section class="employee-create-card" aria-labelledby="employee-create-heading">
     <h2 id="employee-create-heading">Add employee</h2>
     <% if (!canInvite) { %><p class="admin-notice admin-notice--error">Set COGNITO_USER_POOL_ID on the server before creating invitations.</p><% } %>
-    <form class="employee-create-form" action="/admin/employees" method="post">
+    <form class="employee-create-form" action="/admin/employees?view=add" method="post">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>First name<input name="emp_first_name" autocomplete="given-name" maxlength="100" required value="<%= formValues.emp_first_name || '' %>"></label>
       <label>Last name<input name="emp_last_name" autocomplete="family-name" maxlength="100" required value="<%= formValues.emp_last_name || '' %>"></label>
@@ -13,9 +19,11 @@
       <label>Login username<input id="new-employee-username" name="emp_username" autocomplete="off" maxlength="128" required value="<%= formValues.emp_username || '' %>"><small>Prefills from the part before @ in the email; you can edit it.</small></label>
       <label>Role<select name="admin_role"><% ['Viewer','Editor','Admin'].forEach(role => { %><option value="<%= role %>" <%= String(formValues.admin_role || 'Viewer').toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select></label>
       <p class="employee-create-form__help">Cognito emails a generated temporary password. They choose a permanent password on first sign-in. Later, they can use “Forgot password” to receive a code and set a new one.</p>
-      <button type="submit" <%= canInvite ? '' : 'disabled' %>>Create employee and send invitation</button>
+      <button class="admin-button" type="submit" <%= canInvite ? '' : 'disabled' %>>Create employee and send invitation</button>
     </form>
   </section>
+  <% } %>
+  <% if (activeEmployeeView === 'maintain') { %>
   <div class="admin-table-wrap employee-table-wrap"><table class="admin-table admin-workspace-table employee-table"><thead><tr><th>Employee</th><th>Email / username</th><th>Role</th><th>Field access</th><th>Actions</th></tr></thead><tbody>
   <% if (!employees.length) { %><tr><td colspan="5">No employees to show.</td></tr><% } %>
   <% employees.forEach(employee => {
@@ -27,9 +35,25 @@
     <td data-label="Email / username"><% if (employee.emp_email) { %><a href="mailto:<%= employee.emp_email %>"><%= employee.emp_email %></a><% } else { %>—<% } %><small class="admin-cell-note">Username: <%= employee.emp_username || '—' %></small></td>
     <td data-label="Role"><form id="<%= roleFormId %>" class="employee-role-form" action="/admin/employees/<%= employee.employee_id %>/role" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label class="visually-hidden" for="role-<%= employee.employee_id %>">Role for <%= employee.emp_username %></label><select id="role-<%= employee.employee_id %>" name="admin_role"><% ['Admin','Editor','Viewer'].forEach(role => { %><option value="<%= role %>" <%= String(employee.admin_role).toLowerCase() === role.toLowerCase() ? 'selected' : '' %>><%= role %></option><% }); %></select></form></td>
     <td data-label="Field access"><span class="employee-field-access-state"><%= employee.field_access && employee.field_active ? 'Enabled' : 'Not enabled' %></span><% if (employee.field_access) { %><form class="employee-action-form" action="/admin/employees/<%= employee.employee_id %>/field-access/remove" method="post" data-confirm="Remove Field access for <%= employee.emp_first_name %> <%= employee.emp_last_name %>? This employee will no longer be able to submit field entries."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="employee-action-button" type="submit">Remove</button></form><% } else { %><form class="employee-action-form" action="/admin/employees/<%= employee.employee_id %>/field-access/grant" method="post" data-confirm="Grant Field access to <%= employee.emp_first_name %> <%= employee.emp_last_name %>? This will allow them to submit field entries."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="employee-action-button" type="submit">Grant</button></form><% } %></td>
-    <td data-label="Actions"><div class="employee-action-stack"><button class="employee-role-save-button" type="submit" form="<%= roleFormId %>">Save role</button><form class="employee-action-form" action="/admin/employees/<%= employee.employee_id %>/delete" method="post" data-confirm="Delete <%= employee.emp_first_name %> <%= employee.emp_last_name %>? This removes their employee account."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="employee-action-button employee-delete-button" type="submit">Delete</button></form></div></td>
+    <td data-label="Actions"><div class="employee-action-stack"><button class="employee-role-save-button" type="submit" form="<%= roleFormId %>">Save role</button><form class="employee-action-form" action="/admin/employees/<%= employee.employee_id %>/delete" method="post" data-confirm="Delete <%= employee.emp_first_name %> <%= employee.emp_last_name %> from Cognito and disable site access? Their employee record and history will be retained in Deleted."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="employee-action-button employee-delete-button" type="submit">Delete</button></form></div></td>
   </tr>
-  <tr class="employee-history-row" id="<%= historyId %>" hidden><td colspan="5"><section class="employee-history-panel" aria-label="Account and role history for <%= employee.emp_first_name %> <%= employee.emp_last_name %>"><h3>Account and role history</h3><div class="employee-history__body" aria-live="polite">Open to load this employee’s account and role history.</div></section></td></tr>
+  <tr class="employee-history-row" id="<%= historyId %>" hidden><td colspan="5"><section class="employee-history-panel" aria-label="Account, role, and Field access history for <%= employee.emp_first_name %> <%= employee.emp_last_name %>"><h3>Account, role, and Field access history</h3><div class="employee-history__body" aria-live="polite">Open to load this employee’s history.</div></section></td></tr>
   <% }); %>
   </tbody></table></div>
+  <% } %>
+  <% if (activeEmployeeView === 'deleted') { %>
+    <p class="employee-deleted-note">Deleted employees keep their history here. You can invite someone again with the same email and username after Cognito has removed the old account and released the email alias.</p>
+    <div class="admin-table-wrap employee-table-wrap"><table class="admin-table admin-workspace-table employee-table employee-deleted-table"><thead><tr><th>Employee</th><th>Email / username</th><th>Role</th><th>Deleted</th></tr></thead><tbody>
+      <% if (!deletedEmployees.length) { %><tr><td colspan="4">No deleted employees to show.</td></tr><% } %>
+      <% deletedEmployees.forEach(employee => { const historyId = `deleted-employee-history-${employee.employee_id}`; %>
+        <tr class="employee-summary-row">
+          <td data-label="Employee"><strong><%= employee.emp_first_name %> <%= employee.emp_last_name %></strong><small class="admin-cell-note">Employee ID <%= employee.employee_id %></small><button class="employee-history-toggle" type="button" aria-expanded="false" aria-controls="<%= historyId %>" data-history-url="/admin/employees/<%= employee.employee_id %>/history"><span class="employee-history-toggle__hint">View history</span></button></td>
+          <td data-label="Email / username"><%= employee.emp_email || '—' %><small class="admin-cell-note">Username: <%= employee.emp_username || '—' %></small></td>
+          <td data-label="Role"><%= employee.admin_role || '—' %></td>
+          <td data-label="Deleted"><%= employee.deleted_at ? new Date(employee.deleted_at).toLocaleString() : '—' %></td>
+        </tr>
+        <tr class="employee-history-row" id="<%= historyId %>" hidden><td colspan="4"><section class="employee-history-panel" aria-label="Account and role history for <%= employee.emp_first_name %> <%= employee.emp_last_name %>"><h3>Account, role, and Field access history</h3><div class="employee-history__body" aria-live="polite">Open to load this employee’s history.</div></section></td></tr>
+      <% }); %>
+    </tbody></table></div>
+  <% } %>
 </main></div><script src="/admin-workspace.js" defer></script><script src="/admin-employees.js" defer></script></body></html>

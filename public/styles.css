@@ -4522,6 +4522,17 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .field-report-table thead th,
 .stories-photos-table thead th { background: #f2f7f4; color: var(--sr-ink, #123c42); }
 .employee-table .employee-field-access-state + .employee-action-form .employee-action-button { border-radius: 6px; }
+.employee-create-form button.admin-button { border: 1px solid var(--sr-green, #236b51); border-radius: 6px; background: #fff; color: var(--sr-green-dark, #064b57); }
+.employee-create-form button.admin-button:hover { background: #f1f6f3; border-color: var(--sr-green-dark, #064b57); }
+.employee-view-tabs { margin-top: 1.25rem; }
+.employee-deleted-note { margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid var(--sr-line, #dce8e4); border-radius: 6px; background: #f2f7f4; color: var(--sr-muted, #52676a); }
+.inquiry-export-audit { margin-top: 1rem; padding: 1rem; border: 1px solid var(--sr-line, #dce8e4); border-radius: 8px; background: #fff; }
+.inquiry-export-audit h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+.inquiry-export-audit-table { table-layout: fixed; }
+.inquiry-export-audit-table th:nth-child(1) { width: 38%; }
+.inquiry-export-audit-table th:nth-child(2) { width: 42%; }
+.inquiry-export-audit-table th:nth-child(3) { width: 20%; }
+
 /* The impact snapshot uses exactly three metrics on desktop. */
 .facts-grid--impact-snapshot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 760px) {

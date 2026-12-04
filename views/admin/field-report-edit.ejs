@@ -7,6 +7,7 @@
   <title>Edit Field Record | Solomon Rise &amp; Care</title>
   <style>
     .field-header__inner { justify-content: space-between; }
+    .field-report-edit-nav-links { display: flex; align-items: center; gap: 1.25rem; }
     .field-header a { color: white; font-weight: 700; }
     .field-help { color: var(--muted); font-size: .9rem; margin-top: .35rem; }
     #site-map-panel { margin: .5rem 0 1rem; }
@@ -25,7 +26,11 @@
 </head>
 <body class="field-report-edit-page">
   <header class="field-header"><nav class="field-header__inner" aria-label="Admin field reports">
-    <a href="/admin/field-reports?status=<%= returnStatus %>">← Field reports</a><span>SR&amp;C · Admin</span>
+    <div class="field-report-edit-nav-links">
+      <a href="/admin/dashboard">← Admin dashboard</a>
+      <a href="/admin/field-reports?status=<%= returnStatus %>">Field reports</a>
+    </div>
+    <span>SR&amp;C · Admin</span>
   </nav></header>
   <main class="field-main">
     <% const payload = report.payload || {}; const consentRows = Array.isArray(payload.consents) ? payload.consents : [];
