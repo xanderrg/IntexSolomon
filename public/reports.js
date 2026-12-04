@@ -1,3 +1,5 @@
+// Opens published report previews and manages the embedded document when the dialog closes.
+
 (() => {
     const dialog = document.querySelector('#report-dialog');
     const frame = dialog?.querySelector('[data-report-frame]');

@@ -1,4 +1,4 @@
-
+<%# Lists editable pages and their revisions so staff can open a draft or inspect published content. %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,7 +13,7 @@
     <%- include('admin/side-nav.ejs', { activePage: 'page-editor', currentRole, currentEmployee, csrfToken }) %>
 
     <main id="main-content" class="admin-main" tabindex="-1">
-        <header class="admin-intro">
+        <%# Display the page title and instructions before the interactive content. %><header class="admin-intro">
             <h1>Website Pages</h1>
             <p>
                 Review published website content and manage
@@ -54,14 +54,14 @@
             <% if (pages.length) { %>
                 <div class="admin-table-wrap">
                     <table class="admin-table">
-                        <thead>
+                        <%# Define the column labels that give values in the table their meaning. %><thead>
                             <tr>
                                 <th scope="col">Page</th>
                                 <th scope="col">Published Version</th>
                                 <th scope="col">Actions</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <%# Render the table rows from the records passed in by the server. %><tbody>
                             <% pages.forEach(function(page) { %>
                                 <tr>
                                     <td><%= page.page_name %></td>

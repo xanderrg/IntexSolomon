@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Renders approved public impact data, pillar details, the map, and business information. %><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -32,6 +32,7 @@
         typeof content !== 'undefined' && content && typeof content[key] === 'string'
             ? content[key]
             : fallback; %>
+    <% const cmsAlt = (key, fallback = '') => cms(`${key}__alt_text`, '').trim() || fallback; %>
     <% const snapshotData = typeof impactSnapshot !== 'undefined' ? impactSnapshot : null; %>
     <% const snapshotYear = typeof impactCalendarYear !== 'undefined' && Number.isInteger(impactCalendarYear)
         ? impactCalendarYear
@@ -46,7 +47,7 @@
         <% const hasHeroPhoto = heroPhoto.length > 0; %>
         <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading"<% if (hasHeroPhoto || (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame)) { %> class="impact-hero--with-photo"<% } %>>
             <% if (hasHeroPhoto) { %>
-                <img class="impact-hero__photo" data-cms-field="impact.hero_image" src="<%= heroPhoto %>" alt="" fetchpriority="high">
+                <img class="impact-hero__photo" data-cms-field="impact.hero_image" src="<%= heroPhoto %>" alt="<%= cmsAlt('impact.hero_image') %>" fetchpriority="high">
             <% } else if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
                 <div class="impact-hero__photo cms-image-placeholder" data-cms-image-field="impact.hero_image">Choose a hero photo</div>
             <% } %>
@@ -54,7 +55,7 @@
             <p id="impact_intro_text" data-cms-field="impact.introduction"><%= cms('impact.introduction', 'Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.') %></p>
         </section>
 
-        <nav class="page-section-nav" aria-label="On this page">
+        <%# Provide links or actions for moving within this area of the app. %><nav class="page-section-nav" aria-label="On this page">
             <div class="page-section-nav__inner">
                 <a href="#headline_results_section" data-cms-field="impact.nav.snapshot"><%= cms('impact.nav.snapshot', 'Snapshot') %></a>
                 <a href="#impact_map_section" data-cms-field="impact.nav.map"><%= cms('impact.nav.map', 'Map') %></a>
@@ -100,7 +101,7 @@
                     <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--basic-human-needs"></span>Basic human needs</li>
                     <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--job-creation"></span>Job creation</li>
                 </ul>
-                <div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
+                <%# The Leaflet script fills this container from the country and approved impact location endpoints. %><div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
             </div>
         </section>
 
@@ -188,7 +189,7 @@
                             <div class="project-grid">
                                 <% pillar.cards.forEach((card) => { %>
                                     <article class="project-card">
-                                        <img data-cms-field="impact.projects.<%= card.key %>.image" src="<%= cms(`impact.projects.${card.key}.image`, card.photo) %>" alt="" loading="lazy" decoding="async">
+                                        <img data-cms-field="impact.projects.<%= card.key %>.image" src="<%= cms(`impact.projects.${card.key}.image`, card.photo) %>" alt="<%= cmsAlt(`impact.projects.${card.key}.image`) %>" loading="lazy" decoding="async">
                                         <h4 data-cms-field="impact.projects.<%= card.key %>.name"><%= cms(`impact.projects.${card.key}.name`, card.name) %></h4>
                                         <p data-cms-field="impact.projects.<%= card.key %>.summary"><%= cms(`impact.projects.${card.key}.summary`, card.summary) %></p>
                                     </article>

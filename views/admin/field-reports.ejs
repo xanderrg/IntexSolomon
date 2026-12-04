@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Shows report review queues and expandable report details including metrics and consent. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -11,20 +11,20 @@
 <div class="admin-workspace">
   <%- include('side-nav.ejs') %>
   <main class="admin-workspace__main" id="main-content">
-    <header class="admin-workspace__heading">
+    <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading">
       <h1>Field Reports</h1>
       <p>Review and update submitted field reports.</p>
     </header>
     <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
-    <nav class="field-report-tabs" aria-label="Filter field reports by status">
+    <%# Provide links or actions for moving within this area of the app. %><nav class="field-report-tabs" aria-label="Filter field reports by status">
       <% [['pending','Pending'],['approved','Approved'],['rejected','Rejected']].forEach(([key,label]) => { %>
         <a class="field-report-tab<%= activeStatus === key ? ' is-active' : '' %>" href="/admin/field-reports?status=<%= key %>"<%= activeStatus === key ? ' aria-current="page"' : '' %>><%= label %></a>
       <% }); %>
     </nav>
     <div class="admin-table-wrap field-report-table-wrap">
       <table class="admin-table admin-workspace-table field-report-table">
-        <thead><tr><th>Date</th><th>Work title</th><th>Pillar</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
-        <tbody>
+        <%# Define the column labels that give values in the table their meaning. %><thead><tr><th>Date</th><th>Work title</th><th>Pillar</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
+        <%# Render the table rows from the records passed in by the server. %><tbody>
         <% if (!reports.length) { %><tr><td colspan="<%= canReview ? 5 : 4 %>">No <%= activeStatus %> field reports.</td></tr><% } %>
         <% reports.forEach((item, index) => {
           const payload = item.payload || {};
@@ -44,7 +44,7 @@
             <% if (canReview) { %>
               <td class="field-report-actions">
                 <a class="field-report-edit-link" href="/admin/field-reports/<%= item.id %>/edit">Edit</a>
-                <form method="post" action="/admin/field-reports/<%= item.id %>/status" class="field-report-status-form">
+                <%# Send the enabled inputs to the route named by this form’s action. %><form method="post" action="/admin/field-reports/<%= item.id %>/status" class="field-report-status-form">
                   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <label class="visually-hidden" for="status-<%= index %>">Change status for <%= item.name %></label>
                   <select id="status-<%= index %>" name="status">
@@ -60,7 +60,7 @@
           <tr class="field-report-details-row" id="<%= detailId %>" hidden>
             <td colspan="<%= canReview ? 5 : 4 %>">
               <div class="field-report-form-preview">
-                <fieldset>
+                <%# Group the related controls under a single legend. %><fieldset>
                   <legend>Entry details</legend>
                   <dl class="field-report-values">
                     <div><dt>Date</dt><dd><%= dateLabel %></dd></div>
@@ -98,13 +98,16 @@
                     <div class="field-report-photo-grid">
                       <% photoIds.forEach((photoId, photoIndex) => { %>
                         <a href="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" target="_blank" rel="noopener">
-                          <img loading="lazy" src="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" alt="Field report photo <%= photoIndex + 1 %>">
+                          <img loading="lazy" src="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" alt="<%= item.photoAltTexts?.[String(photoId)] || 'user submitted image' %>">
                           <span>Photo <%= photoIndex + 1 %></span>
                         </a>
                       <% }); %>
                     </div>
                   <% } else { %><p>No photos submitted.</p><% } %>
                   <% if (payload.noPeople) { %><p>No identifiable people were reported in the photos or story.</p><% } %>
+                  <%# Show recorded exemptions alongside individual consent entries for the reviewer. %><% for (const content of payload.consentExemptContent || []) { %>
+                    <p><%= content === 'story' ? 'Story' : 'Photo ' + (photoIds.indexOf(content) + 1) %> · No identifiable people shown or named.</p>
+                  <% } %>
                   <% if (consentRows.length) { %>
                     <h3>Consent records</h3>
                     <dl class="field-report-values">

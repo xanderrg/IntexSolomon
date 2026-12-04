@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Collects the details required to create a project or business instance. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,11 +11,11 @@
   <div class="admin-workspace"><%- include('side-nav.ejs') %>
     <main class="admin-workspace__main project-form-main" id="main-content">
       <a href="/admin/project-catalog">← Projects &amp; businesses</a>
-      <header class="admin-workspace__heading"><p class="section-eyebrow"><%= kind === 'project' ? 'Project instance' : 'Business instance' %></p><h1>New <%= kind %></h1><p><%= kind === 'project' ? 'Add a specific project location under Education or Basic Human Needs.' : 'Add a business location under Job Creation.' %></p></header>
+      <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading"><p class="section-eyebrow"><%= kind === 'project' ? 'Project instance' : 'Business instance' %></p><h1>New <%= kind %></h1><p><%= kind === 'project' ? 'Add a specific project location under Education or Basic Human Needs.' : 'Add a business location under Job Creation.' %></p></header>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
-      <form id="instance-form" class="project-admin-form" method="post" action="/admin/project-catalog/new-<%= kind %>">
+      <%# Send the enabled inputs to the route named by this form’s action. %><form id="instance-form" class="project-admin-form" method="post" action="/admin/project-catalog/new-<%= kind %>">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <fieldset><legend>Entry details</legend>
+        <%# Group the related controls under a single legend. %><fieldset><legend>Entry details</legend>
           <label><%= kind === 'project' ? 'Project name' : 'Business name' %><input name="name" maxlength="100" required value="<%= values.name || '' %>"></label>
           <% if (kind === 'project') { %>
             <label>Project type<select name="project_type_id" required><option value="">Choose a type</option><% types.forEach(type => { %><option value="<%= type.value %>" <%= String(values.project_type_id || '') === String(type.value) ? 'selected' : '' %>><%= type.label %></option><% }); %></select></label>

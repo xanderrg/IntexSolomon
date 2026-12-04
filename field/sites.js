@@ -1,3 +1,5 @@
+// Field site catalog queries and write operations. Connects selectable sites and synced report revisions to the shared PostgreSQL schema.
+
 const { randomUUID } = require('node:crypto');
 const query = require('./query');
 const monitoredTransaction = require('./monitoredTransaction');
@@ -17,6 +19,7 @@ const siteDetails = `
   WHERE w.active
 `;
 
+// Load types and their configured metrics so the field form can adapt to the selected site.
 async function getTypes(db) {
   const { rows } = await query(db, `
     SELECT t.project_type_id::text AS id, t.project_type_name AS name, pi.pillar_name AS pillar,
@@ -33,6 +36,7 @@ async function getTypes(db) {
   return rows;
 }
 
+// Align the field catalog with the shared project and business records used by Admin.
 async function registerSites(db) {
   // Give each shared site a stable field-app ID without changing existing assignments.
   await query(db, `
@@ -62,6 +66,7 @@ async function registerSites(db) {
   `);
 }
 
+// Build the staff-specific setup response the browser stores for offline use.
 async function getSetup(db, staff, sessionUntil) {
   await registerSites(db);
   const [sites, types] = await Promise.all([
@@ -79,6 +84,7 @@ async function getSetup(db, staff, sessionUntil) {
     readyUntil: Date.now() + 45 * 86400_000 };
 }
 
+// Create the business and its field-work link together, reusing the same site on a retried request.
 async function createBusiness(db, staff, { id, name, projectType, lat, lon }) {
   return monitoredTransaction(db, async trx => {
     // Existing business IDs are entered manually. Serialize allocation with other inserts.
@@ -117,6 +123,7 @@ async function createBusiness(db, staff, { id, name, projectType, lat, lon }) {
   }, 'create_field_business');
 }
 
+// Use the site type and its pillar to register a project and its field-work link.
 async function createProject(db, staff, { id, name, description, projectType, lat, lon }) {
   return monitoredTransaction(db, async trx => {
     const types = () => trx.withSchema('public').table('project_type');
@@ -160,6 +167,7 @@ const legacyKeys = new Map([
   ['Employee Count', 'employees'], ['Monthly Revenue', 'revenue'],
 ]);
 
+// Associate the story, each photo, and the corresponding consent records with the shared report.
 async function saveFieldContent(trx, payload) {
   const photoIds = Array.isArray(payload.photos) ? payload.photos : [];
   const photos = photoIds.length ? (await query(trx, `
@@ -215,6 +223,7 @@ async function saveFieldContent(trx, payload) {
   }
 }
 
+// Write the reviewed revision into the shared field report table and update its related data.
 async function saveVisit(trx, site, payload, status) {
   const records = () => trx.withSchema('public').table('field_record');
   const existing = await records().where('field_record_id', payload.id).forUpdate().first();

@@ -1,3 +1,5 @@
+// Loads the Solomon Islands boundary and approved project or business locations into the public Leaflet map.
+
 import { createZoomableMap } from './fieldapp/map-zoom.js';
 
 let impactMap;

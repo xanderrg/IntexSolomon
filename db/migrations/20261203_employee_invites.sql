@@ -2,6 +2,7 @@
 -- and retain legacy account approval columns without requiring the old workflow.
 BEGIN;
 
+-- Adjust the existing public.employees schema for this migration.
 ALTER TABLE public.employees
     ADD COLUMN IF NOT EXISTS emp_email text;
 
@@ -15,6 +16,7 @@ SELECT setval(
     EXISTS (SELECT 1 FROM public.employees)
 );
 
+-- Add the employees_username_unique_idx index for the columns and conditions below.
 CREATE UNIQUE INDEX IF NOT EXISTS employees_username_unique_idx
     ON public.employees (lower(emp_username))
     WHERE emp_username IS NOT NULL;

@@ -1,3 +1,5 @@
+// Builds public page models from published content and approved field data, including the project and business results shown to visitors.
+
 const { getPhotoUrl } = require('./photo-gallery');
 const { impactPageFields } = require('./impact-page-fields');
 const {
@@ -12,6 +14,7 @@ const approvedReportMetrics = [
     'employee_count'
 ];
 
+// Retrieve approved field measurements used to build the public results.
 async function latestApprovedReports(db) {
     const reports = await db('field_record')
         .select('project_id', 'business_id', 'entry_date', ...approvedReportMetrics)
@@ -48,6 +51,7 @@ function formatProjectMetrics(report) {
     return metrics.length ? metrics.join(' · ') : null;
 }
 
+// Combine published project metadata and the latest approved results for display.
 async function getProjects(db, latestByProject) {
     const rows = await db('projects as p')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id')
@@ -80,6 +84,7 @@ async function getProjects(db, latestByProject) {
     }));
 }
 
+// Combine published business metadata with approved report values.
 async function getBusinesses(db, latestByBusiness) {
     const rows = await db('businesses as b')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
@@ -114,6 +119,7 @@ async function getBusinesses(db, latestByBusiness) {
     }));
 }
 
+// Use the Solomon Islands calendar when choosing the reporting year.
 function getSolomonCalendarYear(date = new Date()) {
     return Number(new Intl.DateTimeFormat('en', {
         timeZone: 'Pacific/Guadalcanal',
@@ -136,6 +142,7 @@ async function configuredMetric(db, projectTypeName, preferredNames) {
     return null;
 }
 
+// Aggregate the headline metrics for the public impact presentation.
 async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     const [employeeMetric, registrationMetric] = await Promise.all([
         configuredMetric(db, 'Business', ['Employee Count', 'People Impacted']),
@@ -202,6 +209,7 @@ async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     };
 }
 
+// Read published partner profiles for the public site.
 async function getCurrentPartners(db) {
     const rows = await db('partners')
         .where('is_published', true)
@@ -219,6 +227,7 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
+// Read the published CMS values for a page and return them to its template.
 async function getPageContent(db, pageName, revisionId = null, options = {}) {
     const rows = await db('pages as p')
         .join(
@@ -231,6 +240,7 @@ async function getPageContent(db, pageName, revisionId = null, options = {}) {
             'pr.revision_id',
             'pc.revision_id'
         )
+        .leftJoin('photo_library as photo', 'photo.photo_id', 'pc.photo_id')
         .where('p.page_name', pageName)
         .modify(query => {
             if (revisionId) query.where('pr.revision_id', revisionId);
@@ -240,13 +250,15 @@ async function getPageContent(db, pageName, revisionId = null, options = {}) {
             'pc.field_key',
             'pc.content_type',
             'pc.content_value',
-            'pc.photo_id'
+            'pc.photo_id',
+            'photo.alt_text as image_alt_text'
         );
 
     const content = {};
 
     await Promise.all(rows.map(async row => {
         if (row.content_type === 'image') {
+            content[`${row.field_key}__alt_text`] = row.image_alt_text || '';
             let resolvedPhotoUrl = null;
             if (row.photo_id) {
                 try {
@@ -277,12 +289,15 @@ function safeLegacyImageUrl(value) {
     }
 }
 
+// Assemble the CMS fields and data the homepage expects.
 async function getHomeContent(db, options = {}) {
     // Always retrieve published CMS content first.
     const content = await getPageContent(db, 'home', options.revisionId || null);
     if (!content['home.hero_image']) {
         try {
             content['home.hero_image'] = await getPhotoUrl(db, '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc');
+            const photo = await db('photo_library').where({ photo_id: '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc' }).first('alt_text');
+            content['home.hero_image__alt_text'] = photo?.alt_text || '';
         } catch (error) {
             console.error('Unable to load the homepage hero photo:', error.message);
         }
@@ -298,6 +313,7 @@ async function getHomeContent(db, options = {}) {
     return { content, currentPartners };
 }
 
+// Assemble the impact page’s project and business data.
 async function getImpactContent(db) {
     const [{ latestByProject, latestByBusiness }, impactSnapshot] = await Promise.all([
         latestApprovedReports(db),
@@ -326,6 +342,10 @@ async function getImpactPageContent(db, options = {}) {
     if (!content['impact.hero_image']) {
         try {
             content['impact.hero_image'] = await getPhotoUrl(db, process.env.IMPACT_HERO_PHOTO_ID);
+            const photo = process.env.IMPACT_HERO_PHOTO_ID
+                ? await db('photo_library').where({ photo_id: process.env.IMPACT_HERO_PHOTO_ID }).first('alt_text')
+                : null;
+            content['impact.hero_image__alt_text'] = photo?.alt_text || '';
         } catch (error) {
             console.error('Unable to load impact hero photo:', error.message);
         }
@@ -333,6 +353,7 @@ async function getImpactPageContent(db, options = {}) {
     return content;
 }
 
+// Read the published content used by Get Involved.
 async function getGetInvolvedPageContent(db, options = {}) {
     const content = await getPageContent(
         db,

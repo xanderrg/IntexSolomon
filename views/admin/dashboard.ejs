@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Displays workspace counts and operational information based on the staff member’s view of the system. %><!DOCTYPE html>
 <html lang="en"><head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/styles.css">
@@ -8,7 +8,7 @@
   <div class="admin-workspace admin-workspace--dashboard">
     <%- include('side-nav.ejs') %>
     <main class="admin-workspace__main" id="main-content">
-      <header class="admin-workspace__heading"><h1>Dashboard</h1><p>Welcome, <%= currentEmployee.emp_first_name %>. Here is what needs attention.</p></header>
+      <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading"><h1>Dashboard</h1><p>Welcome, <%= currentEmployee.emp_first_name %>. Here is what needs attention.</p></header>
       <% if (errors.length) { %><p class="admin-notice">Some counts are unavailable until the admin workspace migration is applied.</p><% } %>
       <section class="admin-count-grid" aria-label="Items needing attention">
         <a class="admin-count-card" href="/admin/field-reports"><span>Pending field reports</span><strong><%= counts.pendingReports %></strong></a>
@@ -49,7 +49,7 @@
             <h2 id="public-visitors-title">Public site visitors</h2>
             <p>Unique browser visits for the selected period; repeat browsers count once per day.</p>
           </div>
-          <form class="public-visitors__filter" method="get" action="/admin/dashboard">
+          <%# Send the enabled inputs to the route named by this form’s action. %><form class="public-visitors__filter" method="get" action="/admin/dashboard">
             <label for="visitor-period">Time period</label>
             <select id="visitor-period" name="visitorPeriod">
               <option value="today" <%= visitorPeriod === 'today' ? 'selected' : '' %>>Today</option>

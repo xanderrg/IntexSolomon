@@ -1,3 +1,5 @@
+// Coordinates the page editor form and live preview iframe so staff can edit drafts while seeing the public layout.
+
 document.addEventListener('DOMContentLoaded', () => {
     const frame = document.getElementById('cms-live-preview');
     const form = document.getElementById('cms-edit-form');
@@ -10,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const valueFor = fieldKey => [...form.querySelectorAll('[data-cms-value]')]
         .find(input => input.dataset.fieldKey === fieldKey);
 
+    // Receive edits from the preview frame and update the matching form controls.
     window.addEventListener('message', event => {
         if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
         const message = event.data;
@@ -25,12 +28,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Initialize the preview again after its document loads.
     frame.addEventListener('load', () => {
         form.querySelectorAll('[data-cms-value]').forEach(input => {
             send({ type: 'cms-field-value', fieldKey: input.dataset.fieldKey, value: input.value });
         });
     });
 
+    // Collect current editor values before the form posts the draft.
     form.addEventListener('submit', () => {
         const previewDocument = frame.contentDocument;
         if (!previewDocument) return;

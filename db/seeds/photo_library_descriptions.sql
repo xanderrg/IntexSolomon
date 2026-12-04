@@ -53,6 +53,7 @@ WITH requested_files (s3_file_key, alt_text) AS (
     WHERE existing.s3_file_key = requested_files.s3_file_key
     RETURNING existing.s3_file_key
 )
+-- Populate public.photo_library using the rows or query defined below.
 INSERT INTO public.photo_library (s3_file_key, alt_text)
 SELECT requested_files.s3_file_key, requested_files.alt_text
 FROM requested_files

@@ -3,6 +3,7 @@
 
 BEGIN;
 
+-- Adjust the existing employees schema for this migration.
 ALTER TABLE employees
     ADD COLUMN IF NOT EXISTS cognito_sub text;
 
@@ -12,15 +13,18 @@ ALTER TABLE project_type
     ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now(),
     ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+-- Define admin_session and its initial keys and constraints.
 CREATE TABLE IF NOT EXISTS admin_session (
     sid text PRIMARY KEY,
     data jsonb NOT NULL,
     expires_at timestamptz NOT NULL
 );
 
+-- Add the admin_session_expiry_idx index for the columns and conditions below.
 CREATE INDEX IF NOT EXISTS admin_session_expiry_idx
     ON admin_session(expires_at);
 
+-- Add the employees_cognito_sub_unique_idx index for the columns and conditions below.
 CREATE UNIQUE INDEX IF NOT EXISTS employees_cognito_sub_unique_idx
     ON employees(cognito_sub)
     WHERE cognito_sub IS NOT NULL;
