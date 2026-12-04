@@ -73,7 +73,7 @@ function currentPosition() {
   });
 }
 
-export function attachSitePicker({ profile, record, controls, works, locked, onNewSite,
+export function attachSitePicker({ profile, record, controls, works, locked, onNewSite, onReportLocationChange = () => {},
   allowCreate = true, editableLocation = false, latInput, lonInput }) {
   const type = controls.projectType;
   const selection = controls.workId;
@@ -165,6 +165,21 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     }
   }
 
+  function setReportLocation(point, status) {
+    record.lat = Number(point[0]);
+    record.lon = ((Number(point[1]) + 180) % 360 + 360) % 360 - 180;
+    position = [record.lat, record.lon];
+    $('#gps-status').textContent = status;
+    if (!locationDot) locationDot = L.circleMarker(position, {
+      radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
+    }).addTo(map).bindTooltip('Report location');
+    else {
+      locationDot.setLatLng(position);
+      locationDot.bindTooltip('Report location');
+    }
+    onReportLocationChange();
+  }
+
   function draw() {
     if (!map) return;
     pins.clearLayers();
@@ -178,6 +193,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       pin.on('click', () => {
         selection.value = site.id;
         selection.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!editableLocation && (!editor || editor.hidden) && !saving) {
+          setReportLocation([site.lat, site.lon], 'Location set to ' + site.name + '.');
+        }
       });
       if (site.id === selection.value) {
         pin.setZIndexOffset(1000);
@@ -248,15 +266,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         }
         else if (!saving) {
           if (!inSolomonIslands) { $('#gps-status').textContent = 'Choose a report location in Solomon Islands.'; return; }
-          record.lat = event.latlng.lat;
-          record.lon = ((event.latlng.lng + 180) % 360 + 360) % 360 - 180;
-          position = [record.lat, record.lon];
-          $('#gps-status').textContent = 'Location set on the map.';
-          if (!locationDot) locationDot = L.circleMarker([record.lat, record.lon], {
-            radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
-          }).addTo(map).bindTooltip('Report location');
-          else locationDot.setLatLng([record.lat, record.lon]);
-          if (params.has('draft')) saveDraft();
+          setReportLocation([event.latlng.lat, event.latlng.lng], 'Location set on the map.');
         }
       });
       if ((editableLocation || (editor && !editor.hidden)) && lat.value && lon.value) {

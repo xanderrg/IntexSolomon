@@ -360,6 +360,7 @@ async function initializeForm() {
       profile = { ...profile, works: [...profile.works.filter(work => work.id !== site.id), site] };
       await putProfile(profile);
     },
+    onReportLocationChange: saveDraft,
   }) : () => {};
   if (!configured) {
     for (const [kind, label] of [['project', 'Projects'], ['business', 'Businesses']]) {
