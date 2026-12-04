@@ -2288,6 +2288,7 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
                 'p.published_revision_id',
                 'pr.revision_id'
             )
+            .whereRaw("LOWER(TRIM(p.page_name)) <> 'admin/tables'")
             .whereNotIn('p.page_name', Object.values(REPORT_TYPES).map(({ pageName }) => pageName))
             .select(
                 'p.page_id',
