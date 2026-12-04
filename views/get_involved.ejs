@@ -228,21 +228,32 @@
                         <% } %>
                         <div id="university_opportunity_track" class="university-opportunity-track<%= universityProjects.length === 1 ? ' university-opportunity-track--single' : '' %>" role="region" aria-label="Published university project opportunities"<% if (universityProjects.length > 1) { %> tabindex="0"<% } %>>
                             <% universityProjects.forEach(function(project, index) { %>
+                                <% const fullDescription = String(project.univ_project_desc || '').trim(); %>
+                                <% const needsMoreDetails = fullDescription.length > 220; %>
+                                <% const excerptEnd = needsMoreDetails ? fullDescription.slice(0, 220).replace(/\s+\S*$/, '') : fullDescription; %>
                                 <div class="university-opportunity-slide" role="group" aria-roledescription="slide" aria-labelledby="university_opportunity_title_<%= index %>">
                                 <article class="university-opportunity-card">
                                     <p class="content-tag"><%= project.univ_project_pillar %></p>
                                     <h4 id="university_opportunity_title_<%= index %>"><%= project.univ_project_title %></h4>
-                                    <p><%= project.univ_project_desc %></p>
-                                    <button
-                                        class="button university-opportunity-card__button"
-                                        type="button"
-                                        data-apply-project
-                                        data-project-id="<%= project.univ_project_id %>"
-                                        data-project-title="<%= project.univ_project_title %>"
-                                        data-project-pillar="<%= project.univ_project_pillar %>"
-                                        data-project-description="<%= project.univ_project_desc %>">
-                                        Submit a proposal
-                                    </button>
+                                    <p class="university-opportunity-card__summary"><%= needsMoreDetails ? `${excerptEnd}…` : fullDescription %></p>
+                                    <% if (needsMoreDetails) { %>
+                                        <p class="university-opportunity-card__details" id="university_opportunity_details_<%= index %>" hidden><%= fullDescription %></p>
+                                    <% } %>
+                                    <div class="university-opportunity-card__actions">
+                                        <% if (needsMoreDetails) { %>
+                                            <button class="button university-opportunity-card__expand" type="button" data-expand-opportunity aria-expanded="false" aria-controls="university_opportunity_details_<%= index %>">More details</button>
+                                        <% } %>
+                                        <button
+                                            class="button university-opportunity-card__button"
+                                            type="button"
+                                            data-apply-project
+                                            data-project-id="<%= project.univ_project_id %>"
+                                            data-project-title="<%= project.univ_project_title %>"
+                                            data-project-pillar="<%= project.univ_project_pillar %>"
+                                            data-project-description="<%= fullDescription %>">
+                                            Submit a proposal
+                                        </button>
+                                    </div>
                                 </article>
                                 </div>
                             <% }); %>

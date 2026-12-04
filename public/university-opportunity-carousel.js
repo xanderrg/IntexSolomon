@@ -10,6 +10,25 @@
     const nextButton = document.querySelector('[data-opportunity-next]');
     const status = document.getElementById('university_opportunity_status');
 
+    track.addEventListener('click', event => {
+        const button = event.target instanceof Element
+            ? event.target.closest('[data-expand-opportunity]')
+            : null;
+        if (!button) return;
+
+        const card = button.closest('.university-opportunity-card');
+        const details = document.getElementById(button.getAttribute('aria-controls'));
+        if (!card || !details) return;
+        const summary = card.querySelector('.university-opportunity-card__summary');
+
+        const expanded = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(expanded));
+        button.textContent = expanded ? 'Less details' : 'More details';
+        details.hidden = !expanded;
+        if (summary) summary.hidden = expanded;
+        card.classList.toggle('is-expanded', expanded);
+    });
+
     if (slides.length < 2 || !controls || !previousButton || !nextButton) return;
 
     let currentIndex = 0;

@@ -4590,16 +4590,20 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
     justify-content: center;
 }
 #university_projects_section .university-opportunity-track--single .university-opportunity-slide {
-    flex: 0 0 min(100%, 640px);
+    flex: 0 0 min(100%, 360px);
 }
 #university_projects_section .university-opportunity-card {
     box-sizing: border-box;
-    min-height: clamp(400px, 28vw, 610px);
+    display: flex;
+    flex-direction: column;
+    height: 448px;
+    min-height: 448px;
     max-width: none;
+    overflow: hidden;
     padding: clamp(24px, 2vw, 38px);
 }
 #university_projects_section .university-opportunity-track--single .university-opportunity-card {
-    max-width: 640px;
+    max-width: 360px;
     width: 100%;
 }
 #university_projects_section .university-opportunity-card .content-tag {
@@ -4612,21 +4616,64 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 }
 #university_projects_section .university-opportunity-card h4 {
     font-size: clamp(1.35rem, 1.7vw, 2rem);
-    margin: 0 0 18px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-height: 2.6em;
+    overflow: hidden;
+    margin: 0 0 14px;
 }
 #university_projects_section .university-opportunity-card > p:not(.content-tag) {
-    font-size: clamp(1.05rem, 1.25vw, 1.45rem);
-    line-height: 1.75;
-    margin-bottom: 24px;
+    font-size: clamp(1rem, 1.1vw, 1.15rem);
+    line-height: 1.55;
+    margin: 0 0 18px;
+}
+#university_projects_section .university-opportunity-card__summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+}
+#university_projects_section .university-opportunity-card__summary[hidden],
+#university_projects_section .university-opportunity-card__details[hidden] {
+    display: none;
+}
+#university_projects_section .university-opportunity-card__details {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+#university_projects_section .university-opportunity-card__actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: auto;
+}
+#university_projects_section .university-opportunity-card__expand {
+    background: transparent;
+    border: 1px solid var(--sr-ink);
+    border-radius: 999px;
+    color: var(--sr-ink);
+    min-height: 52px;
+    padding: 12px 20px;
+}
+#university_projects_section .university-opportunity-card.is-expanded {
+    height: auto;
+    min-height: 448px;
+    overflow: visible;
+}
+#university_projects_section .university-opportunity-card.is-expanded h4 {
+    display: block;
+    overflow: visible;
 }
 #university_projects_section .university-opportunity-card__button {
-    align-self: flex-start;
+    align-self: auto;
     background: #eee;
     border-radius: 999px;
     color: #111;
-    margin-top: auto;
-    min-height: 64px;
-    padding: 16px 32px;
+    margin-top: 0;
+    min-height: 52px;
+    padding: 12px 24px;
 }
 @media (min-width: 1400px) {
     #university_projects_section .university-opportunity-slide { flex-basis: calc((100% - 32px) / 3); }
@@ -4634,6 +4681,8 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 @media (max-width: 1100px) {
     #university_projects_section .university-opportunity-slide { flex-basis: 100%; }
     #university_projects_section .university-opportunity-card { max-width: 640px; min-height: 420px; }
+    #university_projects_section .university-opportunity-track--single .university-opportunity-slide { flex-basis: min(100%, 640px); }
+    #university_projects_section .university-opportunity-track--single .university-opportunity-card { max-width: 640px; }
 }
 @media (max-width: 620px) {
     #university_projects_section .university-project-panel { padding: 18px; }
@@ -4647,7 +4696,8 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
     #university_projects_section .university-opportunity-track { gap: 12px; padding: 6px 4px 10px; }
     #university_projects_section .university-opportunity-slide { flex: 0 0 100%; }
     #university_projects_section .university-opportunity-card {
-        min-height: 0;
+        height: 448px;
+        min-height: 448px;
         padding: 24px;
     }
     #university_projects_section .university-opportunity-card .content-tag { margin-bottom: 16px; }
@@ -4659,6 +4709,9 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
     #university_projects_section .university-opportunity-card__button {
         min-height: 52px;
         padding: 12px 24px;
+    }
+    #university_projects_section .university-opportunity-card.is-expanded {
+        height: auto;
     }
 }
 
