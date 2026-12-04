@@ -802,6 +802,20 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
           OR ($1 = 'approved' AND v.status = 'approved' AND r.current_revision = v.id)
           OR ($1 = 'rejected' AND v.status = 'rejected' AND r.current_revision = v.id))
         ORDER BY v.submitted_at DESC LIMIT 200`, [activeStatus]);
+      const revisionIds = rows.map(row => row.id);
+      const photoRows = revisionIds.length
+        ? (await queryField(db, `SELECT p.revision_id::text AS revision_id, p.id::text AS photo_id,
+            NULLIF(TRIM(library.alt_text), '') AS alt_text
+            FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+            WHERE p.revision_id = ANY($1::uuid[])`, [revisionIds])).rows
+        : [];
+      const photoAltByReport = new Map();
+      for (const photo of photoRows) {
+        const key = String(photo.revision_id);
+        if (!photoAltByReport.has(key)) photoAltByReport.set(key, {});
+        photoAltByReport.get(key)[String(photo.photo_id)] = photo.alt_text || 'user submitted image';
+      }
+      for (const row of rows) row.photoAltTexts = photoAltByReport.get(String(row.id)) || {};
       const types = await getTypes(db);
       const metricNames = Object.fromEntries(types.flatMap(type => type.metrics.map(metric => [metric.id, metric.name])));
       return render(res, 'admin/field-reports.ejs', { ...base(req, 'field-reports'),
@@ -847,8 +861,9 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
           (report.status !== 'conflict' && report.current_revision !== report.id)) return res.sendStatus(404);
       const photoIds = Array.isArray(report.payload?.photos) ? report.payload.photos : [];
       const photos = photoIds.length
-        ? (await queryField(db, `SELECT id::text AS id FROM field_app.photo
-            WHERE revision_id = $1 AND id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], id)`,
+        ? (await queryField(db, `SELECT p.id::text AS id, COALESCE(NULLIF(TRIM(library.alt_text), ''), 'user submitted image') AS alt_text
+            FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+            WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], p.id)`,
             [report.id, photoIds])).rows
         : [];
       const types = await getTypes(db);
@@ -1162,7 +1177,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         .leftJoin('businesses as ab', 'ab.business_id', 'aw.business_id')
         .leftJoin('pillars as content_pillar', 'content_pillar.pillar_id', db.raw('COALESCE(ap.pillar_id, ab.pillar_id)'))
         .whereRaw("(? = 'All pillars' OR COALESCE(content_pillar.pillar_name, aw.pillar) = ?)", [activePillar, activePillar])
-        .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+        .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', db.raw("NULLIF(TRIM(pl.alt_text), '') AS alt_text"),
           db.raw('COALESCE(review.approval_status, fc.approval_status) AS approval_status'),
           db.raw('COALESCE(review.reviewed_at, fc.approved_at) AS approved_at'),
           'aw.name as work_title', 'current_revision.submitted_at',
@@ -1171,7 +1186,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         .min({ consent_granted_at: 'cc.granted_at' })
         .select(db.raw("string_agg(DISTINCT concat_ws(' ', cc.subject_first, cc.subject_last), ', ') AS consent_people"))
         .select(db.raw("string_agg(DISTINCT cc.granted_by, ', ') AS consent_grantors"))
-        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'pl.alt_text',
           'review.approval_status', 'fc.approval_status', 'review.reviewed_at', 'fc.approved_at',
           'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision', 'current_revision.submitted_at');
       const staged = await queryField(db, `SELECT v.id::text AS revision_id, v.record_id::text AS field_record_id,
@@ -1188,13 +1203,14 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         const payload = report.payload || {};
         const photos = Array.isArray(payload.photos) ? payload.photos : [];
         const photoRows = photos.length ? (await queryField(db, `SELECT p.id::text AS content_id,
-            p.photo_library_id AS photo_id, library.s3_file_key
+            p.photo_library_id AS photo_id, library.s3_file_key, library.alt_text
           FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
           WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[])`, [report.revision_id, photos])).rows : [];
         const content = [
           ...(typeof payload.story === 'string' && payload.story.trim() && payload.storyContentId
             ? [{ content_id: payload.storyContentId, story_text: payload.story, photo_id: null, s3_file_key: null }] : []),
-          ...photoRows.map(photo => ({ ...photo, photo_id: photo.photo_id || photo.content_id, story_text: null })),
+          ...photoRows.map(photo => ({ ...photo, photo_id: photo.photo_id || photo.content_id,
+            alt_text: photo.alt_text || 'user submitted image', story_text: null })),
         ];
         for (const item of content) {
           if (materializedIds.has(String(item.content_id))) continue;

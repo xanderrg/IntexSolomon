@@ -231,6 +231,7 @@ async function getPageContent(db, pageName, revisionId = null, options = {}) {
             'pr.revision_id',
             'pc.revision_id'
         )
+        .leftJoin('photo_library as photo', 'photo.photo_id', 'pc.photo_id')
         .where('p.page_name', pageName)
         .modify(query => {
             if (revisionId) query.where('pr.revision_id', revisionId);
@@ -240,13 +241,15 @@ async function getPageContent(db, pageName, revisionId = null, options = {}) {
             'pc.field_key',
             'pc.content_type',
             'pc.content_value',
-            'pc.photo_id'
+            'pc.photo_id',
+            'photo.alt_text as image_alt_text'
         );
 
     const content = {};
 
     await Promise.all(rows.map(async row => {
         if (row.content_type === 'image') {
+            content[`${row.field_key}__alt_text`] = row.image_alt_text || '';
             let resolvedPhotoUrl = null;
             if (row.photo_id) {
                 try {
@@ -283,6 +286,8 @@ async function getHomeContent(db, options = {}) {
     if (!content['home.hero_image']) {
         try {
             content['home.hero_image'] = await getPhotoUrl(db, '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc');
+            const photo = await db('photo_library').where({ photo_id: '1c8a90a2-8a18-49b7-97ba-f7e3b48082dc' }).first('alt_text');
+            content['home.hero_image__alt_text'] = photo?.alt_text || '';
         } catch (error) {
             console.error('Unable to load the homepage hero photo:', error.message);
         }
@@ -326,6 +331,10 @@ async function getImpactPageContent(db, options = {}) {
     if (!content['impact.hero_image']) {
         try {
             content['impact.hero_image'] = await getPhotoUrl(db, process.env.IMPACT_HERO_PHOTO_ID);
+            const photo = process.env.IMPACT_HERO_PHOTO_ID
+                ? await db('photo_library').where({ photo_id: process.env.IMPACT_HERO_PHOTO_ID }).first('alt_text')
+                : null;
+            content['impact.hero_image__alt_text'] = photo?.alt_text || '';
         } catch (error) {
             console.error('Unable to load impact hero photo:', error.message);
         }

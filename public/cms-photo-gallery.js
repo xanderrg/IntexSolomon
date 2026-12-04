@@ -61,11 +61,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const photoId = button.dataset.photoId;
             const photoUrl = button.dataset.photoUrl;
+            const photoAlt = button.dataset.photoAlt || 'user submitted image';
 
             activeInput.value = photoId;
 
             if (activePreview && photoUrl) {
                 activePreview.src = photoUrl;
+                activePreview.alt = photoAlt;
                 activePreview.hidden = false;
             } else if (activePreview) {
                 // Keep the selected library ID even when this browser cannot
@@ -80,7 +82,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 previewFrame.contentWindow.postMessage({
                     type: 'cms-image-value',
                     fieldKey,
-                    value: photoUrl
+                    value: photoUrl,
+                    altText: photoAlt
                 }, window.location.origin);
             }
 

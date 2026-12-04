@@ -83,18 +83,27 @@ async function getPublishedPageImageUrl(database, { pageName, fieldKey, fallback
     const publishedField = await database('pages as p')
         .join('page_revision as pr', 'p.published_revision_id', 'pr.revision_id')
         .join('page_content as pc', 'pr.revision_id', 'pc.revision_id')
+        .leftJoin('photo_library as photo', 'photo.photo_id', 'pc.photo_id')
         .where('p.page_name', pageName)
         .where('pr.status', 'published')
         .where('pc.field_key', fieldKey)
-        .first('pc.photo_id', 'pc.content_value');
+        .first('pc.photo_id', 'pc.content_value', 'photo.alt_text');
 
     if (publishedField?.photo_id) {
-        return getPhotoUrl(database, publishedField.photo_id, { bucket });
+        return {
+            url: await getPhotoUrl(database, publishedField.photo_id, { bucket }),
+            altText: publishedField.alt_text || ''
+        };
     }
-    if (publishedField?.content_value) return publishedField.content_value;
+    if (publishedField?.content_value) return { url: publishedField.content_value, altText: '' };
 
     const fallbackPhotoId = await findPhotoIdForS3Key(database, fallbackS3Key);
-    return fallbackPhotoId ? getPhotoUrl(database, fallbackPhotoId, { bucket }) : null;
+    if (!fallbackPhotoId) return null;
+    const [url, photo] = await Promise.all([
+        getPhotoUrl(database, fallbackPhotoId, { bucket }),
+        database('photo_library').where({ photo_id: fallbackPhotoId }).first('alt_text')
+    ]);
+    return { url, altText: photo?.alt_text || '' };
 }
 
 async function getGetInvolvedRenderData(database, revisionId = null) {
@@ -116,12 +125,14 @@ async function getGetInvolvedRenderData(database, revisionId = null) {
     await Promise.all(imageFields.map(async ({ fieldKey, fallbackS3Key }) => {
         if (content[fieldKey]) return;
         try {
-            content[fieldKey] = await getPublishedPageImageUrl(database, {
+            const image = await getPublishedPageImageUrl(database, {
                 pageName: 'get_involved',
                 fieldKey,
                 fallbackS3Key,
                 bucket: GET_INVOLVED_HERO_S3_BUCKET
-            }) || '';
+            });
+            content[fieldKey] = image?.url || '';
+            content[`${fieldKey}__alt_text`] = image?.altText || '';
         } catch (error) {
             console.error(`Unable to load Get Involved image ${fieldKey}:`, error.message);
             content[fieldKey] = '';
@@ -2445,6 +2456,10 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
         for (const field of fields) {
             if (field.content_type === 'image' && field.photo_id) {
                 try {
+                    const storedPhoto = await db('photo_library')
+                        .where({ photo_id: field.photo_id })
+                        .first('alt_text');
+                    field.altText = storedPhoto?.alt_text || '';
                     field.previewUrl = await getPhotoUrl(db, field.photo_id, {
                         ...(field.field_key === HOME_LOGO_FIELD_KEY
                             ? { allowSvg: true, bucket: HOME_LOGO_S3_BUCKET }
@@ -2483,12 +2498,13 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 if (gallery.some(photo => String(photo.photoId) === String(field.photo_id))) continue;
                 const storedPhoto = await db('photo_library')
                     .where({ photo_id: field.photo_id })
-                    .first('s3_file_key');
+                    .first('s3_file_key', 'alt_text');
                 gallery.push({
                     photoId: field.photo_id,
                     fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
                     fileType: photoFileType(storedPhoto?.s3_file_key),
                     folderPath: s3FolderPath(storedPhoto?.s3_file_key),
+                    altText: storedPhoto?.alt_text || '',
                     previewUrl: field.previewUrl || null,
                     selectable: isSelectablePhotoKey(storedPhoto?.s3_file_key)
                 });
@@ -2503,12 +2519,13 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
         )) {
             const storedLogo = await db('photo_library')
                 .where({ photo_id: logoField.photo_id })
-                .first('s3_file_key');
+                .first('s3_file_key', 'alt_text');
             gallery.push({
                 photoId: logoField.photo_id,
                 fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
                 fileType: photoFileType(storedLogo?.s3_file_key),
                 folderPath: s3FolderPath(storedLogo?.s3_file_key),
+                altText: storedLogo?.alt_text || '',
                 previewUrl: logoField.previewUrl || null,
                 selectable: isSelectablePhotoKey(storedLogo?.s3_file_key)
             });

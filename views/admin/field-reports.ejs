@@ -98,7 +98,7 @@
                     <div class="field-report-photo-grid">
                       <% photoIds.forEach((photoId, photoIndex) => { %>
                         <a href="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" target="_blank" rel="noopener">
-                          <img loading="lazy" src="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" alt="Field report photo <%= photoIndex + 1 %>">
+                          <img loading="lazy" src="/admin/field-reports/<%= item.id %>/photos/<%= photoId %>" alt="<%= item.photoAltTexts?.[String(photoId)] || 'user submitted image' %>">
                           <span>Photo <%= photoIndex + 1 %></span>
                         </a>
                       <% }); %>

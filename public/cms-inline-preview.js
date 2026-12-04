@@ -126,6 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
             fieldTargets.forEach(target => {
                 if (target instanceof HTMLImageElement) {
                     target.src = message.value;
+                    if (typeof message.altText === 'string') target.alt = message.altText;
                 } else if (target.dataset.cmsImageField) {
                     target.style.backgroundImage = `url("${message.value.replace(/["\\]/g, '')}")`;
                     target.textContent = '';

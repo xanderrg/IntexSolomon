@@ -62,7 +62,7 @@
                     <fieldset>
                       <legend><%= item.photo_id ? 'Photo' : 'Story' %></legend>
                       <% if (item.story_text) { %><div class="field-report-text-block"><strong>Story</strong><p><%= item.story_text %></p></div><% } %>
-                      <% if (item.photo_id) { %><img class="stories-photos-preview" src="/admin/stories-photos/<%= item.content_id %>/photo" alt="Photo attached to <%= item.work_title || 'field report' %>"><% } %>
+                      <% if (item.photo_id) { %><img class="stories-photos-preview" src="/admin/stories-photos/<%= item.content_id %>/photo" alt="<%= item.alt_text || 'user submitted image' %>"><% } %>
                       <% if (!item.story_text && !item.photo_id) { %><p>No story text or photo is attached.</p><% } %>
                       <% if (item.s3_file_key && !item.photo_id) { %><p class="admin-cell-note">Photo storage reference is present, but this record is not linked to a gallery photo.</p><% } %>
                       <% if (item.approved_at) { %><p class="field-help">Approved <%= new Date(item.approved_at).toLocaleDateString() %></p><% } %>

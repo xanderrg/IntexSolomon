@@ -28,6 +28,7 @@
     <% } %>
 
     <% const cms = (key, fallback = '') => typeof content !== 'undefined' && content && typeof content[key] === 'string' ? content[key] : fallback; %>
+    <% const cmsAlt = (key, fallback = '') => cms(`${key}__alt_text`, '').trim() || fallback; %>
 
     <main id="main-content" class="get-involved-main" tabindex="-1">
         <% const heroPhoto = cms('get_involved.hero_image') || (typeof heroPhotoUrl === 'string' ? heroPhotoUrl : ''); %>
@@ -38,7 +39,7 @@
         <% const hasHeroPhoto = heroPhoto.length > 0; %>
         <section id="get_involved_hero_section" aria-labelledby="get_involved_main_heading"<% if (hasHeroPhoto || (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame)) { %> class="impact-hero--with-photo"<% } %>>
             <% if (hasHeroPhoto) { %>
-                <img class="impact-hero__photo" data-cms-field="get_involved.hero_image" src="<%= heroPhoto %>" alt="" fetchpriority="high">
+                <img class="impact-hero__photo" data-cms-field="get_involved.hero_image" src="<%= heroPhoto %>" alt="<%= cmsAlt('get_involved.hero_image') %>" fetchpriority="high">
             <% } else if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
                 <div class="impact-hero__photo cms-image-placeholder" data-cms-image-field="get_involved.hero_image">Choose a hero photo</div>
             <% } %>
@@ -72,7 +73,7 @@
                 <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="giving_option_heading">
                 <article id="giving_option" class="involvement-card">
                     <!-- The Home Construction photo is resolved from photo_library and served from S3. -->
-                    <img class="involvement-card__image" data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="Home construction work supported by SR&amp;C" loading="lazy" decoding="async">
+                    <img class="involvement-card__image" data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.giving.image', 'Home construction work supported by SR&C') %>" loading="lazy" decoding="async">
                     <h3 id="giving_option_heading" class="dynamic-data" data-cms-field="get_involved.options.giving.heading"><%= cms("get_involved.options.giving.heading", "Give or provide support") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.giving.summary"><%= cms("get_involved.options.giving.summary", "Support work in education, essential needs, and local job creation.") %></p>
                     <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="giving_option_dialog">
@@ -81,7 +82,7 @@
                     <dialog id="giving_option_dialog" class="involvement-dialog" aria-labelledby="giving_option_dialog_heading">
                         <div class="involvement-dialog__content">
                             <div class="involvement-dialog__image-wrap">
-                                <img data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="Home construction work supported by SR&amp;C" loading="lazy" decoding="async">
+                                <img data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.giving.image', 'Home construction work supported by SR&C') %>" loading="lazy" decoding="async">
                                 <button class="involvement-dialog__close" type="button" data-involvement-dialog-close aria-label="Close giving details">×</button>
                             </div>
                             <div class="involvement-dialog__body">
@@ -97,7 +98,7 @@
                 <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="partnership_option_heading">
                 <article id="partnership_option" class="involvement-card">
                     <!-- The IMG_3438 photo is resolved from photo_library and served from S3. -->
-                    <img class="involvement-card__image" data-cms-field="get_involved.options.partnership.image" src="<%= cms("get_involved.options.partnership.image", '') || partnershipPhoto || "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85" %>" alt="Community project supported by SR&amp;C" loading="lazy" decoding="async">
+                    <img class="involvement-card__image" data-cms-field="get_involved.options.partnership.image" src="<%= cms("get_involved.options.partnership.image", '') || partnershipPhoto || "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.partnership.image', 'Community project supported by SR&C') %>" loading="lazy" decoding="async">
                     <h3 id="partnership_option_heading" class="dynamic-data" data-cms-field="get_involved.options.partnership.heading"><%= cms("get_involved.options.partnership.heading", "Explore a partnership") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.partnership.summary"><%= cms("get_involved.options.partnership.summary", "Partner with SR&amp;C to support community priorities.") %></p>
                     <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="partnership_option_dialog">
@@ -106,7 +107,7 @@
                     <dialog id="partnership_option_dialog" class="involvement-dialog" aria-labelledby="partnership_option_dialog_heading">
                         <div class="involvement-dialog__content">
                             <div class="involvement-dialog__image-wrap">
-                                <img data-cms-field="get_involved.options.partnership.image" src="<%= cms("get_involved.options.partnership.image", '') || partnershipPhoto || "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85" %>" alt="Community project supported by SR&amp;C" loading="lazy" decoding="async">
+                                <img data-cms-field="get_involved.options.partnership.image" src="<%= cms("get_involved.options.partnership.image", '') || partnershipPhoto || "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.partnership.image', 'Community project supported by SR&C') %>" loading="lazy" decoding="async">
                                 <button class="involvement-dialog__close" type="button" data-involvement-dialog-close aria-label="Close partnership details">×</button>
                             </div>
                             <div class="involvement-dialog__body">
@@ -122,7 +123,7 @@
                 <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="expertise_option_heading">
                 <article id="expertise_option" class="involvement-card">
                     <!-- The small business class photo is resolved from photo_library and served from S3. -->
-                    <img class="involvement-card__image" data-cms-field="get_involved.options.expertise.image" src="<%= cms("get_involved.options.expertise.image", '') || skillsPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Participants taking part in a small business class" loading="lazy" decoding="async">
+                    <img class="involvement-card__image" data-cms-field="get_involved.options.expertise.image" src="<%= cms("get_involved.options.expertise.image", '') || skillsPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.expertise.image', 'Participants taking part in a small business class') %>" loading="lazy" decoding="async">
                     <h3 id="expertise_option_heading" class="dynamic-data" data-cms-field="get_involved.options.expertise.heading"><%= cms("get_involved.options.expertise.heading", "Share your skills") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.expertise.summary"><%= cms("get_involved.options.expertise.summary", "Offer relevant experience, mentoring, or professional expertise.") %></p>
                     <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="expertise_option_dialog">
@@ -131,7 +132,7 @@
                     <dialog id="expertise_option_dialog" class="involvement-dialog" aria-labelledby="expertise_option_dialog_heading">
                         <div class="involvement-dialog__content">
                             <div class="involvement-dialog__image-wrap">
-                                <img data-cms-field="get_involved.options.expertise.image" src="<%= cms("get_involved.options.expertise.image", '') || skillsPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Participants taking part in a small business class" loading="lazy" decoding="async">
+                                <img data-cms-field="get_involved.options.expertise.image" src="<%= cms("get_involved.options.expertise.image", '') || skillsPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.expertise.image', 'Participants taking part in a small business class') %>" loading="lazy" decoding="async">
                                 <button class="involvement-dialog__close" type="button" data-involvement-dialog-close aria-label="Close sharing skills details">×</button>
                             </div>
                             <div class="involvement-dialog__body">
@@ -147,7 +148,7 @@
                 <div class="involvement-carousel__slide" role="group" aria-roledescription="slide" aria-labelledby="university_option_heading">
                 <article id="university_option" class="involvement-card">
                     <!-- Education - 2 is the default image; editors can replace it from the photo library. -->
-                    <img class="involvement-card__image" data-cms-field="get_involved.options.university.image" src="<%= cms("get_involved.options.university.image", '') || universityPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Education activity for university project opportunities" loading="lazy" decoding="async">
+                    <img class="involvement-card__image" data-cms-field="get_involved.options.university.image" src="<%= cms("get_involved.options.university.image", '') || universityPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.university.image', 'Education activity for university project opportunities') %>" loading="lazy" decoding="async">
                     <h3 id="university_option_heading" class="dynamic-data" data-cms-field="get_involved.options.university.heading"><%= cms("get_involved.options.university.heading", "University student projects") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.university.summary"><%= cms("get_involved.options.university.summary", "Explore projects aligned with community needs and student skills.") %></p>
                     <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="university_option_dialog">
@@ -156,7 +157,7 @@
                     <dialog id="university_option_dialog" class="involvement-dialog" aria-labelledby="university_option_dialog_heading">
                         <div class="involvement-dialog__content">
                             <div class="involvement-dialog__image-wrap">
-                                <img data-cms-field="get_involved.options.university.image" src="<%= cms("get_involved.options.university.image", '') || universityPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Education activity for university project opportunities" loading="lazy" decoding="async">
+                                <img data-cms-field="get_involved.options.university.image" src="<%= cms("get_involved.options.university.image", '') || universityPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.university.image', 'Education activity for university project opportunities') %>" loading="lazy" decoding="async">
                                 <button class="involvement-dialog__close" type="button" data-involvement-dialog-close aria-label="Close student project details">×</button>
                             </div>
                             <div class="involvement-dialog__body">

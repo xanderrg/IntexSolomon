@@ -117,7 +117,7 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
     }
 
     const photos = await db('photo_library')
-        .select('photo_id', 's3_file_key')
+        .select('photo_id', 's3_file_key', 'alt_text')
         .whereNot('s3_file_key', 'like', 'field-photos/%')
         .whereNot('s3_file_key', 'like', '%/field-photos/%')
         .orderBy('s3_file_key')
@@ -139,6 +139,7 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
                     fileName: key.split('/').pop(),
                     fileType: photoFileType(key),
                     folderPath,
+                    altText: photo.alt_text || '',
                     previewUrl: null,
                     selectable
                 };
@@ -153,6 +154,7 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
                 fileName: key.split('/').pop(),
                 fileType: photoFileType(key),
                 folderPath,
+                altText: photo.alt_text || '',
                 previewUrl,
                 selectable
             };
