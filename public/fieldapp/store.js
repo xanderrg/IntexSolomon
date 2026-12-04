@@ -1,22 +1,42 @@
-//this file 
-
 // User data belongs in IndexedDB. The service worker cache is only for app files.
-const opened = new Promise((resolve, reject) => {
-  const request = indexedDB.open('srca-field', 2);
-  request.onupgradeneeded = event => {
-    if (event.oldVersion < 1) {
-      request.result.createObjectStore('settings');
-      request.result.createObjectStore('records', { keyPath: 'id' });
-    }
-    const sites = request.result.createObjectStore('sites', { keyPath: 'id' });
-    sites.createIndex('owner', 'owner');
-  };
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
+let opening;
+function openStorage() {
+  if (opening) return opening;
+  const attempt = new Promise((resolve, reject) => {
+    const request = indexedDB.open('srca-field', 3);
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(new DOMException('Another tab is holding the field database open.', 'StorageUpgradeBlocked'));
+    };
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id' });
+      const sites = db.objectStoreNames.contains('sites')
+        ? request.transaction.objectStore('sites') : db.createObjectStore('sites', { keyPath: 'id' });
+      if (!sites.indexNames.contains('owner')) sites.createIndex('owner', 'owner');
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) { db.close(); return; }
+      const release = () => {
+        db.close();
+        if (opening === attempt) opening = null;
+      };
+      db.onversionchange = release;
+      db.onclose = release;
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+  });
+  opening = attempt;
+  attempt.catch(() => { if (opening === attempt) opening = null; });
+  return attempt;
+}
 
 async function access(store, mode, operation) {
-  const db = await opened;
+  const db = await openStorage();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(store, mode);
     const request = operation(transaction.objectStore(store));
@@ -37,7 +57,7 @@ export const putRecord = record => access('records', 'readwrite', store => store
 
 // Update atomically. Return null to delete the record or undefined to leave it alone.
 export async function updateRecord(id, change) {
-  const db = await opened;
+  const db = await openStorage();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('records', 'readwrite');
     const store = transaction.objectStore('records');

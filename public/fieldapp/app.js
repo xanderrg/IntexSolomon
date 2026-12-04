@@ -343,7 +343,7 @@ async function initializeForm() {
     if (addingPhoto || submitting) throw new Error('The current draft is still saving.');
     await writes;
   };
-  const workOptions = new Map(profile.works.map(work => [String(work.id), work]));
+  const workOptions = new Map((profile.works || []).map(work => [String(work.id), work]));
   for (const site of await getLocalSites(owner)) {
     if (!workOptions.has(site.serverId) || site.id === record.workId) workOptions.set(site.id, site);
   }
@@ -351,6 +351,7 @@ async function initializeForm() {
   const configured = Array.isArray(profile.types);
   const updateMapLocation = configured ? attachSitePicker({
     profile, record, controls, works: workOptions, locked: workLocked,
+    onReportLocationChange: () => { if (params.has('draft')) saveDraft(); },
     onNewSite: async site => {
       if (profile?.owner !== owner) throw new Error('Account changed');
       if (site.creation) {
@@ -480,12 +481,17 @@ async function initializeForm() {
     }
     for (const row of $('#people').children) {
       const guardian = row.querySelector('[data-guardian-fields]');
-      const show = row.querySelector('[data-key=minor]').checked && !controls.noPeople.checked && options.length > 0;
+      const active = !controls.noPeople.checked && options.length > 0;
+      const minor = row.querySelector('[data-key=minor]').checked;
+      const show = minor && active;
       guardian.hidden = !show;
       for (const input of guardian.querySelectorAll('input')) {
         input.disabled = !show;
-        input.required = show && input.type !== 'checkbox';
+        input.required = show;
       }
+      const subjectGrant = row.querySelector('[data-subject-grant]');
+      subjectGrant.hidden = minor;
+      subjectGrant.querySelector('input').disabled = minor || !active;
     }
     $('#add-person').disabled = controls.noPeople.checked;
   }
@@ -509,8 +515,15 @@ async function initializeForm() {
     if (data.grantedAt) row.dataset.grantedAt = data.grantedAt;
     if (data.withdrawnAt) row.dataset.withdrawnAt = data.withdrawnAt;
     showContent();
-    row.querySelector('[data-key=granted]').addEventListener('input', event => {
-      row.dataset.grantedAt = event.target.checked ? new Date().toISOString() : '';
+    for (const key of ['granted', 'guardian']) {
+      row.querySelector(`[data-key=${key}]`).addEventListener('input', event => {
+        row.dataset.grantedAt = event.target.checked ? new Date().toISOString() : '';
+      });
+    }
+    row.querySelector('[data-key=minor]').addEventListener('input', () => {
+      row.querySelector('[data-key=granted]').checked = false;
+      row.querySelector('[data-key=guardian]').checked = false;
+      row.dataset.grantedAt = '';
     });
     row.querySelector('button').onclick = () => { row.remove(); saveDraft(); };
   }
@@ -524,7 +537,7 @@ async function initializeForm() {
       remove.textContent = 'Remove';
       remove.onclick = () => {
         attachments = attachments.filter(item => item.id !== photo.id);
-        for (const row of $('#people').children) {
+        for (const row of [...$('#people').children]) {
           if (row.querySelector('select').value === photo.id) row.remove();
         }
         showPhotos();
@@ -548,7 +561,7 @@ async function initializeForm() {
     }
     delete data.entryType;
     data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
-    data.consentVersion = 2;
+    data.consentVersion = 3;
     data.consents = Array.from($('#people').children, row => {
       const consent = Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
         [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value.trim()]));
@@ -557,6 +570,7 @@ async function initializeForm() {
         : [consent.subject_first, consent.subject_last];
       return {
         id: row.dataset.consentId, ...consent, guardian: Boolean(consent.guardian),
+        granted: consent.minor ? Boolean(consent.guardian) : Boolean(consent.granted),
         grantedBy: giver.filter(Boolean).join(' '),
         grantedAt: row.dataset.grantedAt || null,
         withdrawnAt: row.dataset.withdrawnAt || null,
@@ -592,9 +606,24 @@ async function initializeForm() {
   showPhotos();
   showContent();
   for (const consent of record.consents || []) addConsent(consent);
+  let knownContent = new Set(contentChoices().map(([id]) => id));
+  function openConsentForNewContent() {
+    const ids = contentChoices().map(([id]) => id);
+    const added = ids.filter(id => !knownContent.has(id));
+    if (knownContent.has('story') && !ids.includes('story')) {
+      for (const row of [...$('#people').children]) {
+        // The content selector still holds the old story choice at this point.
+        if (row.querySelector('select').value === 'story') row.remove();
+      }
+    }
+    knownContent = new Set(ids);
+    if (added.length) controls.noPeople.checked = false;
+    showContent();
+    for (const content of added) addConsent({ content });
+  }
   form.hidden = false;
   form.addEventListener('input', event => {
-    if (event.target.type !== 'file') { showContent(); saveDraft(); }
+    if (event.target.type !== 'file') { openConsentForNewContent(); saveDraft(); }
   });
   $('#add-person').onclick = () => { addConsent(); $('#people').lastElementChild.querySelector('select').focus(); };
   $('#photos').onchange = async event => {
@@ -606,9 +635,8 @@ async function initializeForm() {
         photos.push({ id: crypto.randomUUID(), label: file.name, blob: await compress(file) });
       }
       attachments = [...attachments, ...photos];
-      if (photos.length) controls.noPeople.checked = false;
       showPhotos();
-      showContent();
+      openConsentForNewContent();
       saveDraft();
     } catch (error) {
       message.textContent = error.message;
@@ -694,8 +722,8 @@ async function initializeForm() {
     }
     const item = snapshot();
     if (!item.payload.noPeople && (contentChoices().some(([id]) => !item.payload.consents.some(consent => consent.content === id)) ||
-      item.payload.consents.some(consent => consent.minor && consent.content !== 'story' && !consent.guardian))) {
-      message.textContent = 'Record consent for every photo or story, including guardian consent for a child’s photo.';
+      item.payload.consents.some(consent => !consent.granted || !consent.grantedAt))) {
+      message.textContent = 'Record consent for every photo or story. A guardian must give consent for a child.';
       return;
     }
     submitting = true;
@@ -714,7 +742,12 @@ async function initializeForm() {
 }
 
 async function start() {
-  profile = await getProfile();
+  try {
+    profile = await getProfile();
+  } catch (error) {
+    if (!['AbortError', 'InvalidStateError', 'UnknownError'].includes(error.name)) throw error;
+    profile = await getProfile();
+  }
   const bootstrap = !offlineReady() && navigator.onLine;
   if ('serviceWorker' in navigator) {
     try {
@@ -731,7 +764,6 @@ async function start() {
     showReadiness();
   }
   await initializeForm();
-  retryWorkspace.onclick = () => location.reload();
   navigator.serviceWorker?.ready.then(() => {
     if (offlineReady() && retryWorkspace.hidden && login.hidden) showReadiness();
   }).catch(() => {});
@@ -769,4 +801,15 @@ async function start() {
     navigator.storage.persist().catch(() => { /* Offline storage still works when persistence is unavailable. */ });
   }
 }
-start().catch(() => { status.textContent = 'The field app could not open its local storage. Reopen it in your usual browser.'; });
+retryWorkspace.onclick = () => location.reload();
+start().catch(error => {
+  console.error('Field app startup failed:', error);
+  const storageErrors = ['AbortError', 'InvalidStateError', 'NotFoundError', 'QuotaExceededError',
+    'SecurityError', 'UnknownError', 'VersionError'];
+  status.textContent = error.name === 'StorageUpgradeBlocked'
+    ? 'Close your other Field App tabs, then retry to finish the offline storage update.'
+    : storageErrors.includes(error.name)
+      ? 'The browser could not access saved reports. Retry in the browser you normally use for field work.'
+      : 'The field form could not load. Retry loading the field form.';
+  retryWorkspace.hidden = false;
+});

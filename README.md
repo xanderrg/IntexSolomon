@@ -101,12 +101,19 @@ not create or modify page records.
 
 ### Field photo storage
 
-Set `FIELD_PHOTOS_S3_BUCKET` to the private photo bucket name. If that bucket
-is in a different region from the app, set `FIELD_PHOTOS_S3_REGION` too. Grant
-the Elastic Beanstalk instance role `s3:PutObject` and `s3:GetObject` on
-`arn:aws:s3:::YOUR_PRIVATE_FIELD_PHOTOS_BUCKET/field-photos/*`. Keep the bucket
-private. Review and edit routes read photos through the app after authorizing
-the request. Existing JPEGs already in PostgreSQL remain readable.
+New uploads go to `solomon-website-photos-842422316576-ap-southeast-2-an` in
+`ap-southeast-2`. Grant the Elastic Beanstalk instance role `s3:PutObject`
+and `s3:GetObject` for these object prefixes:
+
+- `Businesses/field-photos/*`
+- `Basic Human Needs/field-photos/*`
+- `Education/field-photos/*`
+
+Keep these objects private. Review and edit routes authorize access and
+the generic CMS gallery excludes field uploads. Keep `FIELD_PHOTOS_S3_BUCKET`
+and `FIELD_PHOTOS_S3_REGION` set to the previous storage location if there are
+older uploads under the root `field-photos/` prefix. Existing JPEGs in
+PostgreSQL remain readable.
 
 ### Public inquiry storage
 

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/fieldapp/manifest.webmanifest">
+  <title>Add field record | SR&amp;C Field App</title>
+  <link rel="stylesheet" href="../public/styles.css">
+</head>
+<body class="field-app-page">
+  <header class="field-header">
+    <nav aria-label="Field app" class="field-header__inner">
+      <button id="saved-toggle" class="field-menu" type="button" aria-label="Open saved reports" aria-controls="saved-panel" aria-expanded="false"><svg class="field-menu__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path></svg></button>
+      <span>Solomon Rise &amp; Care</span>
+    </nav>
+  </header>
+  <main class="field-main">
+    <div class="field-intro">
+      <p class="field-eyebrow">Field app</p>
+      <h1>Field record</h1>
+      <p id="field-identity">Sample field worker · Local preview</p>
+      <p id="field-status" role="status">Ready offline through Jan 17, 2027 · Local preview only</p>
+      <a id="sign-in" class="field-button field-button--primary" href="/fieldapp/login" hidden>Staff sign-in</a>
+      <button id="retry-workspace" class="field-button field-button--primary" type="button" hidden>Retry loading the field form</button>
+    </div>
+    <!-- The report drawer shares the form page and reads both lists from IndexedDB. -->
+<dialog id="saved-panel" aria-labelledby="saved-heading">
+  <div class="field-panel__heading">
+    <h2 id="saved-heading">Saved reports</h2>
+    <button id="saved-close" type="button" autofocus>Close</button>
+  </div>
+  <p id="saved-greeting" hidden></p>
+  <p id="saved-status" role="status"></p>
+  <section aria-labelledby="draft-heading">
+    <h3 id="draft-heading">Drafts</h3>
+    <ul id="saved-drafts"></ul>
+  </section>
+  <section aria-labelledby="submitted-heading">
+    <h3 id="submitted-heading">Reports Waiting to Sync</h3>
+    <ul id="saved-submitted"></ul>
+  </section>
+  <div class="field-actions">
+    <button id="sync" class="field-button--primary" type="button" hidden>Sync now</button>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </div>
+</dialog>
+
+    <!-- The form only becomes available after a staff profile loads from local storage. -->
+    <form id="field-form" class="field-form">
+      <fieldset>
+        <legend>Entry details</legend>
+        <section id="site-picker">
+          <p><label>Project type
+            <select name="projectType"><option value="">Choose a type</option><option value="1" selected>WASH Station</option><option value="2">School Fee Support</option><option value="3">Business</option></select>
+          </label></p>
+          <div id="site-map-panel">
+            <div id="site-map" class="map-preview-placeholder" aria-label="Map of Solomon Islands sites"></div>
+            <button id="new-project" type="button">+ New project</button>
+            <button id="new-business" type="button" hidden>+ New business</button>
+            <button id="recenter-site-map" type="button">Recenter map</button>
+            <p id="site-map-status" role="status"></p>
+          </div>
+          <section id="site-editor" aria-labelledby="site-editor-heading" hidden>
+            <h2 id="site-editor-heading">New project</h2>
+            <p id="site-editor-type"></p>
+            <label><span id="site-name-label">Project name</span> <input id="site-name" maxlength="100"></label>
+            <label id="site-description-field">Description (optional) <textarea id="site-description" maxlength="3000"></textarea></label>
+            <div class="site-coordinates">
+              <label>Latitude <input id="site-lat" type="number" step="any" min="-90" max="90"></label>
+              <label>Longitude <input id="site-lon" type="number" step="any" min="-180" max="180"></label>
+            </div>
+            <p>Tap the map or drag the pin to place the site.</p>
+            <p id="site-editor-status" role="status"></p>
+            <button id="save-site" type="button">Create project</button>
+            <button id="cancel-site" type="button">Cancel</button>
+          </section>
+        </section>
+        <p><label>Project or business
+          <select name="workId" required><option value="">Choose one</option><option value="1" selected>Water and sanitation</option><option value="2">School fee support</option><option value="3">Café pilot</option></select>
+        </label></p>
+        <p><label>Entry type
+          <select name="entryType" required>
+            <option value="">Choose an entry type</option>
+            <option value="visit" selected>Visit</option>
+            <option value="people_served">People served</option>
+            <option value="business_metrics">Business metrics</option>
+            <option value="story">Story</option>
+          </select>
+        </label></p>
+        <p id="gps-status" role="status"></p>
+      </fieldset>
+      <fieldset id="metrics">
+        <legend>Metrics</legend>
+        <div id="configured-metrics"><label>People Served <input type="number" min="0" step="1"></label></div>
+        <p data-metric="people"><label>People served <input name="people_served" type="number" min="0" step="1"></label></p>
+      </fieldset>
+      <fieldset>
+        <legend>Notes, photos, and consent</legend>
+        <p><label>Note (optional) <textarea name="field_note" maxlength="5000"></textarea></label></p>
+        <p id="story-field" hidden><label>Story <textarea name="story_text" maxlength="10000"></textarea></label></p>
+        <p><label>Photos (optional, up to 8) <input id="photos" type="file" accept="image/*" multiple></label></p>
+        <ul id="photo-list"></ul>
+        <div id="consent" hidden>
+          <p>Record consent for each person shown in a photo or identified in a story.</p>
+          <label><input name="noPeople" type="checkbox"> No identifiable people are shown or named</label>
+          <div id="people"></div>
+          <button id="add-person" type="button">Add consent</button>
+        </div>
+      </fieldset>
+      <p class="field-meta">Recorded by <strong id="worker">Sample field worker</strong>. Review status after upload: Pending.</p>
+      <div class="field-actions">
+        <button id="save-as-draft" type="button">Save as draft</button>
+        <button class="field-button--primary" type="submit">Save to sync queue</button>
+      </div>
+      <p id="save-status" role="status"></p>
+    </form>
+
+    <!-- Each consent row references a specific photo or the story. -->
+    <template id="person">
+      <fieldset>
+        <legend>Consent</legend>
+        <label>Photo or story <select data-key="content" required></select></label>
+        <label>Subject first name <input data-key="subject_first" maxlength="150" required></label>
+        <label>Subject last name <input data-key="subject_last" maxlength="150" required></label>
+        <label><input data-key="minor" type="checkbox"> Child</label>
+        <div data-guardian-fields hidden>
+          <label>Consent giver first name <input data-key="guardian_first" maxlength="150"></label>
+          <label>Consent giver last name <input data-key="guardian_last" maxlength="150"></label>
+          <label><input data-key="guardian" type="checkbox"> Guardian gave consent</label>
+        </div>
+        <label><input data-key="granted" type="checkbox" required> Consent recorded</label>
+        <button type="button">Remove consent</button>
+      </fieldset>
+    </template>
+  </main>
+</body>
+</html>

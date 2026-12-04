@@ -2,19 +2,43 @@ const { createHash } = require('node:crypto');
 const query = require('./query');
 const monitoredTransaction = require('./monitoredTransaction');
 
-let client;
-function storage() {
-  const bucket = process.env.FIELD_PHOTOS_S3_BUCKET;
-  if (!bucket) throw new Error('FIELD_PHOTOS_S3_BUCKET is not configured');
+const websiteBucket = 'solomon-website-photos-842422316576-ap-southeast-2-an';
+const folders = new Map([
+  ['job creation', 'Businesses'],
+  ['basic human needs', 'Basic Human Needs'],
+  ['education', 'Education'],
+]);
+const clients = new Map();
+
+function storage(key) {
+  const legacy = key.startsWith('field-photos/');
+  const bucket = legacy ? process.env.FIELD_PHOTOS_S3_BUCKET || websiteBucket : websiteBucket;
+  const region = legacy
+    ? process.env.FIELD_PHOTOS_S3_REGION || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2'
+    : 'ap-southeast-2';
   const sdk = require('@aws-sdk/client-s3');
-  client ||= new sdk.S3Client({
-    region: process.env.FIELD_PHOTOS_S3_REGION || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION,
-  });
-  return { client, bucket, sdk };
+  if (!clients.has(region)) clients.set(region, new sdk.S3Client({ region }));
+  return { client: clients.get(region), bucket, sdk };
+}
+
+// Read the pillar from the report's linked project or business, never from the phone.
+async function photoKey(trx, revision, photo) {
+  const { rows } = await query(trx, `
+    SELECT COALESCE(pi.pillar_name, w.pillar) AS pillar
+    FROM field_app.revision v
+    JOIN field_app.work w ON w.id::text = v.payload->>'workId'
+    LEFT JOIN public.projects p ON p.project_id = w.project_id
+    LEFT JOIN public.businesses b ON b.business_id = w.business_id
+    LEFT JOIN public.pillars pi ON pi.pillar_id = COALESCE(p.pillar_id, b.pillar_id)
+    WHERE v.id = $1
+  `, [revision]);
+  const folder = folders.get(rows[0]?.pillar?.trim().toLowerCase());
+  if (!folder) throw new Error('Assign a pillar to the project or business before uploading photos.');
+  return `${folder}/field-photos/${revision}/${photo}.jpg`;
 }
 
 async function putPhoto(key, bytes, digest) {
-  const { client, bucket, sdk } = storage();
+  const { client, bucket, sdk } = storage(key);
   const abortSignal = AbortSignal.timeout(12_000);
   try {
     await client.send(new sdk.PutObjectCommand({
@@ -46,7 +70,7 @@ async function savePhoto(db, { revision, photo, bytes, subject }) {
     if (saved) return saved.sha256 === digest || Boolean(saved.jpeg?.equals(bytes));
     if (rows[0].status !== 'uploading') return false;
 
-    const key = `field-photos/${revision}/${photo}.jpg`;
+    const key = await photoKey(trx, revision, photo);
     if (!await putPhoto(key, bytes, digest)) return false;
     const [libraryPhoto] = await trx.withSchema('public').table('photo_library')
       .insert({ s3_file_key: key }).returning('photo_id');
@@ -57,7 +81,7 @@ async function savePhoto(db, { revision, photo, bytes, subject }) {
 
 async function saveAdminPhoto(trx, { revision, photo, bytes }) {
   const digest = createHash('sha256').update(bytes).digest('hex');
-  const key = 'field-photos/' + revision + '/' + photo + '.jpg';
+  const key = await photoKey(trx, revision, photo);
   if (!await putPhoto(key, bytes, digest)) throw new Error('Photo upload could not be confirmed.');
   const [libraryPhoto] = await trx.withSchema('public').table('photo_library')
     .insert({ s3_file_key: key }).returning('photo_id');
@@ -89,7 +113,7 @@ async function clonePhotoToRevision(trx, { fromRevision, toRevision, photo }) {
 
 async function readPhoto(row) {
   if (row.jpeg) return row.jpeg;
-  const { client, bucket, sdk } = storage();
+  const { client, bucket, sdk } = storage(row.s3_file_key);
   const object = await client.send(new sdk.GetObjectCommand({
     Bucket: bucket, Key: row.s3_file_key,
   }), { abortSignal: AbortSignal.timeout(12_000) });

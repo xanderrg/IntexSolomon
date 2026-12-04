@@ -13,6 +13,7 @@ const { logDatabaseError } =
 const { fieldRequest } = require('./db/databaseLogger');
 const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
 const { addImpactPageDefaults } = require('./db/impact-page-fields');
+const { addGetInvolvedTextDefaults } = require('./db/get-involved-page-fields');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
 
 const REPORT_TYPES = {
@@ -71,6 +72,12 @@ async function findPhotoIdForS3Key(database, s3Key) {
     return pathMatch?.photo_id || null;
 }
 
+function s3FolderPath(s3Key) {
+    if (typeof s3Key !== 'string') return '';
+    const separator = s3Key.lastIndexOf('/');
+    return separator >= 0 ? s3Key.slice(0, separator) : '';
+}
+
 async function getPublishedPageImageUrl(database, { pageName, fieldKey, fallbackS3Key, bucket }) {
     const publishedField = await database('pages as p')
         .join('page_revision as pr', 'p.published_revision_id', 'pr.revision_id')
@@ -87,6 +94,59 @@ async function getPublishedPageImageUrl(database, { pageName, fieldKey, fallback
 
     const fallbackPhotoId = await findPhotoIdForS3Key(database, fallbackS3Key);
     return fallbackPhotoId ? getPhotoUrl(database, fallbackPhotoId, { bucket }) : null;
+}
+
+async function getGetInvolvedRenderData(database, revisionId = null) {
+    const content = await getGetInvolvedPageContent(database, {
+        revisionId,
+        photoBucket: GET_INVOLVED_HERO_S3_BUCKET
+    }).catch(error => {
+        console.error('Unable to load Get Involved CMS content:', error.message);
+        return {};
+    });
+
+    const imageFields = [
+        { fieldKey: GET_INVOLVED_HERO_FIELD_KEY, fallbackS3Key: GET_INVOLVED_HERO_S3_KEY },
+        ...GET_INVOLVED_CARD_IMAGE_FIELDS.map(field => ({
+            fieldKey: field.field_key,
+            fallbackS3Key: field.s3_key
+        }))
+    ];
+    await Promise.all(imageFields.map(async ({ fieldKey, fallbackS3Key }) => {
+        if (content[fieldKey]) return;
+        try {
+            content[fieldKey] = await getPublishedPageImageUrl(database, {
+                pageName: 'get_involved',
+                fieldKey,
+                fallbackS3Key,
+                bucket: GET_INVOLVED_HERO_S3_BUCKET
+            }) || '';
+        } catch (error) {
+            console.error(`Unable to load Get Involved image ${fieldKey}:`, error.message);
+            content[fieldKey] = '';
+        }
+    }));
+
+    let universityProjects = [];
+    try {
+        universityProjects = await database('university_projects')
+            .where({ univ_is_published: true })
+            .select('univ_project_id', 'univ_project_title', 'univ_project_pillar', 'univ_project_desc')
+            .orderBy('univ_project_id', 'desc');
+    } catch (error) {
+        console.error('Unable to load university project opportunities:', error.code || error.name);
+    }
+
+    return {
+        content,
+        universityProjects,
+        universityProjectPillars: Object.values(PILLAR_OPTIONS),
+        heroPhotoUrl: content[GET_INVOLVED_HERO_FIELD_KEY],
+        givingPhotoUrl: content[GET_INVOLVED_CARD_IMAGE_FIELDS[0].field_key],
+        partnershipPhotoUrl: content[GET_INVOLVED_CARD_IMAGE_FIELDS[1].field_key],
+        skillsPhotoUrl: content[GET_INVOLVED_CARD_IMAGE_FIELDS[2].field_key],
+        universityPhotoUrl: content[GET_INVOLVED_CARD_IMAGE_FIELDS[3].field_key]
+    };
 }
 
 let reportsS3Client;
@@ -139,7 +199,12 @@ const {
     InquiryValidationError,
     InquiryReferenceDataError
 } = require('./db/inquiries');
-const { getHomeContent, getImpactContent, getImpactPageContent } = require('./db/public-content');
+const {
+    getHomeContent,
+    getImpactContent,
+    getImpactPageContent,
+    getGetInvolvedPageContent
+} = require('./db/public-content');
 const port = Number(process.env.PORT || 3000);
 app.set('views', path.join(__dirname, 'views'));
 
@@ -1816,52 +1881,10 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
 
 // Public inquiry page; visitors need to reach it without a staff login.
 app.get('/get_involved', async (req, res) => {
-    let universityProjects = [];
-    let heroPhotoUrl = null;
-    let skillsPhotoUrl = null;
-    let givingPhotoUrl = null;
-    let partnershipPhotoUrl = null;
-    let universityPhotoUrl = null;
-    if (db) {
-        try {
-            universityProjects = await db('university_projects')
-                .where({ univ_is_published: true })
-                .select('univ_project_id', 'univ_project_title', 'univ_project_pillar', 'univ_project_desc')
-                .orderBy('univ_project_id', 'desc');
-        } catch (error) {
-            console.error('Unable to load university project opportunities:', error.code || error.name);
-        }
-
-        const loadPageImage = async (fieldKey, fallbackS3Key, label) => {
-            try {
-                return await getPublishedPageImageUrl(db, {
-                    pageName: 'get_involved',
-                    fieldKey,
-                    fallbackS3Key,
-                    bucket: GET_INVOLVED_HERO_S3_BUCKET
-                });
-            } catch (error) {
-                console.error(`Unable to load Get Involved ${label} image:`, error.message);
-                return null;
-            }
-        };
-        [heroPhotoUrl, givingPhotoUrl, partnershipPhotoUrl, skillsPhotoUrl, universityPhotoUrl] = await Promise.all([
-            loadPageImage(GET_INVOLVED_HERO_FIELD_KEY, GET_INVOLVED_HERO_S3_KEY, 'hero'),
-            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[0].field_key, GET_INVOLVED_GIVING_S3_KEY, 'giving'),
-            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[1].field_key, GET_INVOLVED_PARTNERSHIP_S3_KEY, 'partnership'),
-            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[2].field_key, GET_INVOLVED_SKILLS_S3_KEY, 'skills'),
-            loadPageImage(GET_INVOLVED_CARD_IMAGE_FIELDS[3].field_key, GET_INVOLVED_UNIVERSITY_S3_KEY, 'university')
-        ]);
-    }
-    return res.render('get_involved.ejs', {
-        universityProjects,
-        universityProjectPillars: Object.values(PILLAR_OPTIONS),
-        heroPhotoUrl,
-        skillsPhotoUrl,
-        givingPhotoUrl,
-        partnershipPhotoUrl,
-        universityPhotoUrl
-    });
+    const pageData = db
+        ? await getGetInvolvedRenderData(db)
+        : { content: {}, universityProjects: [], universityProjectPillars: Object.values(PILLAR_OPTIONS) };
+    return res.render('get_involved.ejs', pageData);
 });
 
 function validateUniversityProposalFile(file) {
@@ -2326,6 +2349,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                     photo_id: await findPhotoIdForS3Key(db, imageField.s3_key)
                 });
             }
+            fields = addGetInvolvedTextDefaults(fields);
         }
 
         // Keep the shared site logo editable from the Home & About CMS page.
@@ -2390,6 +2414,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 gallery.push({
                     photoId: field.photo_id,
                     fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
+                    folderPath: s3FolderPath(storedPhoto?.s3_file_key),
                     previewUrl: field.previewUrl || null,
                     selectable: true
                 });
@@ -2408,6 +2433,7 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
             gallery.push({
                 photoId: logoField.photo_id,
                 fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
+                folderPath: s3FolderPath(storedLogo?.s3_file_key),
                 previewUrl: logoField.previewUrl || null,
                 selectable: true
             });
@@ -2440,16 +2466,18 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
 
 
 app.get(
-    '/admin/pages/our_impact/preview',
+    '/admin/pages/:pageName/preview',
     requireLogin,
     async (req, res) => {
+        const { pageName } = req.params;
+        if (!['our_impact', 'get_involved'].includes(pageName)) return res.sendStatus(404);
         const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
         if (!canEdit) return res.sendStatus(403);
         const editorMode = req.query.mode === 'edit';
 
         try {
             const page = await db('pages')
-                .where('page_name', 'our_impact')
+                .where('page_name', pageName)
                 .first('page_id', 'published_revision_id');
             if (!page) return res.sendStatus(404);
 
@@ -2459,31 +2487,42 @@ app.get(
                 .first('revision_id');
             if (activeDraft) {
                 return res.redirect(303,
-                    `/admin/pages/our_impact/preview/${encodeURIComponent(activeDraft.revision_id)}${editorMode ? '?mode=edit' : ''}`);
+                    `/admin/pages/${encodeURIComponent(pageName)}/preview/${encodeURIComponent(activeDraft.revision_id)}${editorMode ? '?mode=edit' : ''}`);
             }
             if (page.published_revision_id) {
                 return res.redirect(303,
-                    `/admin/pages/our_impact/preview/${encodeURIComponent(page.published_revision_id)}${editorMode ? '?mode=edit' : ''}`);
+                    `/admin/pages/${encodeURIComponent(pageName)}/preview/${encodeURIComponent(page.published_revision_id)}${editorMode ? '?mode=edit' : ''}`);
             }
 
-            const [content, impactData] = await Promise.all([
-                getImpactPageContent(db),
-                getImpactContent(db).catch(error => {
-                    console.error('Unable to load impact data for initial CMS preview:', error.message);
-                    return {};
-                })
-            ]);
             res.set('Cache-Control', 'no-store');
-            return res.render('our_impact.ejs', {
-                content,
-                ...impactData,
+            if (pageName === 'our_impact') {
+                const [content, impactData] = await Promise.all([
+                    getImpactPageContent(db),
+                    getImpactContent(db).catch(error => {
+                        console.error('Unable to load impact data for initial CMS preview:', error.message);
+                        return {};
+                    })
+                ]);
+                return res.render('our_impact.ejs', {
+                    content,
+                    ...impactData,
+                    isInitialPreview: true,
+                    isCmsEditorFrame: editorMode,
+                    cmsEditableKeys: Object.keys(content),
+                    previewPageName: pageName
+                });
+            }
+
+            const pageData = await getGetInvolvedRenderData(db);
+            return res.render('get_involved.ejs', {
+                ...pageData,
                 isInitialPreview: true,
                 isCmsEditorFrame: editorMode,
-                cmsEditableKeys: Object.keys(content),
-                previewPageName: 'our_impact'
+                cmsEditableKeys: Object.keys(pageData.content || {}),
+                previewPageName: pageName
             });
         } catch (error) {
-            console.error('Unable to render initial impact page preview:', error.message);
+            console.error(`Unable to render initial ${pageName} page preview:`, error.message);
             return res.status(503).send('Unable to preview this page.');
         }
     }
@@ -2494,7 +2533,7 @@ app.get(
     requireLogin,
     async (req, res) => {
         const { pageName, revisionId } = req.params;
-        if (!validRecordId(revisionId) || !['home', 'our_impact'].includes(pageName)) return res.sendStatus(404);
+        if (!validRecordId(revisionId) || !['home', 'our_impact', 'get_involved'].includes(pageName)) return res.sendStatus(404);
         const canEdit = ['admin', 'editor'].includes(getSessionRole(req));
         const editorMode = req.query.mode === 'edit';
         if (editorMode && !canEdit) return res.sendStatus(403);
@@ -2544,19 +2583,31 @@ app.get(
                 });
             }
 
-            const [content, impactData] = await Promise.all([
-                getImpactPageContent(db, { revisionId: revision.revision_id }),
-                getImpactContent(db).catch(error => {
-                    console.error('Unable to load impact data for CMS preview:', error.message);
-                    return {};
-                })
-            ]);
-            return res.render('our_impact.ejs', {
-                content,
-                ...impactData,
+            if (pageName === 'our_impact') {
+                const [content, impactData] = await Promise.all([
+                    getImpactPageContent(db, { revisionId: revision.revision_id }),
+                    getImpactContent(db).catch(error => {
+                        console.error('Unable to load impact data for CMS preview:', error.message);
+                        return {};
+                    })
+                ]);
+                return res.render('our_impact.ejs', {
+                    content,
+                    ...impactData,
+                    isDraftPreview: revision.status === 'draft',
+                    isCmsEditorFrame: editorMode && canEdit,
+                    cmsEditableKeys: Object.keys(content),
+                    previewRevision: revision,
+                    previewPageName: pageName
+                });
+            }
+
+            const pageData = await getGetInvolvedRenderData(db, revision.revision_id);
+            return res.render('get_involved.ejs', {
+                ...pageData,
                 isDraftPreview: revision.status === 'draft',
                 isCmsEditorFrame: editorMode && canEdit,
-                cmsEditableKeys: Object.keys(content),
+                cmsEditableKeys: Object.keys(pageData.content || {}),
                 previewRevision: revision,
                 previewPageName: pageName
             });
@@ -2694,7 +2745,7 @@ app.post(
                     .first('revision_id', 'version_num');
                 const sourceRevisionId = latestDraft?.revision_id || page.published_revision_id;
 
-                if (!sourceRevisionId && pageName !== 'our_impact') {
+                if (!sourceRevisionId && !['our_impact', 'get_involved'].includes(pageName)) {
                     const error = new Error(
                         'This page has no published content to edit.'
                     );
@@ -2736,6 +2787,11 @@ app.post(
                             photo_id: await findPhotoIdForS3Key(trx, imageField.s3_key)
                         });
                     }
+                    editableFields.splice(
+                        0,
+                        editableFields.length,
+                        ...addGetInvolvedTextDefaults(editableFields)
+                    );
                 }
                 if (pageName === 'home' && !editableFields.some(field =>
                     field.field_key === HOME_LOGO_FIELD_KEY
