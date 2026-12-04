@@ -86,9 +86,14 @@ async function uploadOutbox(setup) {
       });
       step = 'photo';
       for (const photo of attachments) {
+        // Materialize the IndexedDB-backed Blob before handing it to the browser's network stack.
+        const bytes = await photo.blob.arrayBuffer().catch(() => null);
+        if (!bytes?.byteLength) {
+          throw Object.assign(new Error('Saved photo bytes are unavailable'), { code: 'field_saved_photo_unreadable' });
+        }
         await send('revisions/' + item.payload.revision + '/photos/' + photo.id, {
           method: 'PUT', headers: { 'Content-Type': 'image/jpeg', 'X-Field-Owner': item.owner },
-          body: photo.blob,
+          body: bytes,
         });
       }
       step = 'completion';
