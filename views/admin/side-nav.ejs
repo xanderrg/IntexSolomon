@@ -5,11 +5,11 @@
   </div>
   <nav>
     <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
-    <a class="<%= activePage === 'project-catalog' ? 'is-active' : '' %>" href="/admin/project-catalog">Projects &amp; businesses</a>
     <% if (String(currentRole).toLowerCase() === 'admin') { %>
       <a class="<%= activePage === 'employees' ? 'is-active' : '' %>" href="/admin/employees">Employees</a>
     <% } %>
     <a class="<%= activePage === 'inquiries' ? 'is-active' : '' %>" href="/admin/inquiries">Inquiries</a>
+    <a class="<%= activePage === 'project-catalog' ? 'is-active' : '' %>" href="/admin/project-catalog">Projects &amp; businesses</a>
     <a class="<%= activePage === 'field-reports' ? 'is-active' : '' %>" href="/admin/field-reports">Field Reports</a>
     <a class="<%= activePage === 'stories-photos' ? 'is-active' : '' %>" href="/admin/stories-photos">Stories/Photos</a>
     <a class="<%= activePage === 'tables' ? 'is-active' : '' %>" href="/admin/tables">Tables</a>
