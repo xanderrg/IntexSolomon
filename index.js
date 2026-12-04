@@ -339,7 +339,7 @@ async function requireLogin(req, res, next){
             .where({ employee_id: employeeId })
             .first();
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || employee.account_status === 'blocked' || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.status(403).render('admin/forbidden.ejs');
         }
         req.employee = employee;
@@ -1215,7 +1215,7 @@ app.get('/admin/auth/callback', async (req, res) => {
             ? await db('employees').select('employee_id', 'admin_role', 'account_status').where({ cognito_sub: userInfo.sub }).first()
             : null;
         const role = String(employee?.admin_role || '').trim().toLowerCase();
-        if (!employee || employee.account_status === 'blocked' || !['admin', 'editor', 'viewer'].includes(role)) {
+        if (!employee || employee.account_status !== 'approved' || !['admin', 'editor', 'viewer'].includes(role)) {
             return res.redirect('/admin/login?error=access');
         }
 

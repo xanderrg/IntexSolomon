@@ -81,6 +81,15 @@
     <div class="inquiry-export-actions">
       <a class="inquiry-export-button" href="/admin/inquiries/export">Export inquiries as CSV</a>
     </div>
+    <section class="inquiry-export-audit" aria-labelledby="inquiry-export-audit-title">
+      <h2 id="inquiry-export-audit-title">Recent inquiry exports</h2>
+      <% if (exportAuditUnavailable) { %><p class="admin-cell-note">Export history is unavailable until the export audit migration is applied.</p><% } else { %>
+        <div class="admin-table-wrap"><table class="admin-table admin-workspace-table inquiry-export-audit-table"><thead><tr><th>Admin</th><th>Exported at</th><th>Records</th></tr></thead><tbody>
+          <% if (!exportAudit || !exportAudit.length) { %><tr><td colspan="3">No inquiry exports recorded yet.</td></tr><% } %>
+          <% (exportAudit || []).forEach(item => { %><tr><td data-label="Admin"><%= [item.emp_first_name, item.emp_last_name].filter(Boolean).join(' ') || item.emp_username || 'Former employee' %></td><td data-label="Exported at"><%= item.created_at ? new Date(item.created_at).toLocaleString() : '—' %></td><td data-label="Records"><%= Number(item.record_count).toLocaleString() %></td></tr><% }); %>
+        </tbody></table></div>
+      <% } %>
+    </section>
   <% } %>
 </main></div>
 <dialog class="inquiry-confirm-dialog" id="inquiry-confirm-dialog" aria-labelledby="inquiry-confirm-title"><form class="inquiry-confirm-dialog__panel" id="inquiry-accept-form" method="post">
