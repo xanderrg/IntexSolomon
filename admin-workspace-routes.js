@@ -528,6 +528,62 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     }
   });
 
+  router.get('/inquiries/export', requireAdminRoles('admin'), async (req, res) => {
+    const csvCell = value => {
+      let text = value == null ? '' : String(value);
+      // Keep user-submitted text from being interpreted as a spreadsheet formula.
+      if (/^[\t\r\n=+@-]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Inquiry ID', 'Received at', 'Type', 'Status', 'Contact first name', 'Contact last name',
+      'Email', 'Phone', 'Organization', 'Organization role', 'University', 'Program', 'Giving range',
+      'State/province', 'Country', 'Message', 'Assigned employee'];
+    try {
+      const inquiries = await db('inquiries as i').leftJoin('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
+        .leftJoin('contact as c', 'c.contact_id', 'ic.contact_id')
+        .leftJoin('employees as ae', 'ae.employee_id', 'i.assigned_employee')
+        .select('i.inquiry_id', 'i.created_at', 'i.inquiry_type', 'i.status', 'i.organization', 'i.organization_role',
+          'i.university', 'i.program', 'i.giving_range', 'i.state_province', 'i.country', 'i.inquiry_message',
+          'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number',
+          'ae.emp_first_name as assigned_first_name', 'ae.emp_last_name as assigned_last_name', 'ae.emp_username as assigned_username')
+        .orderBy('i.created_at', 'desc').orderBy('i.inquiry_id', 'desc');
+
+      const lines = [headers, ...inquiries.map(item => [
+        item.inquiry_id,
+        item.created_at ? new Date(item.created_at).toISOString() : '',
+        item.inquiry_type,
+        item.status || 'New',
+        item.contact_first_name,
+        item.contact_last_name,
+        item.email,
+        item.contact_phone_number,
+        item.organization,
+        item.organization_role,
+        item.university,
+        item.program,
+        item.giving_range,
+        item.state_province,
+        item.country,
+        item.inquiry_message,
+        [item.assigned_first_name, item.assigned_last_name].filter(Boolean).join(' ') || item.assigned_username || ''
+      ])].map(row => row.map(csvCell).join(','));
+
+      await db('admin_export_audit').insert({
+        actor_employee_id: actor(req),
+        export_type: 'inquiries_csv',
+        record_count: inquiries.length,
+        columns_exported: headers
+      });
+
+      res.set('Content-Type', 'text/csv; charset=utf-8');
+      res.set('Content-Disposition', 'attachment; filename="inquiries-' + new Date().toISOString().slice(0, 10) + '.csv"');
+      res.set('Cache-Control', 'no-store');
+      return res.send('\uFEFF' + lines.join('\r\n'));
+    } catch (error) {
+      console.error('Unable to export inquiries:', error.message);
+      return res.status(503).send('Inquiry export is unavailable. Confirm the inquiry tables and export audit migration are present.');
+    }
+  });
   router.get('/inquiries/:id/activity', async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     try {

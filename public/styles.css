@@ -4224,7 +4224,7 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .admin-count-card--urgent:hover { border-color:#8b3027; }
 .inquiry-summary-row--overdue > td { background:#fff1ee; border-top:1px solid #d88d83; border-bottom:1px solid #d88d83; }
 .inquiry-summary-row--overdue > td:first-child { border-left:5px solid #a6382d; }
-.inquiry-overdue-badge { display:block; width:max-content; max-width:100%; margin-top:6px; border-radius:999px; padding:3px 8px; background:#a6382d; color:#fff; font-size:.75rem; font-weight:750; line-height:1.4; }
+.inquiry-overdue-badge { display:block; width:max-content; max-width:100%; margin-top:6px; border-radius:6px; padding:3px 8px; background:#a6382d; color:#fff; font-size:.75rem; font-weight:750; line-height:1.4; }
 
 @media (max-width: 900px) {
   .project-catalog-details-row > td { display: block !important; }
@@ -4257,20 +4257,19 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
   .project-catalog-instance-metric small { grid-column: 1; text-align: left; }
 }
 
-/* Keep the admin catalog controls, pillar filters, and table visually grouped. */
+/* Separate catalog creation actions from the pillar-filtered type table. */
 .project-catalog-page .admin-workspace__main { min-width: 0; }
-.project-catalog-control-panel {
-  display: grid;
-  gap: 1.15rem;
+.project-catalog-create-panel {
   margin: 1.35rem 0 1.5rem;
   padding: clamp(1rem, 2vw, 1.4rem);
   border: 1px solid var(--sr-line, #dce8e4);
   border-radius: 1rem;
   background: #f1f6f3;
 }
-.project-catalog-actions { margin: 0; gap: .75rem; }
+.project-catalog-actions { display: flex; flex-wrap: wrap; margin: 0; gap: .75rem; }
 .project-catalog-actions .admin-button { min-height: 2.8rem; padding: .7rem 1.1rem; }
 .project-catalog-pillar-panel { display: grid; gap: .6rem; }
+.project-catalog-table-panel .project-catalog-pillar-panel { margin: 0 0 1rem; padding: 0 0 1rem; border-bottom: 1px solid var(--sr-line, #dce8e4); }
 .project-catalog-pillar-label { color: var(--sr-muted, #52676a); font-size: .92rem; font-weight: 700; }
 .project-pillar-tabs { margin: 0; gap: .6rem; }
 .project-catalog-table-panel {
@@ -4318,6 +4317,12 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .employee-action-stack .employee-action-form { margin: 0; }
 .employee-role-save-button,
 .employee-action-stack .employee-action-button { width: 100%; min-height: 2.5rem; padding: .5rem .65rem; border: 1px solid var(--sr-green, #236b51); border-radius: .7rem; background: #fff; color: var(--sr-green-dark, #064b57); font: inherit; font-weight: 700; cursor: pointer; }
+.employee-role-save-button,
+.employee-action-stack .employee-action-button,
+.employee-create-form button,
+.inquiry-table .inquiry-status-form button,
+.inquiry-table .inquiry-assignment-form button,
+.inquiry-table .inquiry-activity-form button { border-radius: 6px; }
 .employee-action-stack .employee-delete-button { border-color: #b37670; color: #8b3027; }
 .employee-field-access-state + .employee-action-form { margin-top: .45rem; }
 .employee-history-toggle,
@@ -4379,6 +4384,10 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .inquiry-assignment-form select { width: 100%; min-width: 0; }
 .inquiry-details-row[hidden] { display: none !important; }
 .inquiry-details-row > td { display: table-cell !important; padding: 1.15rem clamp(1rem, 2vw, 1.75rem) !important; background: #f5f8f6; }
+.inquiry-export-actions { display: flex; justify-content: flex-end; margin: 16px 0 0; }
+.inquiry-export-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; border: 1px solid var(--sr-green, #236b51); border-radius: 6px; background: #fff; color: var(--sr-green-dark, #064b57); font: inherit; font-weight: 700; text-decoration: none; }
+.inquiry-export-button:hover { background: #f1f6f3; border-color: var(--sr-green-dark, #064b57); }
+.inquiry-export-button:focus-visible { outline: 3px solid var(--sr-green, #236b51); outline-offset: 2px; }
 
 @media (max-width: 900px) {
   .project-catalog-table-wrap,
@@ -4403,3 +4412,58 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
   .project-catalog-table th,
   .project-catalog-table td { padding: 10px; }
 }
+
+/* Align the page-editor introduction with its full-width panels. */
+.admin-pages-page .admin-intro { max-width: none; margin-left: 0; margin-right: 0; }
+
+/* Show a scroll affordance only while more sidebar links remain below. */
+.admin-side-nav__scroll-cue[hidden] { display: none !important; }
+.admin-side-nav__scroll-cue {
+  position: fixed;
+  z-index: 1100;
+  left: 196px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #ffffff80;
+  border-radius: 6px;
+  background: var(--sr-green-dark, #064b57);
+  color: #fff;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px #0003;
+}
+.admin-side-nav__scroll-cue:hover { background: var(--sr-green, #236b51); }
+@media (max-width: 760px) { .admin-side-nav__scroll-cue { display: none !important; } }
+
+/* Give the Stories/Photos filters room before the table begins. */
+.admin-stories-photos-page .project-pillar-tabs { margin-bottom: 1.5rem; }
+
+/* Keep field-report status labels and controls consistent with other admin buttons. */
+.field-report-status { border-radius: 6px; }
+.field-report-table .field-report-status-form button { border-radius: 6px; }
+
+/* Keep only the page-filter tabs pill-shaped, with one shared treatment. */
+.project-pillar-tabs a,
+.field-report-tab {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--sr-line, #dce8e4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sr-ink, #123c42);
+}
+.project-pillar-tabs a.is-active,
+.field-report-tab.is-active {
+  border-color: var(--sr-green-dark, #064b57);
+  background: var(--sr-green-dark, #064b57);
+  color: #fff;
+}
+.field-report-table thead th,
+.stories-photos-table thead th { background: #f2f7f4; color: var(--sr-ink, #123c42); }

@@ -3,6 +3,7 @@
     <span>SR&amp;C</span>
     <strong>Workspace</strong>
   </div>
+  <button class="admin-side-nav__scroll-cue" type="button" aria-label="Scroll down to more admin pages" hidden>↓</button>
   <nav>
     <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
     <% if (String(currentRole).toLowerCase() === 'admin') { %>
@@ -27,3 +28,4 @@
     </form>
   </div>
 </aside>
+<script src="/admin-side-nav.js" defer></script>
