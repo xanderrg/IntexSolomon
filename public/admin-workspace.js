@@ -37,7 +37,13 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `${actor} changed role from ${item.old_role || '—'} to ${item.new_role || '—'} · ${date}`
             : item.event_type === 'employee_created'
               ? `${actor} created this employee with the ${item.new_role || 'Viewer'} role · ${date}`
-              : `${actor} approved account access · ${date}`;
+              : item.event_type === 'field_access_granted'
+                ? `${actor} granted Field access · ${date}`
+                : item.event_type === 'field_access_removed'
+                  ? `${actor} removed Field access · ${date}`
+                  : item.event_type === 'employee_deleted'
+                    ? `${actor} deleted this employee and disabled site access · ${date}`
+                    : `${actor} approved account access · ${date}`;
           list.append(row);
         });
         body.replaceChildren(list);

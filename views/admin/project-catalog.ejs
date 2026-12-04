@@ -75,7 +75,7 @@
                             <% type.instances.forEach(instance => { %>
                               <tr>
                                 <td data-label="Project or business"><strong><%= instance.instance_name || 'Untitled' %></strong><small class="admin-cell-note"><%= instance.instance_kind === 'business' ? 'Business' : 'Project' %></small><% if (instance.instance_description) { %><small class="admin-cell-note"><%= instance.instance_description %></small><% } %></td>
-                                <td data-label="Created"><%= instance.date_created ? new Date(instance.date_created).toLocaleDateString() : '—' %></td>
+                                <td data-label="Created"><%= instance.date_created ? new Date(instance.date_created).toLocaleDateString() : '—' %><small class="admin-cell-note">Created by: <%= [instance.created_by_first_name, instance.created_by_last_name].filter(Boolean).join(' ') || 'Not recorded' %></small></td>
                                 <td data-label="Approved metrics">
                                   <% if (!instance.metrics.length) { %><span>No approved values yet</span><% } %>
                                   <div class="project-catalog-instance-metrics">
