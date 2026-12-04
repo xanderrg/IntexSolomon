@@ -203,6 +203,7 @@ const {
 const {
     getHomeContent,
     getImpactContent,
+    getSolomonCalendarYear,
     getImpactPageContent,
     getGetInvolvedPageContent
 } = require('./db/public-content');
@@ -1059,8 +1060,11 @@ app.get('/api/impact-locations', async (req, res) => {
                     'project'::text AS type,
                     p.project_name AS name,
                     p.project_description AS summary,
+                    pillar.pillar_name AS pillar,
                     COALESCE(latest_report.gps_location, p.gps_location) AS gps_location
                 FROM public.projects AS p
+                LEFT JOIN public.project_type AS project_type ON project_type.project_type_id = p.project_type_id
+                LEFT JOIN public.pillars AS pillar ON pillar.pillar_id = project_type.pillar_id
                 LEFT JOIN LATERAL (
                     SELECT fr.gps_location
                     FROM public.field_record AS fr
@@ -1079,6 +1083,7 @@ app.get('/api/impact-locations', async (req, res) => {
                     'business'::text AS type,
                     b.business_name AS name,
                     b.description AS summary,
+                    'Job creation'::text AS pillar,
                     COALESCE(latest_report.gps_location, b.gps_location) AS gps_location
                 FROM public.businesses AS b
                 LEFT JOIN LATERAL (
@@ -1095,6 +1100,7 @@ app.get('/api/impact-locations', async (req, res) => {
             SELECT
                 type || ':' || entity_id AS id,
                 type,
+                pillar,
                 name,
                 COALESCE(summary, '') AS summary,
                 (gps_location)[0] AS lon,
@@ -1107,6 +1113,7 @@ app.get('/api/impact-locations', async (req, res) => {
         const locations = rows.map((row) => ({
             id: String(row.id),
             type: row.type,
+            pillar: row.pillar || 'Other',
             name: row.name,
             summary: row.summary || '',
             lat: Number(row.lat),
@@ -1289,6 +1296,7 @@ app.post('/admin/logout', requireLogin, requireAdminCsrf, async (req, res) => {
 
 // Role-specific admin pages use the same Cognito-backed session, mounted after
 // the public login and logout endpoints so those remain reachable.
+app.use('/admin/inquiries/export', requireLogin, requireAdminRoles('admin'))
 app.use('/admin', createAdminWorkspace({
     db,
     siteVisitorAnalytics,
@@ -2086,13 +2094,16 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 });
 
 // Save a public inquiry across the schema's contact, inquiries, and junction tables.
+const inquiryEmailFrom = process.env.INQUIRY_EMAIL_FROM?.trim();
+const inquiryEmail = inquiryEmailFrom ? require('./db/inquiry-email') : null;
+
 app.post('/api/inquiries', async (req, res) => {
     if (!db) {
         return res.status(503).json({ error: 'Inquiry submissions are not available yet.' });
     }
 
     try {
-        const result = await createInquiry(db, req.body);
+        const result = await createInquiry(db, req.body, inquiryEmail?.enqueueInquiryEmail);
         return res.status(201).json({
             ok: true,
             message: 'Thank you. Your inquiry has been received.',
@@ -2125,7 +2136,8 @@ app.post('/api/inquiries', async (req, res) => {
 
 // Public impact page; published businesses and approved field activity are database-driven.
 app.get('/our_impact', async (req, res) => {
-    if (!db) return res.render('our_impact.ejs');
+    const impactCalendarYear = getSolomonCalendarYear();
+    if (!db) return res.render('our_impact.ejs', { impactCalendarYear, impactSnapshot: null });
     const [content, impactData] = await Promise.all([
         getImpactPageContent(db).catch(error => {
             console.error('Unable to load impact page CMS content:', error.message);
@@ -2133,10 +2145,10 @@ app.get('/our_impact', async (req, res) => {
         }),
         getImpactContent(db).catch(error => {
             console.error('Unable to load impact page content:', error.message);
-            return {};
+            return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
         })
     ]);
-    return res.render('our_impact.ejs', { content, ...impactData });
+    return res.render('our_impact.ejs', { content, impactCalendarYear, ...impactData });
 });
 
 // Public report indexes. The database controls which reports are public;
@@ -2542,11 +2554,12 @@ app.get(
                     getImpactPageContent(db),
                     getImpactContent(db).catch(error => {
                         console.error('Unable to load impact data for initial CMS preview:', error.message);
-                        return {};
+                        return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
                     })
                 ]);
                 return res.render('our_impact.ejs', {
                     content,
+                    impactCalendarYear: getSolomonCalendarYear(),
                     ...impactData,
                     isInitialPreview: true,
                     isCmsEditorFrame: editorMode,
@@ -2630,11 +2643,12 @@ app.get(
                     getImpactPageContent(db, { revisionId: revision.revision_id }),
                     getImpactContent(db).catch(error => {
                         console.error('Unable to load impact data for CMS preview:', error.message);
-                        return {};
+                        return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
                     })
                 ]);
                 return res.render('our_impact.ejs', {
                     content,
+                    impactCalendarYear: getSolomonCalendarYear(),
                     ...impactData,
                     isDraftPreview: revision.status === 'draft',
                     isCmsEditorFrame: editorMode && canEdit,
@@ -3025,4 +3039,13 @@ app.post(
 
 
 // listener
-app.listen(port, () => console.log("Server is listening to the client!"));
+app.listen(port, () => {
+    console.log("Server is listening to the client!");
+    if (db && inquiryEmail) {
+        inquiryEmail.startInquiryEmailWorker(db, {
+            region: process.env.INQUIRY_EMAIL_REGION || 'ap-southeast-2',
+            from: inquiryEmailFrom,
+            replyTo: process.env.INQUIRY_EMAIL_REPLY_TO?.trim()
+        });
+    }
+});

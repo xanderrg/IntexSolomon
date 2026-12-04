@@ -82,7 +82,16 @@ async function loadImpactMap() {
             summary.textContent = location.summary || (location.type === 'business' ? 'SR&C business' : 'SR&C project');
             popup.append(title, summary);
 
+            const pillarClass = String(location.pillar || '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+            const icon = L.divIcon({
+                className: 'impact-map-pin-wrap',
+                html: `<span class="impact-map-pin impact-map-pin--${pillarClass}" aria-hidden="true"></span>`,
+                iconSize: [22, 22],
+                iconAnchor: [11, 11],
+                popupAnchor: [0, -11]
+            });
             const marker = L.marker([Number(location.lat), Number(location.lon)], {
+                icon,
                 title: location.name,
                 alt: location.name
             })
@@ -96,7 +105,7 @@ async function loadImpactMap() {
                 const item = document.createElement('li');
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.textContent = `${location.name} — ${location.type}`;
+                button.textContent = `${location.name} — ${location.pillar} (${location.type})`;
                 button.addEventListener('click', () => {
                     impactMap.setView([Number(location.lat), Number(location.lon)], Math.max(impactMap.getZoom(), 10));
                     markersById.get(String(location.id))?.openPopup();

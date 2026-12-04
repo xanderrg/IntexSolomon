@@ -73,7 +73,18 @@ async function renderSaved() {
         })[record.errorStatus] || 'Needs staff help',
         queued: uploading ? 'Syncing' : 'Waiting to sync',
       };
-      const label = states[record.state];
+      const retryReason = {
+        site_pending: 'Waiting for the selected site to sync',
+        field_link_missing: 'Site or staff link needs administrator attention',
+        field_photo_storage_unavailable: 'Photo storage unavailable',
+        field_photo_body_invalid: 'Server could not read the photo upload',
+      }[record.errorCode] || ({
+        photo: 'Photo upload unfinished',
+        completion: 'Server confirmation unfinished',
+        report: 'Report upload unfinished',
+      })[record.errorStep];
+      const label = record.state === 'queued' && !uploading && retryReason
+        ? retryReason : states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
       if (offlineReady() && ['draft', 'queued', 'blocked'].includes(record.state) && !uploading) {
         const link = document.createElement('a');
