@@ -55,6 +55,8 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
     const gallery = await Promise.all(
         photos.map(async (photo) => {
             const key = photo.s3_file_key;
+            const separator = key.lastIndexOf('/');
+            const folderPath = separator >= 0 ? key.slice(0, separator) : '';
 
             // Browsers may not display HEIC images, so keep them selectable
             // by filename without promising an in-browser thumbnail.
@@ -66,6 +68,7 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
                 return {
                     photoId: photo.photo_id,
                     fileName: key.split('/').pop(),
+                    folderPath,
                     previewUrl: null,
                     selectable
                 };
@@ -78,6 +81,7 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
             return {
                 photoId: photo.photo_id,
                 fileName: key.split('/').pop(),
+                folderPath,
                 previewUrl,
                 selectable
             };
