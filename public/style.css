@@ -1423,6 +1423,7 @@ main:focus { outline: none; }
     text-align: left;
     transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
 }
+.cms-photo-option[hidden] { display: none !important; }
 .cms-photo-option:hover,
 .cms-photo-option:focus-visible {
     border-color: var(--sr-sea);
