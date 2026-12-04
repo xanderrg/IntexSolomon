@@ -1,6 +1,7 @@
 
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const convertHeic = require('heic-convert');
 
 const s3 = new S3Client({
     region: process.env.AWS_REGION ||
@@ -19,10 +20,30 @@ const PHOTO_CONTENT_TYPES = {
     '.bmp': 'image/bmp',
     '.svg': 'image/svg+xml'
 };
+const MAX_HEIC_BYTES = 50 * 1024 * 1024;
+
+function isHeicKey(key) {
+    return typeof key === 'string' && /\.(heic|heif)$/i.test(key);
+}
 
 function photoContentType(key) {
+    if (typeof key !== 'string') return null;
     const dotIndex = key.lastIndexOf('.');
     return dotIndex >= 0 ? PHOTO_CONTENT_TYPES[key.slice(dotIndex).toLowerCase()] || null : null;
+}
+
+function photoFileType(key) {
+    if (typeof key !== 'string') return 'unknown';
+    const match = key.match(/\.([^.\/]+)$/);
+    return match ? match[1].toUpperCase() : 'unknown';
+}
+
+function isSelectablePhotoKey(key) {
+    return Boolean(photoContentType(key) || isHeicKey(key));
+}
+
+function localHeicJpegUrl(photoId, bucket) {
+    return `/media/photos/${encodeURIComponent(photoId)}.jpg?${new URLSearchParams({ bucket })}`;
 }
 
 function signPhotoUrl(bucket, key, responseContentType, expiresIn = 300) {
@@ -43,16 +64,45 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
 
     const key = photo?.s3_file_key;
     if (!key) return null;
+    if (isHeicKey(key)) return localHeicJpegUrl(photoId, bucket);
     const contentType = photoContentType(key);
     if (contentType && (contentType !== 'image/svg+xml' || allowSvg)) {
         return signPhotoUrl(bucket, key, contentType);
     }
-    // HEIC and HEIF are signed for environments that can display them. Some browsers,
-    // including many desktop Chrome installations, still need a JPEG copy.
-    if (/\.(heic|heif)$/i.test(key)) {
-        return signPhotoUrl(bucket, key, /\.heif$/i.test(key) ? 'image/heif' : 'image/heic');
-    }
     return null;
+}
+
+async function getPhotoJpeg(db, photoId, bucket) {
+    if (!bucket || !photoId) return null;
+    const photo = await db('photo_library')
+        .where('photo_id', photoId)
+        .first('s3_file_key');
+    const key = photo?.s3_file_key;
+    if (!key || !isHeicKey(key)) return null;
+
+    const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    const chunks = [];
+    let totalBytes = 0;
+    for await (const chunk of response.Body) {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_HEIC_BYTES) {
+            response.Body.destroy?.();
+            const error = new Error('HEIC image exceeds the conversion size limit');
+            error.statusCode = 413;
+            throw error;
+        }
+        chunks.push(chunk);
+    }
+
+    const inputBuffer = Buffer.concat(chunks, totalBytes);
+    try {
+        return await convertHeic({ buffer: inputBuffer, format: 'JPEG', quality: 0.88 });
+    } catch (cause) {
+        const error = new Error('HEIC image could not be decoded');
+        error.statusCode = 422;
+        error.cause = cause;
+        throw error;
+    }
 }
 
 async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
@@ -73,26 +123,29 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
             const separator = key.lastIndexOf('/');
             const folderPath = separator >= 0 ? key.slice(0, separator) : '';
             const contentType = photoContentType(key);
+            const heicPhoto = isHeicKey(key);
 
-            // Browsers may not display HEIC images, so keep them selectable
-            // by filename without promising an in-browser thumbnail.
-            const selectable = Boolean(contentType) || /\.(heic|heif)$/i.test(key);
+            const selectable = Boolean(contentType || heicPhoto);
 
-            if (!contentType) {
+            if (!contentType && !heicPhoto) {
                 return {
                     photoId: photo.photo_id,
                     fileName: key.split('/').pop(),
+                    fileType: photoFileType(key),
                     folderPath,
                     previewUrl: null,
                     selectable
                 };
             }
 
-            const previewUrl = await signPhotoUrl(bucket, key, contentType, 3600);
+            const previewUrl = heicPhoto
+                ? localHeicJpegUrl(photo.photo_id, bucket)
+                : await signPhotoUrl(bucket, key, contentType, 3600);
 
             return {
                 photoId: photo.photo_id,
                 fileName: key.split('/').pop(),
+                fileType: photoFileType(key),
                 folderPath,
                 previewUrl,
                 selectable
@@ -103,4 +156,4 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
     return gallery;
 }
 
-module.exports = { getPhotoGallery, getPhotoUrl };
+module.exports = { getPhotoGallery, getPhotoUrl, getPhotoJpeg, isSelectablePhotoKey, photoFileType };
