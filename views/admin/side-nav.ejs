@@ -19,6 +19,7 @@
     <% if (['admin', 'editor'].includes(String(currentRole).toLowerCase())) { %>
       <a class="admin-side-nav__page-editor <%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
     <% } %>
+    <a href="/fieldapp/auth/login?workspaceSwitch=1">Open Field App</a>
     <a class="admin-side-nav__public-link" href="/">View Public Site</a>
   </nav>
   <div class="admin-side-nav__footer">

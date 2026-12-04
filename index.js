@@ -1219,6 +1219,8 @@ app.get('/admin/login', async (req, res) => {
 
 // Start the OAuth redirect and store the state and PKCE verifier in the session for the callback.
 app.get('/admin/auth/login', async (req, res) => {
+    const workspaceSwitch = req.query.workspaceSwitch === '1';
+    if (workspaceSwitch && req.session?.loggedIn) return res.redirect('/admin/dashboard');
     const config = cognitoAdminConfig();
     if (!config) return res.status(503).render('admin/login.ejs', {
         loginError: 'Admin sign-in is not configured. Set APP_ORIGIN, COGNITO_DOMAIN, and COGNITO_CLIENT_ID.',
@@ -1229,7 +1231,8 @@ app.get('/admin/auth/login', async (req, res) => {
     const verifier = crypto.randomBytes(32).toString('base64url');
     req.session.oauthState = state;
     req.session.oauthVerifier = verifier;
-    req.session.oauthReturnTo = safeAdminReturnTo(req.session.adminReturnTo || req.query.returnTo);
+    req.session.oauthReturnTo = workspaceSwitch ? '/admin/dashboard'
+        : safeAdminReturnTo(req.session.adminReturnTo || req.query.returnTo);
     await saveSession(req);
 
     const authorizeUrl = new URL('/oauth2/authorize', config.cognitoOrigin);
@@ -1241,8 +1244,9 @@ app.get('/admin/auth/login', async (req, res) => {
         state,
         code_challenge_method: 'S256',
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
-        prompt: 'login'
     });
+    // Let Cognito reuse its browser session when staff switch workspaces.
+    if (!workspaceSwitch) authorizeUrl.searchParams.set('prompt', 'login');
     return res.redirect(authorizeUrl.toString());
 });
 
