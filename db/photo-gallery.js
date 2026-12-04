@@ -63,11 +63,15 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
         .first('s3_file_key');
 
     const key = photo?.s3_file_key;
-    if (!key) return null;
-    if (isHeicKey(key)) return localHeicJpegUrl(photoId, bucket);
+    if (!key || key.startsWith('field-photos/') || key.includes('/field-photos/')) return null;
     const contentType = photoContentType(key);
     if (contentType && (contentType !== 'image/svg+xml' || allowSvg)) {
         return signPhotoUrl(bucket, key, contentType);
+    }
+    // HEIC and HEIF are signed for environments that can display them. Some browsers,
+    // including many desktop Chrome installations, still need a JPEG copy.
+    if (/\.(heic|heif)$/i.test(key)) {
+        return signPhotoUrl(bucket, key, /\.heif$/i.test(key) ? 'image/heif' : 'image/heic');
     }
     return null;
 }
@@ -114,6 +118,8 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
 
     const photos = await db('photo_library')
         .select('photo_id', 's3_file_key')
+        .whereNot('s3_file_key', 'like', 'field-photos/%')
+        .whereNot('s3_file_key', 'like', '%/field-photos/%')
         .orderBy('s3_file_key')
         .limit(200);
 
