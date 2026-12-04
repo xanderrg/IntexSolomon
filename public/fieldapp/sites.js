@@ -87,7 +87,7 @@ function currentPosition() {
 }
 
 export function attachSitePicker({ profile, record, controls, works, locked, onNewSite,
-  allowCreate = true, editableLocation = false, latInput, lonInput }) {
+  onReportLocationChange, allowCreate = true, editableLocation = false, latInput, lonInput }) {
   const type = controls.projectType;
   const selection = controls.workId;
   const editor = $('#site-editor');
@@ -290,7 +290,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
             radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
           }).addTo(map).bindTooltip('Report location');
           else locationDot.setLatLng([record.lat, record.lon]);
-          if (params.has('draft')) saveDraft();
+          onReportLocationChange?.();
         }
       });
       if ((editableLocation || (editor && !editor.hidden)) && lat.value && lon.value) {
