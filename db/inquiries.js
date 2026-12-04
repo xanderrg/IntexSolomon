@@ -178,7 +178,7 @@ async function ensureInquiryReferences(trx, pillarCode, supportTypeCode) {
     return { pillarId, supportTypeId };
 }
 
-async function createInquiry(db, payload) {
+async function createInquiry(db, payload, enqueueConfirmation) {
     const inquiry = validateInquiry(payload);
 
     return db.transaction(async (trx) => {
@@ -234,7 +234,9 @@ async function createInquiry(db, payload) {
             support_type_id: supportTypeId
         });
 
-        return { inquiryId: String(createdInquiry.inquiry_id) };
+        const inquiryId = String(createdInquiry.inquiry_id);
+        if (enqueueConfirmation) await enqueueConfirmation(trx, inquiryId, inquiry);
+        return { inquiryId };
     });
 }
 
