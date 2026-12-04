@@ -343,7 +343,7 @@ async function initializeForm() {
     if (addingPhoto || submitting) throw new Error('The current draft is still saving.');
     await writes;
   };
-  const workOptions = new Map(profile.works.map(work => [String(work.id), work]));
+  const workOptions = new Map((profile.works || []).map(work => [String(work.id), work]));
   for (const site of await getLocalSites(owner)) {
     if (!workOptions.has(site.serverId) || site.id === record.workId) workOptions.set(site.id, site);
   }
@@ -351,6 +351,7 @@ async function initializeForm() {
   const configured = Array.isArray(profile.types);
   const updateMapLocation = configured ? attachSitePicker({
     profile, record, controls, works: workOptions, locked: workLocked,
+    onReportLocationChange: () => { if (params.has('draft')) saveDraft(); },
     onNewSite: async site => {
       if (profile?.owner !== owner) throw new Error('Account changed');
       if (site.creation) {
@@ -740,7 +741,12 @@ async function initializeForm() {
 }
 
 async function start() {
-  profile = await getProfile();
+  try {
+    profile = await getProfile();
+  } catch (error) {
+    if (!['AbortError', 'InvalidStateError', 'UnknownError'].includes(error.name)) throw error;
+    profile = await getProfile();
+  }
   const bootstrap = !offlineReady() && navigator.onLine;
   if ('serviceWorker' in navigator) {
     try {
@@ -757,7 +763,6 @@ async function start() {
     showReadiness();
   }
   await initializeForm();
-  retryWorkspace.onclick = () => location.reload();
   navigator.serviceWorker?.ready.then(() => {
     if (offlineReady() && retryWorkspace.hidden && login.hidden) showReadiness();
   }).catch(() => {});
@@ -795,4 +800,15 @@ async function start() {
     navigator.storage.persist().catch(() => { /* Offline storage still works when persistence is unavailable. */ });
   }
 }
-start().catch(() => { status.textContent = 'The field app could not open its local storage. Reopen it in your usual browser.'; });
+retryWorkspace.onclick = () => location.reload();
+start().catch(error => {
+  console.error('Field app startup failed:', error);
+  const storageErrors = ['AbortError', 'InvalidStateError', 'NotFoundError', 'QuotaExceededError',
+    'SecurityError', 'UnknownError', 'VersionError'];
+  status.textContent = error.name === 'StorageUpgradeBlocked'
+    ? 'Close your other Field App tabs, then retry to finish the offline storage update.'
+    : storageErrors.includes(error.name)
+      ? 'The browser could not access saved reports. Retry in the browser you normally use for field work.'
+      : 'The field form could not load. Retry loading the field form.';
+  retryWorkspace.hidden = false;
+});
