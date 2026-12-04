@@ -1939,6 +1939,11 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
     }
 });
 
+// Privacy policy is public and linked from the shared site footer.
+app.get('/privacy-policy', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.render('privacy-policy.ejs');
+});
 // Public inquiry page; visitors need to reach it without a staff login.
 app.get('/get_involved', async (req, res) => {
     const pageData = db
