@@ -34,7 +34,7 @@ async function getTypes(db) {
 
 async function registerSites(db) {
   // Give each shared site a stable field-app ID without changing existing assignments.
-  await db.raw(`
+  await query(db, `
     INSERT INTO field_app.work (kind, name, pillar, project_id)
     SELECT 'project', COALESCE(p.project_name, 'Project ' || p.project_id),
       CASE lower(pi.pillar_name) WHEN 'education' THEN 'Education'
@@ -43,7 +43,7 @@ async function registerSites(db) {
     WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.project_id = p.project_id)
     ON CONFLICT (project_id) DO NOTHING
   `);
-  await db.raw(`
+  await query(db, `
     INSERT INTO field_app.work (kind, name, pillar, business_id)
     SELECT 'business', COALESCE(b.business_name, 'Business ' || b.business_id), 'Job Creation', b.business_id
     FROM public.businesses b WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.business_id = b.business_id)

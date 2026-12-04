@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
   <header class="admin-workspace__heading"><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %><% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
@@ -24,4 +24,4 @@
     <td data-label="History"><details class="admin-user-history" data-history-url="/admin/employees/<%= employee.employee_id %>/history"><summary>View</summary><div class="admin-user-history__body" aria-live="polite">Open to load this employee’s account and role history.</div></details></td><td data-label="Actions"><form class="employee-action-form" action="/admin/employees/<%= employee.employee_id %>/delete" method="post" data-confirm="Delete <%= employee.emp_first_name %> <%= employee.emp_last_name %>? This removes their employee account."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="employee-action-button" type="submit">Delete</button></form></td>
   </tr><% }); %>
   </tbody></table></div>
-</main></div><script src="/admin-workspace.js" defer></script><script src="/admin-employees.js" defer></script><%- include('../partials/footer.ejs') %></body></html>
+</main></div><script src="/admin-workspace.js" defer></script><script src="/admin-employees.js" defer></script></body></html>

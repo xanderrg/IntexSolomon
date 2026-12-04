@@ -2,9 +2,11 @@ const express = require('express');
 const multer = require('multer');
 const { randomUUID } = require('node:crypto');
 const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminDeleteUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
+const { syncQualifiedInquiry } = require('./db/inquiries');
 const queryField = require('./field/query');
 const { siteDetails, getTypes, saveVisit } = require('./field/sites');
 const { readPhoto, saveAdminPhoto, clonePhotoToRevision } = require('./field/photos');
+const { getFieldDatabaseReliability } = require('./field/cloudwatch-reliability');
 const reportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024, files: 8, fields: 40 } });
 
 const inquiryStatuses = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'];
@@ -222,10 +224,45 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       count('inquiries', () => db('inquiries').where(builder => builder.whereNull('status').orWhereIn('status', ['New', 'In Conversation'])).count({ count: '*' }).first()),
       count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
     ]);
+    let databaseReliability = null;
+    const logGroupName = process.env.FIELD_DB_LOG_GROUP;
+    const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2';
+    const databaseReliabilitySourceConfigured = Boolean(logGroupName);
+    if (logGroupName) {
+      try {
+        databaseReliability = await getFieldDatabaseReliability({ logGroupName, region });
+      } catch (error) {
+        console.error('Field database reliability unavailable:', error.name || 'CloudWatchError');
+      }
+    }
     return render(res, 'admin/dashboard.ejs', { ...base(req, 'dashboard'),
       counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent }, errors,
+      databaseReliability,
+      databaseReliabilitySourceConfigured,
       showEmployees: role(req) === 'admin' });
   });
+
+  router.get('/tables', (req, res, next) => next());
+  /*
+  router.get('/tables', (req, res) => {
+    const tables = [
+      ['employees', 'Admin > Employees', 'Staff accounts, roles, and field access.'],
+      ['employee_access_audit', 'Admin > Employees', 'Role and access change history.'],
+      ['inquiries, contact, inquiry_contact, inquiry_pillar, inquiry_support', 'Admin > Inquiries', 'Public inquiry and contact records; classified by type/status.'],
+      ['projects, businesses, project_type', 'Admin > Projects / public site', 'Project and business catalogs; project_type drives field metrics.'],
+      ['partners', 'Public Home/About page', 'Published partner names, logos, and ordering.'],
+      ['univ_project, university_project_proposal', 'Admin > University proposals', 'Published opportunities and submitted proposals.'],
+      ['reports', 'Admin > Reports / public report pages', 'Annual, financial, and governance documents.'],
+      ['field_app.work, assignment, staff', 'Admin > Field Reports / Field app', 'Field project setup and assignment.'],
+      ['field_app.record, revision, photo', 'Admin > Field Reports / Field app', 'Submitted field reports, review history, and photos.'],
+      ['metric_definition, project_type_metric, field_record_metric', 'Admin > Project types / Field Reports', 'Configurable metrics and report values.'],
+      ['field_content, field_content_consent', 'Admin > Stories/Photos', 'Stories, photo submissions, and consent.'],
+      ['admin_session', 'Admin infrastructure', 'Persistent admin login sessions; not a content page.'],
+      ['rate_limit_bucket', 'Public form infrastructure', 'Rate limits for public forms; not an admin content page.']
+    ].map(([name, destination, purpose]) => ({ name, destination, purpose }));
+    return render(res, 'admin/tables.ejs', { ...base(req, 'tables'), tables });
+  });
+  */
 
   const employeeList = () => db('employees').select('employee_id', 'emp_username', 'emp_email', 'emp_first_name', 'emp_last_name',
     'admin_role', 'emp_note', 'cognito_sub', 'field_access', 'field_active')
@@ -385,15 +422,26 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.inquiry_message', 'i.country', 'i.university', 'i.program',
           'i.organization', 'i.created_at', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
         .orderBy('i.inquiry_id', 'desc');
-      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries, statuses: inquiryStatuses, pageError: null });
+      const pageNotice = req.query.notice === 'status_updated' ? 'Inquiry status saved.' : '';
+      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries, statuses: inquiryStatuses, pageError: null, pageNotice });
     } catch (error) {
       console.error('Unable to load inquiries:', error.message);
-      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], statuses: inquiryStatuses, pageError: 'The inquiry tables could not be loaded.' });
+      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], statuses: inquiryStatuses, pageError: 'The inquiry tables could not be loaded.', pageNotice: '' });
     }
   });
   router.post('/inquiries/:id/status', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id) || !inquiryStatuses.includes(req.body?.status)) return res.sendStatus(422);
-    try { await db('inquiries').where({ inquiry_id: req.params.id }).update({ status: req.body.status, updated_at: db.fn.now() }); return res.redirect(303, '/admin/inquiries'); }
+    try {
+      const updated = await db.transaction(async trx => {
+        const changed = await trx('inquiries').where({ inquiry_id: req.params.id })
+          .update({ status: req.body.status, updated_at: trx.fn.now() });
+        if (!changed) return false;
+        await syncQualifiedInquiry(trx, req.params.id);
+        return true;
+      });
+      if (!updated) return res.sendStatus(404);
+      return res.redirect(303, '/admin/inquiries?notice=status_updated');
+    }
     catch (error) { console.error('Unable to update inquiry status:', error.message); return res.status(503).send('Unable to update the inquiry status.'); }
   });
 

@@ -1,6 +1,6 @@
 //this file hanldes the apps interactions and allows it to work offline
 
-import { getProfile, putProfile, getRecords, getRecord, putRecord, updateRecord } from './store.js';
+import { getProfile, putProfile, getLocalSites, putLocalSite, getRecords, getRecord, putRecord, updateRecord } from './store.js';
 import { loadSetup, syncOutbox } from './sync.js';
 import { attachSitePicker } from './sites.js';
 
@@ -210,6 +210,8 @@ async function syncNow() {
     if (!result) return;
     const records = (await getRecords()).filter(record => record.owner === profile?.owner);
     const messages = [];
+    if (result.sitesReceived) messages.push(`${result.sitesReceived} ${result.sitesReceived === 1 ? 'site' : 'sites'} synced.`);
+    if (result.siteFailure) messages.push(result.siteFailure);
     if (result.received) messages.push(`${result.received} ${result.received === 1 ? 'report' : 'reports'} received.`);
     if (records.some(record => record.state === 'blocked')) {
       messages.push('Some reports need attention. Open Edit on the affected report to check its details.');
@@ -342,12 +344,19 @@ async function initializeForm() {
     await writes;
   };
   const workOptions = new Map(profile.works.map(work => [String(work.id), work]));
+  for (const site of await getLocalSites(owner)) {
+    if (!workOptions.has(site.serverId) || site.id === record.workId) workOptions.set(site.id, site);
+  }
   const workLocked = Boolean(record.base || record.supersedes?.length);
   const configured = Array.isArray(profile.types);
   const updateMapLocation = configured ? attachSitePicker({
     profile, record, controls, works: workOptions, locked: workLocked,
     onNewSite: async site => {
       if (profile?.owner !== owner) throw new Error('Account changed');
+      if (site.creation) {
+        await putLocalSite({ ...site, owner });
+        return;
+      }
       profile = { ...profile, works: [...profile.works.filter(work => work.id !== site.id), site] };
       await putProfile(profile);
     },

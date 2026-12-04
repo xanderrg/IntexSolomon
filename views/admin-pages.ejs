@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/admin-workspace.css">
     <title>Manage Website Pages | Solomon Rise &amp; Care</title>
 </head>
-<body class="admin-site">
+<body class="admin-site admin-workspace-page">
     <%- include('partials/header.ejs') %>
     <div class="admin-workspace">
     <%- include('admin/side-nav.ejs', { activePage: 'page-editor', currentRole, currentEmployee, csrfToken }) %>
@@ -103,6 +103,5 @@
     </main>
 
     </div>
-    <%- include('partials/footer.ejs') %>
 </body>
 </html>
