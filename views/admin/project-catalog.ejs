@@ -11,19 +11,22 @@
     <%- include('side-nav.ejs') %>
     <main class="admin-workspace__main" id="main-content">
       <header class="admin-workspace__heading">
-        <p class="section-eyebrow">Work catalog</p><h1>Projects &amp; businesses</h1>
+        <h1>Projects &amp; businesses</h1>
         <p>Project types group related work. The totals below use approved field reports.</p>
       </header>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
-      <div class="project-catalog-control-panel">
-        <% if (canManage) { %>
-          <div class="project-catalog-actions" aria-label="Create catalog records">
+      <% if (canManage) { %>
+        <section class="project-catalog-create-panel" aria-label="Create catalog records">
+          <div class="project-catalog-actions">
             <a class="admin-button" href="/admin/project-catalog/new-type">Create project/business type</a>
             <a class="admin-button" href="/admin/project-catalog/new-project">Create project</a>
             <a class="admin-button" href="/admin/project-catalog/new-business">Create business</a>
           </div>
-        <% } %>
+        </section>
+      <% } %>
+      <section class="project-catalog-table-panel" aria-labelledby="project-catalog-table-title">
+        <header class="project-catalog-table-heading"><h2 id="project-catalog-table-title">Project types</h2></header>
         <div class="project-catalog-pillar-panel">
           <span class="project-catalog-pillar-label">Browse by pillar</span>
           <nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
@@ -32,9 +35,6 @@
             <% }); %>
           </nav>
         </div>
-      </div>
-      <section class="project-catalog-table-panel" aria-labelledby="project-catalog-table-title">
-        <header class="project-catalog-table-heading"><h2 id="project-catalog-table-title">Project types</h2></header>
         <div class="admin-table-wrap project-catalog-table-wrap">
         <table class="admin-table admin-workspace-table project-catalog-table">
           <thead><tr><th>Project type</th><th>Created</th><th>Instances</th><th>Configured metrics &amp; approved totals</th></tr></thead>

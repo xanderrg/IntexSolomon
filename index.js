@@ -1289,6 +1289,7 @@ app.post('/admin/logout', requireLogin, requireAdminCsrf, async (req, res) => {
 
 // Role-specific admin pages use the same Cognito-backed session, mounted after
 // the public login and logout endpoints so those remain reachable.
+app.use('/admin/inquiries/export', requireLogin, requireAdminRoles('admin'))
 app.use('/admin', createAdminWorkspace({
     db,
     siteVisitorAnalytics,
