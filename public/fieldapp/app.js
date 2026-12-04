@@ -283,7 +283,7 @@ async function initializeForm() {
       for (const [index, id] of payload.photos.entries()) {
         const photo = await fetch('/fieldapp/api/edit/' + editId + '/photos/' + payload.revision + '/' + id, { cache: 'no-store' });
         if (!photo.ok) throw new Error('Could not download the complete report. Try again on Wi-Fi.');
-        attachments.push({ id, label: 'Saved photo ' + (index + 1), blob: await photo.blob() });
+        attachments.push({ id, label: 'Saved photo ' + (index + 1), bytes: await photo.arrayBuffer() });
       }
       const revision = crypto.randomUUID();
       const draft = { id: revision, owner: profile.owner, workName: name, state: 'draft', attachments,
@@ -667,7 +667,9 @@ async function initializeForm() {
       if (attachments.length + event.target.files.length > 8) throw new Error('Choose up to eight photos.');
       const photos = [];
       for (const file of event.target.files) {
-        photos.push({ id: crypto.randomUUID(), label: file.name, blob: await compress(file) });
+        const jpeg = await compress(file);
+        // Store the JPEG bytes with the report so they survive reopening the app offline.
+        photos.push({ id: crypto.randomUUID(), label: file.name, bytes: await jpeg.arrayBuffer() });
       }
       attachments = [...attachments, ...photos];
       showPhotos();
