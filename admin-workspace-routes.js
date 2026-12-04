@@ -94,14 +94,12 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       db.raw(`
         SELECT 'project'::text AS instance_kind, p.project_id::text AS instance_id,
           p.project_type_id, p.project_name AS instance_name,
-          p.project_description AS instance_description, p.date_created,
-          (p.gps_location)[1] AS latitude, (p.gps_location)[0] AS longitude
+          p.project_description AS instance_description, p.date_created
         FROM public.projects p
         UNION ALL
         SELECT 'business'::text AS instance_kind, b.business_id::text AS instance_id,
           b.project_type_id, b.business_name AS instance_name,
-          b.description AS instance_description, b.date_created,
-          (b.gps_location)[1] AS latitude, (b.gps_location)[0] AS longitude
+          b.description AS instance_description, b.date_created
         FROM public.businesses b
       `),
     ]);
