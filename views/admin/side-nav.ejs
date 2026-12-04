@@ -3,8 +3,11 @@
     <span>SR&amp;C</span>
     <strong>Workspace</strong>
   </div>
+  <button class="admin-side-nav__menu-toggle" type="button" aria-expanded="false" aria-controls="admin-primary-nav">
+    <span>Menu</span><span class="admin-side-nav__menu-icon" aria-hidden="true">☰</span>
+  </button>
   <button class="admin-side-nav__scroll-cue" type="button" aria-label="Scroll down to more admin pages" hidden>↓</button>
-  <nav>
+  <nav id="admin-primary-nav">
     <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
     <% if (String(currentRole).toLowerCase() === 'admin') { %>
       <a class="<%= activePage === 'employees' ? 'is-active' : '' %>" href="/admin/employees">Employees</a>
@@ -15,7 +18,7 @@
     <a class="<%= activePage === 'stories-photos' ? 'is-active' : '' %>" href="/admin/stories-photos">Stories/Photos</a>
     <a class="<%= activePage === 'tables' ? 'is-active' : '' %>" href="/admin/tables">Tables</a>
     <% if (['admin', 'editor'].includes(String(currentRole).toLowerCase())) { %>
-      <a class="<%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
+      <a class="admin-side-nav__page-editor <%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
     <% } %>
     <a class="admin-side-nav__public-link" href="/">View Public Site</a>
   </nav>

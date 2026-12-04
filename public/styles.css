@@ -4672,3 +4672,54 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
         justify-content: flex-start;
     }
 }
+
+/* Mobile admin navigation: keep the workspace compact until Menu is opened. */
+.admin-side-nav__menu-toggle { display: none; }
+@media (max-width: 760px) {
+  .admin-workspace { grid-template-columns: minmax(0, 1fr); }
+  .admin-side-nav {
+    align-self: stretch;
+    box-sizing: border-box;
+    height: auto;
+    margin: -84px 0 0;
+    max-height: none;
+    overflow: visible;
+    padding: 94px 14px 14px;
+    position: relative;
+    top: auto;
+    z-index: 5;
+  }
+  .admin-side-nav__identity {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  .admin-side-nav__identity strong { margin-left: auto; }
+  .admin-side-nav__menu-toggle {
+    align-items: center;
+    background: transparent;
+    border: 1px solid #ffffff66;
+    border-radius: 8px;
+    color: #fff;
+    display: inline-flex;
+    font: inherit;
+    font-weight: 700;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 12px;
+    padding: 9px 12px;
+    width: 100%;
+  }
+  .admin-side-nav__menu-icon { font-size: 1.15rem; }
+  .admin-side-nav nav,
+  .admin-side-nav__footer { display: none; }
+  .admin-side-nav.is-mobile-open nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 10px;
+  }
+  .admin-side-nav.is-mobile-open .admin-side-nav__footer { display: grid; }
+  .admin-side-nav nav .admin-side-nav__page-editor { display: none !important; }
+  .admin-workspace__main { min-width: 0; }
+}
