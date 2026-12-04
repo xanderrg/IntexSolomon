@@ -1,7 +1,7 @@
 
 //this file acts as a 'service worker' to cache the files needed to open the files offline
 
-const cacheName = 'srca-field-shell-v41';
+const cacheName = 'srca-field-shell-v42';
 const scope = '/fieldapp/';
 const countryBoundary = '/api/country?country=Solomon%20Islands';
 const leafletBase = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet';
