@@ -20,4 +20,4 @@
 - **Body text:** DM Sans, weights 400–700.
 - Both fonts load from Google Fonts, with system sans-serif fallbacks.
 
-The CSS variables are defined at the top of `public/style.css`.
+The CSS variables are defined at the top of `public/styles.css`.
