@@ -38,17 +38,21 @@ function validate(value) {
       !number(schoolRegistrations, true) || (schoolRegistrations !== null && people !== null)) return false;
   if (typeof value.noPeople !== 'boolean' || (value.noPeople && value.consents.length)) return false;
   const content = new Set([...value.photos, ...(value.story ? ['story'] : [])]);
+  const exemptions = value.consentExemptContent ?? [];
+  if (!Array.isArray(exemptions) || exemptions.length > content.size ||
+      new Set(exemptions).size !== exemptions.length || exemptions.some(id => !content.has(id)) ||
+      (value.consentVersion === 4 && value.noPeople)) return false;
   const covered = new Set();
   for (const consent of value.consents) {
     const hasName = name => typeof name === 'string' && name.trim() && name.length <= 150;
-    if (!consent || !content.has(consent.content)) return false;
+    if (!consent || !content.has(consent.content) || exemptions.includes(consent.content)) return false;
     const splitNames = consent?.subject_first !== undefined || consent?.subject_last !== undefined;
-    if (value.consentVersion === 2 || value.consentVersion === 3) {
+    if ([2, 3, 4].includes(value.consentVersion)) {
       const giver = consent.minor
         ? [consent.guardian_first, consent.guardian_last]
         : [consent.subject_first, consent.subject_last];
       if (!giver.every(hasName) || giver.map(name => name.trim()).join(' ') !== consent.grantedBy ||
-          (value.consentVersion === 3 && consent.minor && !consent.guardian) ||
+          (value.consentVersion >= 3 && consent.minor && !consent.guardian) ||
           (!consent.minor && (consent.guardian || consent.guardian_first !== undefined ||
             consent.guardian_last !== undefined))) return false;
     } else if (!hasName(consent.grantedBy)) return false;
@@ -59,7 +63,7 @@ function validate(value) {
         consent.granted !== true || typeof consent.grantedAt !== 'string' || !Number.isFinite(Date.parse(consent.grantedAt)) || (consent.minor && consent.content !== 'story' && !consent.guardian)) return false;
     covered.add(consent.content);
   }
-  return value.noPeople || [...content].every(item => covered.has(item));
+  return value.noPeople || [...content].every(item => covered.has(item) || exemptions.includes(item));
 }
 
 module.exports = function createRoutes(db, auth) {

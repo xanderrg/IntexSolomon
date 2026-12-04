@@ -981,6 +981,8 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         const photosPresent = keepPhotoIds.length > 0 || newPhotoIds.length > 0;
         const noPeople = body.noPeople === 'on' || body.noPeople === 'true';
         const contentKeys = [...keepPhotoIds, ...newPhotoIds, ...(story ? ['story'] : [])];
+        const consentExemptContent = noPeople ? [] : (version.payload.consentExemptContent || [])
+          .filter(key => contentKeys.includes(key) && (key !== 'story' || story === version.payload.story));
         let consents = parseJson(body.consentsJson, 'consent');
         if (!Array.isArray(consents)) throw invalid('Consent details must be a list.');
         if (noPeople) consents = [];
@@ -1013,7 +1015,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
             });
           }
           const covered = new Set(cleaned.map(consent => consent.content));
-          if (!contentKeys.every(content => covered.has(content)) && contentKeys.length) {
+          if (!contentKeys.every(content => covered.has(content) || consentExemptContent.includes(content))) {
             throw invalid('Record consent for each photo or story, or mark that no identifiable people are shown or named.');
           }
           consents = cleaned;
@@ -1036,6 +1038,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
           note, story, photos: [...keepPhotoIds, ...newPhotoIds], metrics,
           noPeople: photosPresent || story ? noPeople : false,
           consentVersion: 2, consents,
+          consentExemptContent: consentExemptContent.filter(key => !consents.some(consent => consent.content === key)),
         };
         delete payload.entryType;
         if (story && !payload.storyContentId) payload.storyContentId = randomUUID();
@@ -1063,6 +1066,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         const contentChanged = story !== String(version.payload.story || '') ||
           JSON.stringify(payload.photos) !== JSON.stringify(oldPhotoIds) ||
           JSON.stringify(consentSignature(consents)) !== JSON.stringify(consentSignature(version.payload.consents)) ||
+          JSON.stringify(payload.consentExemptContent) !== JSON.stringify(version.payload.consentExemptContent || []) ||
           payload.noPeople !== Boolean(version.payload.noPeople);
         if (version.status === 'conflict' && version.current_revision !== version.id) {
           await queryField(trx, "UPDATE field_app.revision SET status = 'superseded' WHERE id = $1 AND status = 'pending'",

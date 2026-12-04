@@ -1939,6 +1939,12 @@ h1 { font-size: clamp(1.85rem, 6vw, 2.75rem); letter-spacing: -.04em; }
 #sign-in { margin-top: .75rem; }
 #field-status, #gps-status, #save-status, #saved-status, .field-meta { color: var(--muted); }
 [role="status"]:empty, #photo-list:empty { display: none; }
+body.field-app-page #photo-list { list-style: none; padding: 0; }
+body.field-app-page #photo-list > li + li { margin-top: 1rem; }
+.field-photo-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
+.field-photo-heading img { width: 56px; height: 56px; object-fit: cover; border-radius: .4rem; }
+.field-item-consent { margin: .5rem 0 1rem; }
+.field-item-consent fieldset { margin: .5rem 0; }
 
 .field-form { display: grid; gap: 1rem; }
 #configured-metrics label { display:grid; gap:.3rem; }
