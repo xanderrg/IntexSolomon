@@ -117,6 +117,18 @@ PostgreSQL remain readable.
 
 ### Public inquiry storage
 
+To enable SES receipts, first apply `db/migrations/20261203_inquiry_email_outbox.sql`
+to PostgreSQL. Give the application's database role SELECT, INSERT, and UPDATE
+on `public.inquiry_email_outbox` if it does not already own the table. In Elastic
+Beanstalk, set `INQUIRY_EMAIL_FROM` to the verified SES sender address. Set
+`INQUIRY_EMAIL_REPLY_TO` if replies should go to a different inbox and set
+`INQUIRY_EMAIL_REGION` if the identity is outside Sydney (`ap-southeast-2`).
+The EC2 instance role needs `ses:SendEmail` for that SES identity.
+
+Submit a test inquiry with an inbox you can check. The receipt worker checks the
+outbox every 15 seconds. A populated `sent_at` confirms SES accepted the message.
+If a job exhausts its five attempts, check `last_error` and the application logs.
+
 The Get Involved form posts to `/api/inquiries`. Knex saves the contact and
 inquiry in one transaction and links the inquiry to its selected pillar and
 support type. Before enabling submissions against Aurora:

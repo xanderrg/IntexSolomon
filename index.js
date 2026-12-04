@@ -2087,13 +2087,16 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 });
 
 // Save a public inquiry across the schema's contact, inquiries, and junction tables.
+const inquiryEmailFrom = process.env.INQUIRY_EMAIL_FROM?.trim();
+const inquiryEmail = inquiryEmailFrom ? require('./db/inquiry-email') : null;
+
 app.post('/api/inquiries', async (req, res) => {
     if (!db) {
         return res.status(503).json({ error: 'Inquiry submissions are not available yet.' });
     }
 
     try {
-        const result = await createInquiry(db, req.body);
+        const result = await createInquiry(db, req.body, inquiryEmail?.enqueueInquiryEmail);
         return res.status(201).json({
             ok: true,
             message: 'Thank you. Your inquiry has been received.',
@@ -3026,4 +3029,13 @@ app.post(
 
 
 // listener
-app.listen(port, () => console.log("Server is listening to the client!"));
+app.listen(port, () => {
+    console.log("Server is listening to the client!");
+    if (db && inquiryEmail) {
+        inquiryEmail.startInquiryEmailWorker(db, {
+            region: process.env.INQUIRY_EMAIL_REGION || 'ap-southeast-2',
+            from: inquiryEmailFrom,
+            replyTo: process.env.INQUIRY_EMAIL_REPLY_TO?.trim()
+        });
+    }
+});
