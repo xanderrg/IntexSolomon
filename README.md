@@ -1,6 +1,103 @@
 # IntexSolomon
 Repository made for full stack program designed for Solomon Rise and Care
 
+## Admin site guide
+
+The admin site is where staff review submissions, manage public website content,
+and maintain project information. Open `/admin` on the deployed site and sign in
+with your assigned account. After sign-in, use the Admin pages menu to move
+between sections. Choose **View Public Site** to return to the public website,
+or **Sign out** when you are finished.
+
+### Access levels
+
+Your role determines which actions are available:
+
+- **Viewer** can view the admin pages and records.
+- **Editor** can update inquiries, review field reports and stories/photos,
+  manage projects and businesses, and edit and publish website pages.
+- **Admin** can do those tasks and also manage employee accounts, assign
+  inquiries, export inquiries, and confirm partner/donor conversions.
+
+Some Field App permissions are separate from the Admin role. An Admin manages
+who can submit Field App reports from **Employees**. Project worker assignments
+track staffing; they do not control whether a field worker may submit a visit.
+
+### Dashboard
+
+The dashboard opens after sign-in. Its cards link to pending field reports,
+open inquiries, and stories/photos awaiting review. Below the cards are two
+monitoring summaries:
+
+- **Field App database reliability** shows successful and failed database
+  operations from the last seven days and whether failures are below the 5%
+  target. If CloudWatch has no data or cannot be reached, the card explains that.
+- **Public site visitors** shows a count for the selected period. Choose Today,
+  Last 7 days, Last 30 days, or Last 6 months, then select **Apply**. A browser
+  counts once on each day it visits; the total for a multi-day period adds those
+  daily counts together.
+
+### Inquiries
+
+Open **Inquiries** to follow up on messages submitted through the public site.
+Select **View details** on a row to read the message and its activity history.
+Editors and Admins can change the status and record a call, email, or other
+follow-up with an optional note. Admins can assign an inquiry to an employee,
+export the list as CSV, and confirm a Partner/Donor conversion when the contact
+should be added to the matching record table.
+
+The status labels mean **New** (not contacted), **Contacted** (waiting for a
+reply), **In Conversation** (follow-up is active), **Partner/Donor** (interest
+confirmed), and **Closed** (no more follow-up planned).
+
+### Projects & businesses
+
+Open **Projects & businesses** and choose a pillar to browse its project types.
+Select **View projects** or **View businesses** beside a type to expand its
+locations and approved field-report totals. Editors and Admins can create a
+project/business type, a project, or a business. The type controls which metrics
+are collected; when creating a project or business, enter its details and choose
+its location on the map. These totals use approved reports.
+
+### Field Reports
+
+Use **Field Reports** to review submissions from the Field App. Choose **Pending**,
+**Approved**, or **Rejected** to filter the list. Select a report title to expand
+its submitted values, notes, photos, and consent information. Editors and Admins
+can select **Edit** to correct a report or choose a new status and submit the
+change. Review pending or conflicting reports before approving them.
+
+### Stories/Photos
+
+Use **Stories/Photos** to review stories and photos attached to field reports.
+Choose a pillar, then select **View details** to inspect the content and its
+consent information. Editors and Admins can approve or reject pending items.
+Approval requires current consent. Approval makes an item available in the Page
+Editor photo/content library; it does not publish the item on the public site by
+itself.
+
+### Page Editor
+
+Open **Page Editor** to see the available website pages and their published
+versions. Choose **Open Page Editor** for a page. Depending on the page, edit its
+text and images in the preview or in the content fields. For an image, choose
+**Choose from Photo Library** and select an available photo.
+
+To make a change live, select **Save Draft**, review the draft with **Preview
+Draft** when available, then select **Publish Draft**. Saving a draft alone does
+not change the public page. For the Home, Our Impact, and Get Involved pages, use
+the pencil controls in the preview to edit highlighted text or photos.
+
+### Employees and Tables
+
+Only Admins see **Employees**. Use it to create an employee and send a Cognito
+invitation, change an Admin/Editor/Viewer role, review account history, delete an
+employee, or grant/remove Field App access. Field App access is a separate
+permission from the person's admin role.
+
+**Tables** is a reference that shows which pages use the database tables. It is
+not an editor for changing table records.
+
 ## Offline field app
 
 The public site stays at `/`. Field staff bookmark `/fieldapp/`, and reviewers visit

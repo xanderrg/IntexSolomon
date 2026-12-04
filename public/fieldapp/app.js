@@ -78,13 +78,15 @@ async function renderSaved() {
         field_link_missing: 'Site or staff link needs administrator attention',
         field_photo_storage_unavailable: 'Photo storage unavailable',
         field_photo_body_invalid: 'Server could not read the photo upload',
+        field_saved_photo_unreadable: 'Browser could not read a saved photo',
       }[record.errorCode] || ({
         photo: 'Photo upload unfinished',
         completion: 'Server confirmation unfinished',
         report: 'Report upload unfinished',
       })[record.errorStep];
       const label = record.state === 'queued' && !uploading && retryReason
-        ? retryReason : states[record.state];
+        ? [retryReason, record.errorStatus && `HTTP ${record.errorStatus}`].filter(Boolean).join(' · ')
+        : states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
       if (offlineReady() && ['draft', 'queued', 'blocked'].includes(record.state) && !uploading) {
         const link = document.createElement('a');

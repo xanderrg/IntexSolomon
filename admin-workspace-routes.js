@@ -308,7 +308,26 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         .where(builder => builder.whereNull('status').orWhere('status', 'New'))
         .whereRaw("created_at <= NOW() - INTERVAL '5 days'")
         .count({ count: '*' }).first()),
-      count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
+      count('stories/photos', () => queryField(db, `WITH staged_content AS (
+          SELECT (v.payload->>'storyContentId')::uuid AS content_id
+          FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
+          WHERE v.status IN ('pending', 'conflict') AND NULLIF(BTRIM(v.payload->>'story'), '') IS NOT NULL
+            AND v.payload->>'storyContentId' IS NOT NULL
+          UNION ALL
+          SELECT photo.id::uuid
+          FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
+          CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(v.payload->'photos', '[]'::jsonb)) photo(id)
+          WHERE v.status IN ('pending', 'conflict')
+        ), pending_content AS (
+          SELECT fc.content_id FROM public.field_content fc
+          LEFT JOIN public.field_content_review review ON review.content_id = fc.content_id
+          WHERE COALESCE(review.approval_status, fc.approval_status) = 'pending'
+          UNION
+          SELECT staged.content_id FROM staged_content staged
+          LEFT JOIN public.field_content_review review ON review.content_id = staged.content_id
+          WHERE COALESCE(review.approval_status, 'pending') = 'pending'
+            AND NOT EXISTS (SELECT 1 FROM public.field_content fc WHERE fc.content_id = staged.content_id)
+        ) SELECT COUNT(*)::int AS count FROM pending_content`, []).then(result => result.rows[0]))
     ]);
     const visitorPeriod = ['today', '7d', '30d', '6mo'].includes(req.query.visitorPeriod)
       ? req.query.visitorPeriod : '7d';
@@ -998,6 +1017,12 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         if (contentChanged) {
           await trx('field_content').where({ field_record_id: version.record_id })
             .update({ approval_status: 'pending', approved_by: null, approved_at: null });
+          const resetContentIds = [...new Set([
+            ...(Array.isArray(payload.photos) ? payload.photos : []),
+            ...(payload.storyContentId ? [payload.storyContentId] : []),
+          ])];
+          if (resetContentIds.length) await trx('field_content_review').whereIn('content_id', resetContentIds)
+            .update({ approval_status: 'pending', reviewed_by: null, reviewed_at: null });
         }
         if (version.status === 'conflict') {
           await trx('field_record').where({ field_record_id: version.record_id })
@@ -1059,9 +1084,19 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     try {
       const asset = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
         .where('fc.content_id', req.params.id).whereNotNull('fc.photo_id').first('pl.s3_file_key');
-      if (!asset?.s3_file_key) return res.sendStatus(404);
+      if (asset?.s3_file_key) {
+        res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff')
+          .type('jpeg').send(await readPhoto({ jpeg: null, s3_file_key: asset.s3_file_key }));
+        return;
+      }
+      const staged = await queryField(db, `SELECT p.jpeg, library.s3_file_key
+        FROM field_app.photo p JOIN field_app.revision v ON v.id = p.revision_id
+        JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
+        LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+        WHERE p.id = $1 AND v.status IN ('pending', 'conflict') LIMIT 1`, [req.params.id]);
+      if (!staged.rows.length) return res.sendStatus(404);
       res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff')
-        .type('jpeg').send(await readPhoto({ jpeg: null, s3_file_key: asset.s3_file_key }));
+        .type('jpeg').send(await readPhoto(staged.rows[0]));
     } catch (error) {
       console.error('Unable to load story or photo:', error.code || error.name);
       return res.sendStatus(404);
@@ -1069,29 +1104,87 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
   });
 
   router.get('/stories-photos', async (req, res) => {
-    const activePillar = pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education';
+    const activePillar = [...pillarOrder, 'All pillars'].includes(req.query.pillar) ? req.query.pillar : 'All pillars';
     try {
-      const assets = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
+      const materialized = await db('field_content as fc').leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
+        .leftJoin('field_content_review as review', 'review.content_id', 'fc.content_id')
         .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
         .leftJoin('field_app.record as ar', 'ar.id', 'fc.field_record_id')
         .leftJoin('field_app.work as aw', 'aw.id', 'ar.work_id')
         .leftJoin('projects as ap', 'ap.project_id', 'aw.project_id')
         .leftJoin('businesses as ab', 'ab.business_id', 'aw.business_id')
         .leftJoin('pillars as content_pillar', 'content_pillar.pillar_id', db.raw('COALESCE(ap.pillar_id, ab.pillar_id)'))
-        .whereRaw('COALESCE(content_pillar.pillar_name, aw.pillar) = ?', [activePillar])
-        .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status', 'fc.approved_at',
+        .whereRaw("(? = 'All pillars' OR COALESCE(content_pillar.pillar_name, aw.pillar) = ?)", [activePillar, activePillar])
+        .select('fc.content_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+          db.raw('COALESCE(review.approval_status, fc.approval_status) AS approval_status'),
+          db.raw('COALESCE(review.reviewed_at, fc.approved_at) AS approved_at'),
           'aw.name as work_title', db.raw('COALESCE(content_pillar.pillar_name, aw.pillar) AS pillar'), db.raw('ar.current_revision::text as revision_id'))
         .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
         .min({ consent_granted_at: 'cc.granted_at' })
         .select(db.raw("string_agg(DISTINCT concat_ws(' ', cc.subject_first, cc.subject_last), ', ') AS consent_people"))
         .select(db.raw("string_agg(DISTINCT cc.granted_by, ', ') AS consent_grantors"))
-        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key', 'fc.approval_status',
-          'fc.approved_at', 'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision')
-        .orderByRaw("CASE WHEN fc.approval_status = 'pending' THEN 0 ELSE 1 END").orderBy('fc.content_id', 'desc');
+        .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+          'review.approval_status', 'fc.approval_status', 'review.reviewed_at', 'fc.approved_at',
+          'aw.name', 'aw.pillar', 'content_pillar.pillar_name', 'ar.current_revision')
+        .orderByRaw("CASE WHEN COALESCE(review.approval_status, fc.approval_status) = 'pending' THEN 0 ELSE 1 END")
+        .orderBy('fc.content_id', 'desc');
+      const staged = await queryField(db, `SELECT v.id::text AS revision_id, v.record_id::text AS field_record_id,
+          v.payload, v.status AS report_status, w.name AS work_title, w.pillar
+        FROM field_app.revision v
+        JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
+        JOIN field_app.work w ON w.id = r.work_id
+        WHERE v.status IN ('pending', 'conflict') AND ($1 = 'All pillars' OR w.pillar = $1)
+        ORDER BY v.submitted_at DESC`, [activePillar]);
+      const materializedIds = new Set(materialized.map(item => String(item.content_id)));
+      const stagedItems = [];
+      for (const report of staged.rows) {
+        const payload = report.payload || {};
+        const photos = Array.isArray(payload.photos) ? payload.photos : [];
+        const photoRows = photos.length ? (await queryField(db, `SELECT p.id::text AS content_id,
+            p.photo_library_id AS photo_id, library.s3_file_key
+          FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
+          WHERE p.revision_id = $1 AND p.id = ANY($2::uuid[])`, [report.revision_id, photos])).rows : [];
+        const content = [
+          ...(typeof payload.story === 'string' && payload.story.trim() && payload.storyContentId
+            ? [{ content_id: payload.storyContentId, story_text: payload.story, photo_id: null, s3_file_key: null }] : []),
+          ...photoRows.map(photo => ({ ...photo, photo_id: photo.photo_id || photo.content_id, story_text: null })),
+        ];
+        for (const item of content) {
+          if (materializedIds.has(String(item.content_id))) continue;
+          const consents = (Array.isArray(payload.consents) ? payload.consents : [])
+            .filter(consent => String(consent.content === 'story' ? payload.storyContentId : consent.content) === String(item.content_id));
+          const currentConsents = consents.filter(consent => !consent.withdrawnAt);
+          stagedItems.push({
+            ...item, field_record_id: report.field_record_id, revision_id: report.revision_id,
+            work_title: report.work_title, pillar: report.pillar,
+            approval_status: 'pending', approved_at: null,
+            consent_count: consents.length, withdrawn_count: consents.length - currentConsents.length,
+            consent_people: [...new Set(consents.map(consent => consent.subject ||
+              [consent.subject_first, consent.subject_last].filter(Boolean).join(' ')).filter(Boolean))].join(', '),
+            consent_grantors: [...new Set(consents.map(consent => consent.grantedBy).filter(Boolean))].join(', '),
+            consent_granted_at: consents.map(consent => consent.grantedAt).filter(Boolean).sort()[0] || null,
+          });
+        }
+      }
+      const stagedContentIds = stagedItems.map(item => item.content_id);
+      if (stagedContentIds.length) {
+        const reviews = await db('field_content_review').whereIn('content_id', stagedContentIds)
+          .select('content_id', 'approval_status', 'reviewed_at');
+        const reviewById = new Map(reviews.map(review => [String(review.content_id), review]));
+        for (const item of stagedItems) {
+          const review = reviewById.get(String(item.content_id));
+          if (review) {
+            item.approval_status = review.approval_status;
+            item.approved_at = review.reviewed_at;
+          }
+        }
+      }
+      const assets = [...stagedItems, ...materialized];
+      assets.sort((a, b) => (a.approval_status === 'pending' ? 0 : 1) - (b.approval_status === 'pending' ? 0 : 1));
       return render(res, 'admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets, canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: null });
     } catch (error) {
       console.error('Unable to load stories and photos:', error.message);
-      return res.status(503).render('admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets: [], canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: 'Apply the admin workspace migration and confirm the content/consent tables are present.' });
+      return res.status(503).render('admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets: [], canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: 'Apply the field content review migration and confirm the content/consent tables are present.' });
     }
   });
   router.post('/stories-photos/:id/review', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
@@ -1100,16 +1193,35 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     if (!['approved', 'rejected'].includes(status)) return res.sendStatus(422);
     try {
       const asset = await db('field_content').where({ content_id: req.params.id }).first('content_id');
-      if (!asset) return res.sendStatus(404);
+      const staged = asset ? null : await queryField(db, `SELECT v.id, v.record_id, v.payload
+        FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
+        WHERE v.status IN ('pending', 'conflict') AND (
+          v.payload->>'storyContentId' = $1 OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(COALESCE(v.payload->'photos', '[]'::jsonb)) p(id) WHERE p.id = $1
+          )
+        ) LIMIT 1`, [req.params.id]);
+      if (!asset && !staged?.rows.length) return res.sendStatus(404);
       if (status === 'approved') {
-        const consent = await db('content_consent').where({ content_id: req.params.id }).count({ total: '*' }).count({ withdrawn: 'withdrawn_at' }).first();
-        if (!Number(consent.total) || Number(consent.withdrawn)) return res.status(409).send('Approval requires current consent, with none withdrawn.');
+        const consent = asset
+          ? await db('content_consent').where({ content_id: req.params.id }).count({ total: '*' }).count({ withdrawn: 'withdrawn_at' }).first()
+          : null;
+        const stagedPayload = staged?.rows[0]?.payload || {};
+        const stagedConsents = stagedPayload.consents?.filter(item =>
+          String(item.content === 'story' ? stagedPayload.storyContentId : item.content) === req.params.id) || [];
+        const total = asset ? Number(consent.total) : stagedConsents.length;
+        const withdrawn = asset ? Number(consent.withdrawn) : stagedConsents.filter(item => item.withdrawnAt).length;
+        if (!total || withdrawn) return res.status(409).send('Approval requires current consent, with none withdrawn.');
       }
-      await db('field_content').where({ content_id: req.params.id }).update({ approval_status: status,
-        approved_by: status === 'approved' ? actor(req) : null, approved_at: status === 'approved' ? db.fn.now() : null });
-      const pillar = pillarOrder.includes(req.body?.pillar) ? req.body.pillar : 'Education';
+      await db.transaction(async trx => {
+        const review = { content_id: req.params.id, approval_status: status,
+          reviewed_by: actor(req), reviewed_at: trx.fn.now() };
+        await trx('field_content_review').insert(review).onConflict('content_id').merge();
+        if (asset) await trx('field_content').where({ content_id: req.params.id }).update({ approval_status: status,
+          approved_by: status === 'approved' ? actor(req) : null, approved_at: status === 'approved' ? trx.fn.now() : null });
+      });
+      const pillar = [...pillarOrder, 'All pillars'].includes(req.body?.pillar) ? req.body.pillar : 'All pillars';
       return res.redirect(303, `/admin/stories-photos?pillar=${encodeURIComponent(pillar)}`);
-    } catch (error) { console.error('Unable to review story or photo:', error.message); return res.status(503).send('Unable to update this item. Apply the admin workspace migration first.'); }
+    } catch (error) { console.error('Unable to review story or photo:', error.message); return res.status(503).send('Unable to update this item. Apply the field content review migration first.'); }
   });
   return router;
 };
