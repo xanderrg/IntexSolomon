@@ -105,6 +105,9 @@
                     </div>
                   <% } else { %><p>No photos submitted.</p><% } %>
                   <% if (payload.noPeople) { %><p>No identifiable people were reported in the photos or story.</p><% } %>
+                  <% for (const content of payload.consentExemptContent || []) { %>
+                    <p><%= content === 'story' ? 'Story' : 'Photo ' + (photoIds.indexOf(content) + 1) %> · No identifiable people shown or named.</p>
+                  <% } %>
                   <% if (consentRows.length) { %>
                     <h3>Consent records</h3>
                     <dl class="field-report-values">

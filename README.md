@@ -1,6 +1,62 @@
 # IntexSolomon
 Repository made for full stack program designed for Solomon Rise and Care
 
+## Site overview and local startup
+
+This repository contains the Solomon Rise & Care public website, admin
+workspace, and offline Field App. The server uses Node.js, Express, EJS, and
+Knex with PostgreSQL. The deployed app runs on AWS Elastic Beanstalk, with
+PostgreSQL on AWS RDS/Aurora. Cognito handles sign-in; S3 stores private reports
+and photos; CloudWatch provides operational logs and dashboard metrics.
+
+Public pages and tools:
+
+- `/` — Home and About.
+- `/our_impact` — published impact content, projects, businesses, and approved
+  Field App results.
+- `/get_involved` — public inquiries and university project proposals.
+- `/reports/annual`, `/reports/financial`, and `/reports/governance` — published
+  transparency reports.
+
+Staff tools use separate entry points: `/admin` for the admin workspace,
+`/fieldapp/` for Field App submissions, and `/admin/field-records` for the
+Field App's Cognito-protected review interface. The Field App is not linked in
+the public site navigation.
+
+To start the server locally, install dependencies with `npm ci`, copy
+`.env.example` to `.env`, fill in the values needed for the features you want
+to use, then run `npm start` and open `http://localhost:3000`. The app loads
+`.env` automatically. `DATABASE_URL` is needed for persistent database-backed
+features. Cognito sign-in requires `APP_ORIGIN`, `COGNITO_DOMAIN`,
+`COGNITO_CLIENT_ID`, and a `SESSION_SECRET` of at least 32 characters. Use a
+stable secret and HTTPS in production. Do not commit `.env` or put AWS access
+keys in it.
+
+Core settings:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string for persistent site features. |
+| `APP_ORIGIN` | Exact browser-visible site origin, such as `https://srca.example.org`; use `http://localhost:3000` for local Cognito callbacks. |
+| `COGNITO_DOMAIN` | HTTPS Cognito managed-login domain. |
+| `COGNITO_CLIENT_ID` | Cognito app client used by Admin and Field App sign-in. |
+| `COGNITO_CLIENT_SECRET` | Optional app client secret, if the client is configured to use one. |
+| `SESSION_SECRET` | Random secret of at least 32 characters; required for Field App sign-in and must remain stable in production. |
+| `NODE_ENV` | Set to `production` for the deployed HTTPS app. |
+| `PORT` | HTTP port; defaults to `3000` (`3001` for the standalone Field App preview). |
+| `AWS_REGION` | AWS service region; use `ap-southeast-2` for the current deployment. |
+
+Feature-specific storage, email, Cognito invitation, and CloudWatch settings are
+described in the sections below. Add the values needed by your deployment to
+`.env` locally or to the Elastic Beanstalk environment configuration.
+
+The local Field App preview is available separately with `npm run preview:field`
+at `http://localhost:3001/fieldapp/`; it uses sample data and does not test
+database sync, Cognito, or AWS uploads. Local database access may not be
+available in every development environment. Use an already approved connection
+path or mocks for local work; do not loosen RDS security groups to enable local
+access.
+
 ## Admin site guide
 
 The admin site is where staff review submissions, manage public website content,
@@ -15,13 +71,18 @@ Your role determines which actions are available:
 
 - **Viewer** can view the admin pages and records.
 - **Editor** can update inquiries, review field reports and stories/photos,
-  manage projects and businesses, and edit and publish website pages.
+  create project/business types and sites, and edit and publish website pages.
 - **Admin** can do those tasks and also manage employee accounts, assign
   inquiries, export inquiries, and confirm partner/donor conversions.
 
 Some Field App permissions are separate from the Admin role. An Admin manages
 who can submit Field App reports from **Employees**. Project worker assignments
 track staffing; they do not control whether a field worker may submit a visit.
+
+For the first Admin sign-in, provision the Cognito user and a matching
+`public.employees` row with that user's Cognito `sub`, an `Admin` role, and an
+approved account status. After the first Admin can sign in, use **Employees**
+to create and invite other accounts.
 
 ### Dashboard
 
@@ -31,11 +92,23 @@ monitoring summaries:
 
 - **Field App database reliability** shows successful and failed database
   operations from the last seven days and whether failures are below the 5%
-  target. If CloudWatch has no data or cannot be reached, the card explains that.
+  target. Collection begins after monitoring is deployed; the app does not
+  backfill earlier operations. If CloudWatch has no data or cannot be reached,
+  the card explains that.
 - **Public site visitors** shows a count for the selected period. Choose Today,
   Last 7 days, Last 30 days, or Last 6 months, then select **Apply**. A browser
-  counts once on each day it visits; the total for a multi-day period adds those
-  daily counts together.
+  cookie counts once per UTC day; the same person may count more than once when
+  using different browsers or devices, or after clearing cookies. The total for
+  a multi-day period adds daily counts together. Tracking does not backfill
+  visits from before it was deployed.
+
+The database reliability card reads the configured Elastic Beanstalk stdout log
+group. The public visitor card reads and writes the `SRCA/PublicSite` CloudWatch
+metric namespace. For the database card, set `FIELD_DB_LOG_GROUP` to the correct
+log group and grant the app's AWS role the matching CloudWatch Logs query
+permissions. The visitor metric also needs `cloudwatch:PutMetricData` for the
+`SRCA/PublicSite` namespace and `cloudwatch:GetMetricData`. The app uses its AWS
+role/default credential chain; do not add long-lived AWS keys to `.env`.
 
 ### Inquiries
 
@@ -57,7 +130,9 @@ Select **View projects** or **View businesses** beside a type to expand its
 locations and approved field-report totals. Editors and Admins can create a
 project/business type, a project, or a business. The type controls which metrics
 are collected; when creating a project or business, enter its details and choose
-its location on the map. These totals use approved reports.
+its location on the map. These totals use approved reports. Project worker
+assignments are separate from Field App access; the worker-assignment page is
+not linked from the current Projects & businesses menu.
 
 ### Field Reports
 
@@ -72,9 +147,9 @@ change. Review pending or conflicting reports before approving them.
 Use **Stories/Photos** to review stories and photos attached to field reports.
 Choose a pillar, then select **View details** to inspect the content and its
 consent information. Editors and Admins can approve or reject pending items.
-Approval requires current consent. Approval makes an item available in the Page
-Editor photo/content library; it does not publish the item on the public site by
-itself.
+Approval requires current consent. Approved items appear in the Website Pages
+approved-content gallery, but approval alone does not publish them. The Page
+Editor's photo picker uses images registered in `public.photo_library`.
 
 ### Page Editor
 
@@ -125,10 +200,11 @@ require the configuration below.
    `/fieldapp/auth/callback`, `/admin/auth/callback`, and
    `/admin/field-records/auth/callback`.
 3. Create each user in Cognito and record their immutable `sub` in
-   `public.employees.cognito_sub`. In Admin → Employees, enable **Can submit
-   field reports** and **Field workspace account active** for field workers.
-   Field review uses the employee's `admin` role. In Admin → Projects → Workers, manage project staffing independently
-   of who can submit a visit.
+   `public.employees.cognito_sub`. In **Admin → Employees**, use **Grant** in
+   the Field access column for workers who may submit reports. Granting access
+   enables the field account; **Remove** revokes Field App access. Field review
+   uses the employee's `admin` role. Project staffing assignments are separate
+   from permission to submit a visit.
 4. Set these environment variables and run `npm ci` and `npm start`. Use HTTPS in
    production and supply secrets via your deployment's secret configuration.
 
@@ -140,9 +216,10 @@ pin, starting at your current location when available. The metric inputs come fr
 
 Open `/fieldapp` on the configured origin and choose **Continue with AWS sign-in**.
 It uses the same Cognito app client as admin sign-in and returns workers to
-`/fieldapp/` after checking field access. Once the new login and report sync work in Aurora,
-remove the legacy table with `DROP TABLE field_app.staff;`. Submit a report to queue
-it, then select **Sync** under **Saved records**. Sync uses the same
+`/fieldapp/` after checking field access. Submit a report to queue it, then select
+**Sync** under **Saved records**. The employee migration intentionally keeps the
+legacy `field_app.staff` table during rollout; do not remove it until the new
+login and sync have been verified and database cleanup is approved. Sync uses the same
 `DATABASE_URL` as the public and admin pages. It saves the report revision and
 photo references under `field_app`, stores new JPEGs in the private S3 photo
 bucket, and writes their keys to `public.photo_library.s3_file_key`. It writes the visit and metrics to
@@ -172,9 +249,10 @@ The public report libraries are `/reports/annual`, `/reports/financial`, and
 Selecting a report opens its PDF in an in-page dialog; closing the dialog returns
 the visitor to the same year group. The PDF viewer streams the matching private
 S3 object through the app, so visitors never receive AWS credentials or direct
-bucket access. The admin report manager is part of `/admin`; Admin and Editor
-roles can add, edit, publish, and delete report metadata, while Viewer role
-remains read-only.
+bucket access. Only rows with `is_published = true` appear publicly. The current
+Admin navigation's **Tables** page is a read-only map and does not expose report
+editing controls; use the approved report data-management workflow for your
+deployment to add, update, or publish report metadata.
 
 Before enabling report pages, review and apply
 [`db/migrations/20261202_reports.sql`](db/migrations/20261202_reports.sql) in the
@@ -192,9 +270,8 @@ selects the report library, `report_title` and `report_year` label the report,
 the S3 object key, for example `annual-reports-sr&c/annual-2025.pdf`. The demo
 seed expects existing `pages` rows named either `reports/annual`,
 `reports/financial`, `reports/governance` or their display titles, then links the
-sample report rows to them by `page_id`. When adding reports in `/admin`, the
-selected category resolves to the matching page row automatically; the app does
-not create or modify page records.
+sample report rows to them by `page_id`. Report rows must reference the matching
+`pages` row; the application does not create or modify page records.
 
 ### Field photo storage
 
@@ -214,9 +291,12 @@ PostgreSQL remain readable.
 
 ### Public inquiry storage
 
-To enable SES receipts, first apply `db/migrations/20261203_inquiry_email_outbox.sql`
-to PostgreSQL. Give the application's database role SELECT, INSERT, and UPDATE
-on `public.inquiry_email_outbox` if it does not already own the table. In Elastic
+To enable SES receipts, first apply
+`db/migrations/20261203_inquiry_email_outbox.sql` to PostgreSQL. Apply
+`db/migrations/20261203_public_form_rate_limits.sql` as well so inquiry and
+proposal submissions have the timestamp fields used by rate limits. Give the
+application's database role SELECT, INSERT, and UPDATE on
+`public.inquiry_email_outbox` if it does not already own the table. In Elastic
 Beanstalk, set `INQUIRY_EMAIL_FROM` to the verified SES sender address. Set
 `INQUIRY_EMAIL_REPLY_TO` if replies should go to a different inbox and set
 `INQUIRY_EMAIL_REGION` if the identity is outside Sydney (`ap-southeast-2`).
@@ -243,28 +323,69 @@ The form maps contact details to `contact`, inquiry details to `inquiries`, and
 the selected pillar/support type through `inquiry_pillar` and `inquiry_support`.
 The schema file is a reference; the application does not run it automatically.
 
-### Local Aurora connection
+### Database connection and schema
 
 1. Copy `.env.example` to `.env` in the project root.
 2. Fill in `DATABASE_URL` with the Aurora PostgreSQL writer endpoint, database
    name, and a least-privilege application database user. URL-encode reserved
    characters in the username or password. The example requests TLS.
-3. In macOS Terminal, from the project root, load the values, check the
-   connection, and start the app:
-   `set -a; source .env; set +a; npm run db:check && npm start`
-   This loads `.env` into that Terminal session; repeat it in a new session.
+3. Install dependencies with `npm ci`. If this machine already has an approved
+   network path to Aurora, run `npm run db:check` to verify the connection. If it
+   does not, do not change RDS networking; run the check from the deployed app
+   environment instead. The app and connection check load `.env` automatically.
 4. Do not commit or share `.env`. Git ignores it. For a deployed app, configure
    `DATABASE_URL` in the hosting environment's secret configuration instead.
 
 The app uses the shared Knex instance from `db/connection.js`. Pass that
 instance into query helpers, as the inquiry and public content routes do.
 The connection check runs `SELECT 1` to verify connectivity and authentication.
+The application does not apply SQL schema changes automatically. Review and
+apply each feature's migration once against the approved schema, in the order
+described by the migration comments. Take a database backup before schema
+changes; do not run rollback scripts or commented cleanup statements as part of
+normal deployment.
+
+The Admin workspace also depends on additive migrations for its review and
+workflow features, including [`admin_workspace`](db/migrations/20261203_admin_workspace.sql),
+[`admin_catalogs`](db/migrations/20261203_admin_catalogs.sql),
+[`inquiry_workflow`](db/migrations/20261203_inquiry_workflow.sql),
+[`donor_partner_contacts`](db/migrations/20261203_donor_partner_contacts.sql),
+and [`admin_export_audit`](db/migrations/20261203_admin_export_audit.sql).
+Employee invitations and Field App access additionally use
+[`employee_invites`](db/migrations/20261203_employee_invites.sql) and
+[`employee_field_access`](db/migrations/20261203_employee_field_access.sql).
 
 The Aurora security group must allow PostgreSQL traffic from the app's security
-group. For local development, use an approved VPN or tunnel, or a narrowly
-scoped temporary rule for your current IP; do not allow traffic from `0.0.0.0/0`.
+group. Do not change RDS networking or security groups to enable local access.
+Use only an already approved connection path; otherwise, use mocks for local
+development and run database checks from the deployed application environment.
 The database schema and the required generated ID defaults/reference rows must
 already be created before the inquiry form can save records.
+
+### Public university project proposals
+
+The Get Involved page accepts one PDF, DOC, or DOCX proposal document up to
+10 MB for an open university opportunity. Proposal metadata is saved in
+PostgreSQL and the uploaded document is stored privately in S3. Set
+`UNIVERSITY_PROPOSALS_S3_BUCKET` and, if needed,
+`UNIVERSITY_PROPOSALS_S3_REGION`; otherwise the app uses its configured default
+bucket and `ap-southeast-2`. The Elastic Beanstalk role needs `s3:PutObject` and
+`s3:DeleteObject` for `university-proposals/*`. Keep this bucket private. The
+underlying `university_projects`, `university_project_proposal`, contact, and
+junction tables must exist with the columns used by the app before submissions
+are enabled. Review and apply the relevant migrations once against the approved
+Aurora schema: [`university_project_fields`](db/migrations/20261203_university_project_fields.sql),
+[`university_proposal_identity`](db/migrations/20261203_university_proposal_identity.sql),
+[`university_proposal_review_fields`](db/migrations/20261203_university_proposal_review_fields.sql),
+and [`public_form_rate_limits`](db/migrations/20261203_public_form_rate_limits.sql).
+
+### CMS photo library
+
+Set `PHOTOS_S3_BUCKET` and `AWS_REGION` to let the Page Editor browse and preview
+images already listed in `public.photo_library`. The app serves private images
+through short-lived signed S3 URLs. Keep the bucket private and grant the app
+role only the S3 read access required for the photo objects. Field uploads use
+the separate `FIELD_PHOTOS_S3_BUCKET` configuration described below.
 
 Public project and business cards are queried from `projects`, `businesses`,
 `pillars`, and the latest approved `field_record` entries. Businesses are shown

@@ -21,7 +21,7 @@
       </nav>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <div class="admin-table-wrap">
-        <table class="admin-table admin-workspace-table stories-photos-table">
+        <table class="admin-table admin-workspace-table stories-photos-table <%= canReview ? 'stories-photos-table--review' : 'stories-photos-table--read-only' %>">
           <thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Submitted</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
           <tbody>
             <% if (!assets.length) { %><tr><td colspan="<%= canReview ? 7 : 6 %>">No stories or photos are available.</td></tr><% } %>

@@ -1939,6 +1939,11 @@ app.post('/admin/manage/:resource/:id/delete', requireLogin, requireResourceMana
     }
 });
 
+// Privacy policy is public and linked from the shared site footer.
+app.get('/privacy-policy', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.render('privacy-policy.ejs');
+});
 // Public inquiry page; visitors need to reach it without a staff login.
 app.get('/get_involved', async (req, res) => {
     const pageData = db
@@ -2284,6 +2289,7 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
                 'pr.revision_id'
             )
             .whereRaw("LOWER(TRIM(p.page_name)) <> 'admin/tables'")
+            .whereNotIn('p.page_name', Object.values(REPORT_TYPES).map(({ pageName }) => pageName))
             .select(
                 'p.page_id',
                 'p.page_name',

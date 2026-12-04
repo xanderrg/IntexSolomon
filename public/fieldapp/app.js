@@ -400,7 +400,7 @@ async function initializeForm() {
   };
   const textInputs = { note: controls.field_note, story: controls.story_text };
   for (const [key, input] of Object.entries({ ...textInputs, ...metricInputs })) input.value = record[key] ?? '';
-  controls.noPeople.checked = Boolean(record.noPeople);
+  const consentPanels = new Map();
   if (record.lat !== null) $('#gps-status').textContent = 'Location recorded.';
 
   function contentChoices() {
@@ -485,33 +485,28 @@ async function initializeForm() {
       input.disabled = row.hidden;
       input.required = false;
     }
-    const options = contentChoices();
-    $('#consent').hidden = options.length === 0;
-    for (const input of $('#people').querySelectorAll('[data-key]')) {
-      input.disabled = !options.length || controls.noPeople.checked;
-      if (input.dataset.key !== 'content') continue;
-      const previous = input.value;
-      input.replaceChildren(new Option('Choose content', ''));
-      for (const [id, label] of options) input.add(new Option(label, id));
-      input.value = options.some(([id]) => id === previous) ? previous : '';
-    }
-    for (const row of $('#people').children) {
-      const guardian = row.querySelector('[data-guardian-fields]');
-      const active = !controls.noPeople.checked && options.length > 0;
+  }
+  function updateConsentPanel(panel) {
+    const exempt = panel.querySelector('[data-consent-exempt]').checked;
+    const people = panel.querySelector('[data-consent-people]');
+    people.hidden = exempt;
+    panel.querySelector('[data-add-consent]').disabled = exempt;
+    for (const row of people.children) {
       const minor = row.querySelector('[data-key=minor]').checked;
-      const show = minor && active;
-      guardian.hidden = !show;
+      for (const input of row.querySelectorAll('input')) input.disabled = exempt;
+      const guardian = row.querySelector('[data-guardian-fields]');
+      guardian.hidden = !minor;
       for (const input of guardian.querySelectorAll('input')) {
-        input.disabled = !show;
-        input.required = show;
+        input.disabled = exempt || !minor;
+        input.required = minor;
       }
       const subjectGrant = row.querySelector('[data-subject-grant]');
       subjectGrant.hidden = minor;
-      subjectGrant.querySelector('input').disabled = minor || !active;
+      subjectGrant.querySelector('input').disabled = exempt || minor;
     }
-    $('#add-person').disabled = controls.noPeople.checked;
   }
-  function addConsent(data = {}) {
+
+  function addConsent(panel, data = {}) {
     const row = $('#person').content.firstElementChild.cloneNode(true);
     row.dataset.consentId = data.id || crypto.randomUUID();
     const [legacyFirst = '', ...legacyLast] = (data.subject || '').trim().split(/\s+/);
@@ -522,15 +517,14 @@ async function initializeForm() {
       guardian_last: data.minor ? giverLast.join(' ') : '',
       ...data,
     };
-    $('#people').append(row);
-    showContent();
+    panel.querySelector('[data-consent-people]').append(row);
     for (const input of row.querySelectorAll('[data-key]')) {
       if (input.type === 'checkbox') input.checked = Boolean(data[input.dataset.key]);
       else input.value = data[input.dataset.key] || '';
     }
     if (data.grantedAt) row.dataset.grantedAt = data.grantedAt;
     if (data.withdrawnAt) row.dataset.withdrawnAt = data.withdrawnAt;
-    showContent();
+    updateConsentPanel(panel);
     for (const key of ['granted', 'guardian']) {
       row.querySelector(`[data-key=${key}]`).addEventListener('input', event => {
         row.dataset.grantedAt = event.target.checked ? new Date().toISOString() : '';
@@ -540,29 +534,68 @@ async function initializeForm() {
       row.querySelector('[data-key=granted]').checked = false;
       row.querySelector('[data-key=guardian]').checked = false;
       row.dataset.grantedAt = '';
+      updateConsentPanel(panel);
     });
     row.querySelector('button').onclick = () => { row.remove(); saveDraft(); };
   }
-  function showPhotos() {
-    const list = $('#photo-list');
-    list.replaceChildren();
-    for (const photo of attachments) {
-      const li = document.createElement('li');
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Remove';
-      remove.onclick = () => {
-        attachments = attachments.filter(item => item.id !== photo.id);
-        for (const row of [...$('#people').children]) {
-          if (row.querySelector('select').value === photo.id) row.remove();
-        }
-        showPhotos();
-        showContent();
-        saveDraft();
-      };
-      li.append(photo.label, ' ', remove);
-      list.append(li);
+  function addConsentPanel(id, container, restore = false) {
+    const panel = $('#item-consent').content.firstElementChild.cloneNode(true);
+    consentPanels.set(id, panel);
+    container.append(panel);
+    const checkbox = panel.querySelector('[data-consent-exempt]');
+    checkbox.checked = restore && (record.noPeople || record.consentExemptContent?.includes(id));
+    checkbox.addEventListener('input', () => {
+      if (!checkbox.checked && !panel.querySelector('[data-consent-people]').children.length) addConsent(panel);
+      updateConsentPanel(panel);
+    });
+    panel.querySelector('[data-add-consent]').onclick = () => {
+      addConsent(panel);
+      panel.querySelector('[data-consent-people]').lastElementChild.querySelector('input').focus();
+    };
+    const saved = restore ? (record.consents || []).filter(consent => consent.content === id) : [];
+    for (const consent of saved) addConsent(panel, consent);
+    if (!saved.length && !checkbox.checked) addConsent(panel);
+    updateConsentPanel(panel);
+  }
+
+  function updateStoryConsent(restore = false) {
+    if (textInputs.story.value.trim()) {
+      if (!consentPanels.has('story')) addConsentPanel('story', $('#story-consent'), restore);
+    } else {
+      consentPanels.get('story')?.remove();
+      consentPanels.delete('story');
     }
+  }
+
+  function showPhoto(photo, restore = false) {
+    const item = document.createElement('li');
+    const heading = document.createElement('div');
+    heading.className = 'field-photo-heading';
+    const blob = photo.bytes instanceof ArrayBuffer ? new Blob([photo.bytes], { type: 'image/jpeg' }) : photo.blob;
+    let previewUrl;
+    if (blob instanceof Blob) {
+      const preview = document.createElement('img');
+      preview.alt = '';
+      preview.width = preview.height = 56;
+      previewUrl = URL.createObjectURL(blob);
+      preview.src = previewUrl;
+      preview.onerror = () => { preview.hidden = true; };
+      heading.append(preview);
+    }
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remove photo';
+    remove.onclick = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      attachments = attachments.filter(attachment => attachment.id !== photo.id);
+      consentPanels.delete(photo.id);
+      item.remove();
+      saveDraft();
+    };
+    heading.append(photo.label, remove);
+    item.append(heading);
+    $('#photo-list').append(item);
+    addConsentPanel(photo.id, item, restore);
   }
   function snapshot() {
     const data = { ...record, workId: controls.workId.value };
@@ -576,23 +609,25 @@ async function initializeForm() {
         .map(input => [input.dataset.metricId, Number(input.value)]));
     }
     delete data.entryType;
-    data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
-    data.consentVersion = 3;
-    data.consents = Array.from($('#people').children, row => {
-      const consent = Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
-        [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value.trim()]));
-      const giver = consent.minor
-        ? [consent.guardian_first, consent.guardian_last]
-        : [consent.subject_first, consent.subject_last];
-      return {
-        id: row.dataset.consentId, ...consent, guardian: Boolean(consent.guardian),
-        granted: consent.minor ? Boolean(consent.guardian) : Boolean(consent.granted),
-        grantedBy: giver.filter(Boolean).join(' '),
-        grantedAt: row.dataset.grantedAt || null,
-        withdrawnAt: row.dataset.withdrawnAt || null,
-      };
-    });
-    if (!contentChoices().length || data.noPeople) data.consents = [];
+    data.noPeople = false;
+    data.consentVersion = 4;
+    data.consentExemptContent = [...consentPanels].filter(([, panel]) =>
+      panel.querySelector('[data-consent-exempt]').checked).map(([id]) => id);
+    data.consents = [...consentPanels].filter(([id]) => !data.consentExemptContent.includes(id))
+      .flatMap(([content, panel]) => Array.from(panel.querySelector('[data-consent-people]').children, row => {
+        const consent = Object.fromEntries([...row.querySelectorAll('[data-key]')].filter(input => !input.disabled).map(input =>
+          [input.dataset.key, input.type === 'checkbox' ? input.checked : input.value.trim()]));
+        const giver = consent.minor
+          ? [consent.guardian_first, consent.guardian_last]
+          : [consent.subject_first, consent.subject_last];
+        return {
+          id: row.dataset.consentId, content, ...consent, guardian: Boolean(consent.guardian),
+          granted: consent.minor ? Boolean(consent.guardian) : Boolean(consent.granted),
+          grantedBy: giver.filter(Boolean).join(' '),
+          grantedAt: row.dataset.grantedAt || null,
+          withdrawnAt: row.dataset.withdrawnAt || null,
+        };
+      }));
     return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };
   }
   let hasSavedDraft = Boolean(existing);
@@ -619,24 +654,9 @@ async function initializeForm() {
     }, () => { message.textContent = 'Could not save the draft. Check storage or whether it is open in another tab.'; });
   }
 
-  showPhotos();
   showContent();
-  for (const consent of record.consents || []) addConsent(consent);
-  let knownContent = new Set(contentChoices().map(([id]) => id));
-  function openConsentForNewContent() {
-    const ids = contentChoices().map(([id]) => id);
-    const added = ids.filter(id => !knownContent.has(id));
-    if (knownContent.has('story') && !ids.includes('story')) {
-      for (const row of [...$('#people').children]) {
-        // The content selector still holds the old story choice at this point.
-        if (row.querySelector('select').value === 'story') row.remove();
-      }
-    }
-    knownContent = new Set(ids);
-    if (added.length) controls.noPeople.checked = false;
-    showContent();
-    for (const content of added) addConsent({ content });
-  }
+  updateStoryConsent(true);
+  for (const photo of attachments) showPhoto(photo, true);
   form.hidden = false;
   // Map pins and the dropdown both select the same saved project or business.
   controls.workId.addEventListener('input', () => {
@@ -658,9 +678,9 @@ async function initializeForm() {
     $('#gps-status').textContent = 'Report location set from the selected site.';
   });
   form.addEventListener('input', event => {
-    if (event.target.type !== 'file') { openConsentForNewContent(); saveDraft(); }
+    if (event.target === textInputs.story) updateStoryConsent();
+    if (event.target.type !== 'file') { showContent(); saveDraft(); }
   });
-  $('#add-person').onclick = () => { addConsent(); $('#people').lastElementChild.querySelector('select').focus(); };
   $('#photos').onchange = async event => {
     addingPhoto = true;
     try {
@@ -672,8 +692,7 @@ async function initializeForm() {
         photos.push({ id: crypto.randomUUID(), label: file.name, bytes: await jpeg.arrayBuffer() });
       }
       attachments = [...attachments, ...photos];
-      showPhotos();
-      openConsentForNewContent();
+      for (const photo of photos) showPhoto(photo);
       saveDraft();
     } catch (error) {
       message.textContent = error.message;
@@ -760,8 +779,9 @@ async function initializeForm() {
       return;
     }
     const item = snapshot();
-    if (!item.payload.noPeople && (contentChoices().some(([id]) => !item.payload.consents.some(consent => consent.content === id)) ||
-      item.payload.consents.some(consent => !consent.granted || !consent.grantedAt))) {
+    if (contentChoices().some(([id]) => !item.payload.consentExemptContent.includes(id) &&
+        !item.payload.consents.some(consent => consent.content === id)) ||
+        item.payload.consents.some(consent => !consent.granted || !consent.grantedAt)) {
       message.textContent = 'Record consent for every photo or story. A guardian must give consent for a child.';
       return;
     }

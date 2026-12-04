@@ -73,14 +73,9 @@
         <legend>Notes, photos, and consent</legend>
         <p><label>Note (optional) <textarea name="field_note" maxlength="5000"></textarea></label></p>
         <p id="story-field"><label>Story (optional) <textarea name="story_text" maxlength="10000"></textarea></label></p>
+        <div id="story-consent"></div>
         <p><label>Photos (optional, up to 8) <input id="photos" type="file" accept="image/*" multiple></label></p>
         <ul id="photo-list"></ul>
-        <div id="consent" hidden>
-          <p>Record consent for each person shown in a photo or identified in a story.</p>
-          <label><input name="noPeople" type="checkbox"> No identifiable people are shown or named</label>
-          <div id="people"></div>
-          <button id="add-person" type="button">Add consent</button>
-        </div>
       </fieldset>
       <p class="field-meta">Recorded by <strong id="worker"></strong>. Review status after upload: Pending.</p>
       <div class="field-actions">
@@ -91,10 +86,16 @@
     </form>
 
     <!-- Each consent row references a specific photo or the story. -->
+    <template id="item-consent">
+      <div class="field-item-consent">
+        <label><input type="checkbox" data-consent-exempt> No identifiable people shown or named</label>
+        <div data-consent-people></div>
+        <button type="button" data-add-consent>Add consent</button>
+      </div>
+    </template>
     <template id="person">
       <fieldset>
         <legend>Consent</legend>
-        <label>Photo or story <select data-key="content" required></select></label>
         <label>Subject first name <input data-key="subject_first" maxlength="150" required></label>
         <label>Subject last name <input data-key="subject_last" maxlength="150" required></label>
         <label><input data-key="minor" type="checkbox"> Child</label>
