@@ -7,8 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css">
-    <link rel="stylesheet" href="/admin-workspace.css">
+    <link rel="stylesheet" href="/styles.css">
     <title>Page Editor | Solomon Rise &amp; Care</title>
 </head>
 <body class="admin-site admin-workspace-page">
@@ -272,6 +271,23 @@
         </p>
     <% } else if (gallery.length) { %>
 
+        <% const photoFolders = [...new Set(gallery.flatMap(photo => {
+            const parts = String(photo.folderPath || '').split('/').filter(Boolean);
+            return parts.map((part, index) => parts.slice(0, index + 1).join('/'));
+        }))].sort((a, b) => a.localeCompare(b)); %>
+        <div class="cms-photo-picker-tools">
+            <label for="cms-photo-folder-filter">S3 folder
+                <select id="cms-photo-folder-filter">
+                    <option value="">All folders</option>
+                    <option value="__root__">Root level</option>
+                    <% photoFolders.forEach(function(folder) { %>
+                        <option value="<%= folder %>"><%= folder.split('/').join(' / ') %></option>
+                    <% }); %>
+                </select>
+            </label>
+            <p id="cms-photo-result-count" aria-live="polite"><%= gallery.length %> photos</p>
+        </div>
+
         <div class="cms-photo-grid">
             <% gallery.forEach(function(photo) { %>
 
@@ -280,6 +296,7 @@
                     class="cms-photo-option"
                     data-photo-id="<%= photo.photoId %>"
                     data-photo-url="<%= photo.previewUrl || '' %>"
+                    data-photo-folder="<%= photo.folderPath || '' %>"
                     <% if (photo.selectable === false) { %>disabled<% } %>
                 >
 
@@ -302,6 +319,7 @@
 
             <% }); %>
         </div>
+        <p id="cms-photo-empty-folder" class="cms-photo-empty" hidden>No photos are in this folder.</p>
 
     <% } else { %>
         <p>No photos are available.</p>

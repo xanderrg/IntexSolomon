@@ -8,11 +8,28 @@ const s3 = new S3Client({
             'ap-southeast-2'
 });
 
-function signPhotoUrl(bucket, key, responseContentType) {
+const PHOTO_CONTENT_TYPES = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.apng': 'image/apng',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif',
+    '.bmp': 'image/bmp',
+    '.svg': 'image/svg+xml'
+};
+
+function photoContentType(key) {
+    const dotIndex = key.lastIndexOf('.');
+    return dotIndex >= 0 ? PHOTO_CONTENT_TYPES[key.slice(dotIndex).toLowerCase()] || null : null;
+}
+
+function signPhotoUrl(bucket, key, responseContentType, expiresIn = 300) {
     return getSignedUrl(
         s3,
         new GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentType: responseContentType }),
-        { expiresIn: 300 }
+        { expiresIn }
     );
 }
 
@@ -25,18 +42,15 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
         .first('s3_file_key');
 
     const key = photo?.s3_file_key;
-    if (key?.startsWith('field-photos/') || key?.includes('/field-photos/')) return null;
-    if (allowSvg && key && /\.svg$/i.test(key)) {
-        return signPhotoUrl(bucket, key, 'image/svg+xml');
+    if (!key || key.startsWith('field-photos/') || key.includes('/field-photos/')) return null;
+    const contentType = photoContentType(key);
+    if (contentType && (contentType !== 'image/svg+xml' || allowSvg)) {
+        return signPhotoUrl(bucket, key, contentType);
     }
-    if (!key) return null;
-    if (/\.(jpg|jpeg|png|webp|gif)$/i.test(key)) {
-        return signPhotoUrl(bucket, key);
-    }
-    // HEIC is signed for environments that can display it. Some browsers,
+    // HEIC and HEIF are signed for environments that can display them. Some browsers,
     // including many desktop Chrome installations, still need a JPEG copy.
-    if (/\.heic$/i.test(key)) {
-        return signPhotoUrl(bucket, key, 'image/heic');
+    if (/\.(heic|heif)$/i.test(key)) {
+        return signPhotoUrl(bucket, key, /\.heif$/i.test(key) ? 'image/heif' : 'image/heic');
     }
     return null;
 }
@@ -58,29 +72,30 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
     const gallery = await Promise.all(
         photos.map(async (photo) => {
             const key = photo.s3_file_key;
+            const separator = key.lastIndexOf('/');
+            const folderPath = separator >= 0 ? key.slice(0, separator) : '';
+            const contentType = photoContentType(key);
 
             // Browsers may not display HEIC images, so keep them selectable
             // by filename without promising an in-browser thumbnail.
-            const browserCompatible =
-                /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(key);
-            const selectable = browserCompatible || /\.heic$/i.test(key);
+            const selectable = Boolean(contentType) || /\.(heic|heif)$/i.test(key);
 
-            if (!browserCompatible) {
+            if (!contentType) {
                 return {
                     photoId: photo.photo_id,
                     fileName: key.split('/').pop(),
+                    folderPath,
                     previewUrl: null,
                     selectable
                 };
             }
 
-            const previewUrl = /\.svg$/i.test(key)
-                ? await signPhotoUrl(bucket, key, 'image/svg+xml')
-                : await signPhotoUrl(bucket, key);
+            const previewUrl = await signPhotoUrl(bucket, key, contentType, 3600);
 
             return {
                 photoId: photo.photo_id,
                 fileName: key.split('/').pop(),
+                folderPath,
                 previewUrl,
                 selectable
             };

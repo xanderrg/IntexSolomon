@@ -6,7 +6,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/styles.css">
     <title>Get Involved | Solomon Rise &amp; Care</title>
     <meta name="description" content="Explore ways to support Solomon Rise & Care through giving, partnership, university projects, and expertise.">
 </head>
@@ -75,7 +75,7 @@
                     <img class="involvement-card__image" data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="Home construction work supported by SR&amp;C" loading="lazy" decoding="async">
                     <h3 id="giving_option_heading" class="dynamic-data" data-cms-field="get_involved.options.giving.heading"><%= cms("get_involved.options.giving.heading", "Give or provide support") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.giving.summary"><%= cms("get_involved.options.giving.summary", "Support work in education, essential needs, and local job creation.") %></p>
-                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="giving_option_dialog">
+                    <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="giving_option_dialog">
                         <span data-involvement-toggle-label data-cms-field="get_involved.options.giving.cta"><%= cms("get_involved.options.giving.cta", "Explore giving") %></span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
                     </button>
                     <dialog id="giving_option_dialog" class="involvement-dialog" aria-labelledby="giving_option_dialog_heading">
@@ -100,7 +100,7 @@
                     <img class="involvement-card__image" data-cms-field="get_involved.options.partnership.image" src="<%= cms("get_involved.options.partnership.image", '') || partnershipPhoto || "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85" %>" alt="Community project supported by SR&amp;C" loading="lazy" decoding="async">
                     <h3 id="partnership_option_heading" class="dynamic-data" data-cms-field="get_involved.options.partnership.heading"><%= cms("get_involved.options.partnership.heading", "Explore a partnership") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.partnership.summary"><%= cms("get_involved.options.partnership.summary", "Partner with SR&amp;C to support community priorities.") %></p>
-                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="partnership_option_dialog">
+                    <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="partnership_option_dialog">
                         <span data-involvement-toggle-label data-cms-field="get_involved.options.partnership.cta"><%= cms("get_involved.options.partnership.cta", "Explore partnership") %></span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
                     </button>
                     <dialog id="partnership_option_dialog" class="involvement-dialog" aria-labelledby="partnership_option_dialog_heading">
@@ -125,7 +125,7 @@
                     <img class="involvement-card__image" data-cms-field="get_involved.options.expertise.image" src="<%= cms("get_involved.options.expertise.image", '') || skillsPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Participants taking part in a small business class" loading="lazy" decoding="async">
                     <h3 id="expertise_option_heading" class="dynamic-data" data-cms-field="get_involved.options.expertise.heading"><%= cms("get_involved.options.expertise.heading", "Share your skills") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.expertise.summary"><%= cms("get_involved.options.expertise.summary", "Offer relevant experience, mentoring, or professional expertise.") %></p>
-                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="expertise_option_dialog">
+                    <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="expertise_option_dialog">
                         <span data-involvement-toggle-label data-cms-field="get_involved.options.expertise.cta"><%= cms("get_involved.options.expertise.cta", "Explore sharing skills") %></span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
                     </button>
                     <dialog id="expertise_option_dialog" class="involvement-dialog" aria-labelledby="expertise_option_dialog_heading">
@@ -150,7 +150,7 @@
                     <img class="involvement-card__image" data-cms-field="get_involved.options.university.image" src="<%= cms("get_involved.options.university.image", '') || universityPhoto || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85" %>" alt="Education activity for university project opportunities" loading="lazy" decoding="async">
                     <h3 id="university_option_heading" class="dynamic-data" data-cms-field="get_involved.options.university.heading"><%= cms("get_involved.options.university.heading", "University student projects") %></h3>
                     <p class="involvement-card__summary" data-cms-field="get_involved.options.university.summary"><%= cms("get_involved.options.university.summary", "Explore projects aligned with community needs and student skills.") %></p>
-                    <button class="button button--secondary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="university_option_dialog">
+                    <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="university_option_dialog">
                         <span data-involvement-toggle-label data-cms-field="get_involved.options.university.cta"><%= cms("get_involved.options.university.cta", "Explore student projects") %></span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
                     </button>
                     <dialog id="university_option_dialog" class="involvement-dialog" aria-labelledby="university_option_dialog_heading">
