@@ -1,12 +1,12 @@
 
 //this file acts as a 'service worker' to cache the files needed to open the files offline
 
-const cacheName = 'srca-field-shell-v30';
+const cacheName = 'srca-field-shell-v33';
 const scope = '/fieldapp/';
 const countryBoundary = '/api/country?country=Solomon%20Islands';
 const leafletBase = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet';
 const mapAssets = new Set([leafletBase + '.js', leafletBase + '.css']);
-const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'sites.js', 'solomon-coastline.geojson',
+const files = ['', 'style.css', 'app.js', 'store.js', 'sync.js', 'sites.js', 'map-zoom.js', 'solomon-coastline.geojson',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const allowed = new Set(files.map(file => scope + file));
 
