@@ -2234,10 +2234,12 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
             approvedGallery = await db('field_content as fc')
                 .leftJoin('photo_library as pl', 'pl.photo_id', 'fc.photo_id')
                 .leftJoin('content_consent as cc', 'cc.content_id', 'fc.content_id')
-                .where('fc.approval_status', 'approved')
+                .leftJoin('field_content_review as review', 'review.content_id', 'fc.content_id')
+                .whereRaw("COALESCE(review.approval_status, fc.approval_status) = 'approved'")
                 .select('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
                 .count({ consent_count: 'cc.consent_id' }).count({ withdrawn_count: 'cc.withdrawn_at' })
-                .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key')
+                .groupBy('fc.content_id', 'fc.field_record_id', 'fc.story_text', 'fc.photo_id', 'pl.s3_file_key',
+                    'review.approval_status', 'fc.approval_status')
                 .havingRaw('count(cc.consent_id) > 0 AND count(cc.withdrawn_at) = 0')
                 .orderBy('fc.content_id', 'desc');
         } catch (galleryError) {

@@ -16,6 +16,7 @@
         <p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p>
       </header>
       <nav class="project-pillar-tabs" aria-label="Filter stories and photos by pillar">
+        <a href="/admin/stories-photos?pillar=All%20pillars" class="<%= activePillar === 'All pillars' ? 'is-active' : '' %>" <%= activePillar === 'All pillars' ? 'aria-current="page"' : '' %>>All pillars</a>
         <% pillarOrder.forEach(pillar => { %><a href="/admin/stories-photos?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a><% }); %>
       </nav>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
