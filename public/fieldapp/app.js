@@ -540,6 +540,8 @@ async function initializeForm() {
   }
   function addConsentPanel(id, container, restore = false) {
     const panel = $('#item-consent').content.firstElementChild.cloneNode(true);
+    const title = id === 'story' ? 'Story' : 'Photo ' + (attachments.findIndex(photo => photo.id === id) + 1);
+    panel.querySelector('.field-consent-heading').textContent = title + ' consent';
     consentPanels.set(id, panel);
     container.append(panel);
     const checkbox = panel.querySelector('[data-consent-exempt]');
@@ -590,6 +592,10 @@ async function initializeForm() {
       attachments = attachments.filter(attachment => attachment.id !== photo.id);
       consentPanels.delete(photo.id);
       item.remove();
+      attachments.forEach((attachment, index) => {
+        consentPanels.get(attachment.id).querySelector('.field-consent-heading').textContent =
+          'Photo ' + (index + 1) + ' consent';
+      });
       saveDraft();
     };
     heading.append(photo.label, remove);

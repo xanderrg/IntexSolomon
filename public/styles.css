@@ -1945,6 +1945,14 @@ body.field-app-page #photo-list > li + li { margin-top: 1rem; }
 .field-photo-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
 .field-photo-heading img { width: 56px; height: 56px; object-fit: cover; border-radius: .4rem; }
 .field-item-consent { margin: .5rem 0 1rem; }
+body.field-app-page .field-consent-heading {
+    margin: 0 0 .5rem;
+    padding: .4rem .75rem;
+    border-radius: .35rem;
+    background: var(--sr-green-dark);
+    color: #fff;
+    font-size: 1rem;
+}
 .field-item-consent fieldset { margin: .5rem 0; }
 
 .field-form { display: grid; gap: 1rem; }
