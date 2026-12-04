@@ -18,7 +18,7 @@
       <% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
       <% if (canManage) { %>
         <div class="project-catalog-actions">
-          <a class="admin-button" href="/admin/project-catalog/new-type">Create project type</a>
+          <a class="admin-button" href="/admin/project-catalog/new-type">Create project/business type</a>
           <a class="admin-button" href="/admin/project-catalog/new-project">Create project</a>
           <a class="admin-button" href="/admin/project-catalog/new-business">Create business</a>
         </div>
@@ -40,14 +40,19 @@
                 <td data-label="Instances"><%= type.instanceCount %><small class="admin-cell-note"><%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %></small></td>
                 <td data-label="Configured metrics">
                   <% if (!type.metrics.length) { %><span>No metrics selected</span><% } %>
-                  <% type.metrics.forEach(metric => { %><div class="project-catalog-metric"><strong><%= metric.name %>:</strong> <%= metric.value == null ? '—' : Number(metric.value).toLocaleString() %><small><%= metric.footnote %></small></div><% }); %>
+                  <% type.metrics.forEach(metric => { %><div class="project-catalog-metric"><strong><%= metric.name %>:</strong>
+                    <% if (metric.averageValue !== undefined) { %>
+                      <div>Latest reported month<%= metric.latestPeriod ? ` (${metric.latestPeriod})` : '' %>: <%= metric.value == null ? '—' : `SBD ${Number(metric.value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></div>
+                      <div>Average per reported month: <%= metric.averageValue == null ? '—' : `SBD ${Number(metric.averageValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></div>
+                    <% } else { %><%= metric.value == null ? '—' : Number(metric.value).toLocaleString() %><% } %>
+                    <small><%= metric.footnote %></small></div><% }); %>
                 </td>
               </tr>
             <% }); %>
           </tbody>
         </table>
       </div>
-      <p class="admin-workspace__note">People served and school registrations add approved report values. Employee count uses the latest approved value per business. Monthly revenue shows the latest month with approved values.</p>
+      <p class="admin-workspace__note">People served and hours contributed sum approved report values. Employee count uses each business’s latest nonblank approved report. Monthly revenue shows the latest reported month and an average across months with reported values.</p>
     </main>
   </div>
   <%- include('../partials/footer.ejs') %>

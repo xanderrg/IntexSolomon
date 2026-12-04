@@ -12,6 +12,20 @@ const reportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 const inquiryStatuses = ['New', 'Contacted', 'In Conversation', 'Partner/Donor', 'Closed'];
 const validId = value => typeof value === 'string' && /^[1-9]\d*$/.test(value);
 const validUuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const inquiryCommunicationTypes = ['Call', 'Email', 'In person', 'Zoom', 'Other'];
+const inquiryConversionTarget = type => {
+  const value = String(type || '').trim().toLowerCase();
+  if (['donor', 'funder'].includes(value)) return 'donor';
+  if (['business', 'university', 'partner'].includes(value)) return 'partner';
+  return null;
+};
+const logInquiryActivity = async (trx, { inquiryId, employeeId, activityName, note }) => {
+  const type = await trx('inquiry_activity_type').where({ activity_name: activityName }).first('activity_type_id');
+  if (!type) throw new Error(`Missing inquiry activity type: ${activityName}`);
+  await trx('inquiry_activity').insert({ inquiry_id: inquiryId, employee_id: employeeId,
+    activity_type_id: type.activity_type_id, occurred_at: trx.fn.now(), activity_note: note || null });
+};
+
 
 module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
   const router = express.Router();
@@ -23,18 +37,38 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     currentRole: role(req).replace(/^./, c => c.toUpperCase()), activePage, csrfToken: csrfToken(req) });
   const render = (res, view, data) => res.render(view, data);
   const pillarOrder = ['Education', 'Job Creation', 'Basic Human Needs'];
+  const metricDefaults = {
+    Education: {
+      'People Served': 'Students registered through this project.',
+      'Hours Contributed': 'Hours contributed to education through this project.',
+    },
+    'Job Creation': {
+      'Employee Count': 'Current number of employees at this business.',
+      'Monthly Revenue': 'Revenue for the latest full month (SBD).',
+    },
+    'Basic Human Needs': {
+      'People Served': 'People served through this basic human needs project.',
+      'Hours Contributed': 'Hours contributed to this basic human needs project.',
+    },
+  };
+  const metricRowsForForm = metrics => pillarOrder.flatMap(pillar =>
+    metrics.flatMap(metric => {
+      const match = Object.entries(metricDefaults[pillar]).find(([name]) =>
+        name.toLowerCase() === String(metric.label).trim().toLowerCase());
+      return match ? [{ ...metric, allowed_pillar: pillar, default_description: match[1] }] : [];
+    }));
   const today = () => new Date().toISOString().slice(0, 10);
   const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(value)) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
   const inSolomonBounds = (lat, lon) => lat >= -12.7 && lat <= -5 && lon >= 154.5 && lon <= 167.2;
   const renderProjectCatalog = async (req, res, options = {}) => {
     const activePillar = pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education';
-    const [types, projectCounts, businessCounts, metricValues, jobCounts] = await Promise.all([
+    const [types, projectCounts, businessCounts, metricValues] = await Promise.all([
       db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
         .leftJoin('project_metrics as pm', 'pm.project_type_id', 't.project_type_id')
         .leftJoin('metric_type as mt', 'mt.metric_id', 'pm.metric_id')
         .select('t.project_type_id', 't.project_type_name', 't.project_type_description', 't.date_created', 'p.pillar_name')
-        .select(db.raw("COALESCE(jsonb_agg(jsonb_build_object('id', mt.metric_id::text, 'name', mt.metric_type_name) ORDER BY mt.metric_type_name) FILTER (WHERE mt.metric_id IS NOT NULL), '[]'::jsonb) AS metrics"))
+        .select(db.raw("COALESCE(jsonb_agg(jsonb_build_object('id', mt.metric_id::text, 'name', mt.metric_type_name) ORDER BY mt.metric_type_name) FILTER (WHERE mt.metric_id IS NOT NULL AND lower(trim(mt.metric_type_name)) NOT IN ('school registrations', 'jobs created')), '[]'::jsonb) AS metrics"))
         .groupBy('t.project_type_id', 'p.pillar_name').orderBy('t.project_type_name'),
       db('projects').select('project_type_id').count({ count: '*' }).groupBy('project_type_id'),
       db('businesses').select('project_type_id').count({ count: '*' }).groupBy('project_type_id'),
@@ -43,8 +77,8 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
           COALESCE(p.project_id::text, b.business_id::text) AS instance_id,
           r.field_record_id::text AS field_record_id, r.entry_date, mt.metric_type_name,
           COALESCE(frm.numeric_value, CASE mt.metric_type_name
-            WHEN 'People Served' THEN r.people_served::numeric
-            WHEN 'School Registrations' THEN r.school_registrations::numeric
+            WHEN 'People Served' THEN COALESCE(r.people_served, r.school_registrations)::numeric
+            WHEN 'Hours Contributed' THEN r.hours_contributed::numeric
             WHEN 'Employee Count' THEN r.employee_count::numeric
             WHEN 'Monthly Revenue' THEN r.monthly_revenue::numeric
             ELSE NULL END) AS numeric_value
@@ -57,12 +91,10 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         LEFT JOIN public.field_record_metric frm ON frm.field_record_id = r.field_record_id AND frm.metric_id = mt.metric_id
         WHERE r.review_status = 'approved'
       `),
-      db('businesses').select('project_type_id').sum({ total: 'num_jobs_created' }).groupBy('project_type_id')
     ]);
     const countMap = rows => new Map(rows.map(row => [String(row.project_type_id), Number(row.count || 0)]));
     const projectCountMap = countMap(projectCounts);
     const businessCountMap = countMap(businessCounts);
-    const jobsMap = new Map(jobCounts.map(row => [String(row.project_type_id), Number(row.total || 0)]));
     const typeSummaries = new Map();
     for (const row of metricValues.rows) {
       const key = String(row.project_type_id);
@@ -88,17 +120,23 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
           footnote = latest.size ? 'latest approved value per business' : 'no approved values yet';
         } else if (/monthly revenue/i.test(metric.name)) {
           const monthOf = value => new Date(value.entry_date).toISOString().slice(0, 7);
-          const latestMonth = values.map(monthOf).sort().at(-1);
-          const latest = new Map();
-          for (const value of values.filter(item => monthOf(item) === latestMonth)
-            .sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
-            if (!latest.has(value.instance_id)) latest.set(value.instance_id, value.numeric_value);
+          const byMonth = new Map();
+          for (const value of [...values].sort((a, b) => new Date(b.entry_date) - new Date(a.entry_date))) {
+            const month = monthOf(value);
+            if (!byMonth.has(month)) byMonth.set(month, new Map());
+            const byBusiness = byMonth.get(month);
+            if (!byBusiness.has(value.instance_id)) byBusiness.set(value.instance_id, value.numeric_value);
           }
-          total = latest.size ? [...latest.values()].reduce((sum, value) => sum + value, 0) : null;
-          footnote = latestMonth ? `latest month (${latestMonth}) across businesses` : 'no approved values yet';
-        } else if (/jobs created/i.test(metric.name)) {
-          total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : jobsMap.get(String(type.project_type_id)) ?? null;
-          footnote = values.length ? 'sum of approved reports' : 'current total across businesses';
+          const monthlyTotals = [...byMonth].map(([month, byBusiness]) => ({
+            month, total: [...byBusiness.values()].reduce((sum, value) => sum + value, 0),
+          })).sort((a, b) => a.month.localeCompare(b.month));
+          const latestMonth = monthlyTotals.at(-1);
+          const average = monthlyTotals.length
+            ? monthlyTotals.reduce((sum, item) => sum + item.total, 0) / monthlyTotals.length : null;
+          total = latestMonth?.total ?? null;
+          footnote = monthlyTotals.length ? `average across ${monthlyTotals.length} reported month${monthlyTotals.length === 1 ? '' : 's'}` : 'no approved values yet';
+          return { name: metric.name, value: total, latestPeriod: latestMonth?.month || null,
+            averageValue: average, reportedMonths: monthlyTotals.length, footnote };
         } else {
           total = values.length ? values.reduce((sum, value) => sum + value.numeric_value, 0) : null;
           if (total == null) footnote = 'no approved values yet';
@@ -118,50 +156,71 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       console.error('Unable to load the project catalog:', error.message);
       return res.status(503).render('admin/project-catalog.ejs', { ...base(req, 'project-catalog'), pillarOrder,
         activePillar: pillarOrder.includes(req.query.pillar) ? req.query.pillar : 'Education', rows: [],
-        canManage: ['admin', 'editor'].includes(role(req)), pageError: 'Apply the project type catalog expansion migration and ensure the existing metric tables are available.', pageNotice: '' });
+        canManage: ['admin', 'editor'].includes(role(req)), pageError: 'Apply the project type catalog and metric description migrations before using this page.', pageNotice: '' });
     }
   });
 
   const catalogTypesFor = async pillar => db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
-    .where('p.pillar_name', pillar).select('t.project_type_id as value', 't.project_type_name as label').orderBy('t.project_type_name');
+    .where('p.pillar_name', pillar).select('t.project_type_id as value', 't.project_type_name as label')
+    .orderByRaw("CASE WHEN lower(t.project_type_name) = 'business' THEN 0 ELSE 1 END").orderBy('t.project_type_name');
   router.get('/project-catalog/new-type', requireAdminRoles('admin', 'editor'), async (req, res) => {
     try {
       const [pillars, metrics] = await Promise.all([
         db('pillars').whereIn('pillar_name', pillarOrder).select('pillar_id as value', 'pillar_name as label'),
         db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name')
       ]);
-      return render(res, 'admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics, today: today(), values: {}, pageError: null });
-    } catch (error) { console.error('Unable to load project type form:', error.message); return res.status(503).send('Project types and metrics are unavailable until the catalog migration is applied.'); }
+      return render(res, 'admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics: metricRowsForForm(metrics), today: today(), values: {}, pageError: null });
+    } catch (error) { console.error('Unable to load project type form:', error.message); return res.status(503).send('Project types and metrics are unavailable until the catalog and metric description migrations are applied.'); }
   });
   router.post('/project-catalog/new-type', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
+    const metricRows = async () => {
+      const rows = await db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name');
+      return metricRowsForForm(rows);
+    };
+    const metricDescription = id => String(req.body?.[`metric_description_${id}`] || '').trim();
     const values = { project_type_name: String(req.body?.project_type_name || '').trim(),
       project_type_description: String(req.body?.project_type_description || '').trim(),
       pillar_id: String(req.body?.pillar_id || ''), date_created: String(req.body?.date_created || ''),
-      metric_ids: [...new Set([].concat(req.body?.metric_ids || []).map(String))] };
+      metric_ids: [...new Set([].concat(req.body?.metric_ids || []).map(String))],
+      metric_descriptions: Object.fromEntries([].concat(req.body?.metric_ids || []).map(String).map(id => [id, metricDescription(id)])) };
     const hasValidDate = validDate(values.date_created);
     const validPillar = validId(values.pillar_id) && (await db('pillars').where({ pillar_id: values.pillar_id }).whereIn('pillar_name', pillarOrder).first('pillar_id'));
     const validMetrics = values.metric_ids.every(id => validId(id));
     if (!values.project_type_name || values.project_type_name.length > 100 || values.project_type_description.length > 2000 ||
-        !hasValidDate || !validPillar || !validMetrics || !values.metric_ids.length) {
+        !hasValidDate || !validPillar || !validMetrics || !values.metric_ids.length ||
+        values.metric_ids.some(id => !values.metric_descriptions[id] || values.metric_descriptions[id].length > 300)) {
       const [pillars, metrics] = await Promise.all([
         db('pillars').whereIn('pillar_name', pillarOrder).select('pillar_id as value', 'pillar_name as label'),
-        db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name')
+        metricRows()
       ]);
       return res.status(422).render('admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics, today: today(), values,
-        pageError: 'Enter a name and date, choose a pillar, and select valid metrics.' });
+        pageError: 'Enter a name and date, choose a pillar, select its available metrics, and describe each selected metric in 300 characters or fewer.' });
     }
     try {
-      const allowed = await db('metric_type').whereIn('metric_id', values.metric_ids).pluck('metric_id');
-      if (allowed.length !== values.metric_ids.length) return res.status(422).send('Choose only listed metrics.');
+      const pillar = await db('pillars').where({ pillar_id: values.pillar_id }).first('pillar_name');
+      const selectedMetrics = await db('metric_type').whereIn('metric_id', values.metric_ids)
+        .select('metric_id', 'metric_type_name');
+      const allowed = selectedMetrics.filter(metric => Object.keys(metricDefaults[pillar.pillar_name])
+        .some(name => name.toLowerCase() === String(metric.metric_type_name).trim().toLowerCase()))
+        .map(metric => String(metric.metric_id));
+      if (allowed.length !== values.metric_ids.length) {
+        const [pillars, metrics] = await Promise.all([
+          db('pillars').whereIn('pillar_name', pillarOrder).select('pillar_id as value', 'pillar_name as label'), metricRows(),
+        ]);
+        return res.status(422).render('admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics, today: today(), values,
+          pageError: 'Choose only the metrics available for the selected pillar.' });
+      }
       await db.transaction(async trx => {
         const [type] = await trx('project_type').insert({ project_type_name: values.project_type_name,
           project_type_description: values.project_type_description || '', pillar_id: values.pillar_id, date_created: values.date_created }).returning('project_type_id');
-        if (values.metric_ids.length) await trx('project_metrics').insert(values.metric_ids.map(metric_id => ({ project_type_id: type.project_type_id, metric_id })));
+        if (values.metric_ids.length) await trx('project_metrics').insert(values.metric_ids.map(metric_id => ({
+          project_type_id: type.project_type_id, metric_id, metric_description: values.metric_descriptions[metric_id],
+        })));
       });
-      return res.redirect(303, `/admin/project-catalog?pillar=${encodeURIComponent((await db('pillars').where({ pillar_id: values.pillar_id }).first('pillar_name')).pillar_name)}&notice=created`);
+      return res.redirect(303, `/admin/project-catalog?pillar=${encodeURIComponent(pillar.pillar_name)}&notice=created`);
     } catch (error) {
       console.error('Unable to create project type:', error.message);
-      return res.status(error.code === '23505' ? 409 : 503).send(error.code === '23505' ? 'That project type already exists.' : 'Unable to save the project type. Check the catalog migration.');
+      return res.status(error.code === '23505' ? 409 : 503).send(error.code === '23505' ? 'That project type already exists.' : 'Unable to save the project type. Check that the metric description migration is applied.');
     }
   });
 
@@ -180,7 +239,10 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
     catch (error) { console.error('Unable to load business form:', error.message); return res.status(503).send('Business types are unavailable until the catalog migration is applied.'); }
   });
   const createInstance = kind => async (req, res) => {
-    const values = { name: String(req.body?.name || '').trim(), project_type_id: String(req.body?.project_type_id || ''),
+    const businessType = kind === 'business' && !req.body?.project_type_id
+      ? (await catalogTypesFor('Job Creation')).find(type => type.label.toLowerCase() === 'business')
+      : null;
+    const values = { name: String(req.body?.name || '').trim(), project_type_id: String(req.body?.project_type_id || businessType?.value || ''),
       date_created: String(req.body?.date_created || ''), description: String(req.body?.description || '').trim(),
       latitude: String(req.body?.latitude || ''), longitude: String(req.body?.longitude || '') };
     const latitude = Number(values.latitude), longitude = Number(values.longitude);
@@ -417,32 +479,147 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
 
   router.get('/inquiries', async (req, res) => {
     try {
-      const inquiries = await db('inquiries as i').leftJoin('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
-        .leftJoin('contact as c', 'c.contact_id', 'ic.contact_id')
-        .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.inquiry_message', 'i.country', 'i.university', 'i.program',
-          'i.organization', 'i.created_at', 'c.contact_first_name', 'c.contact_last_name', 'c.email')
-        .orderBy('i.inquiry_id', 'desc');
-      const pageNotice = req.query.notice === 'status_updated' ? 'Inquiry status saved.' : '';
-      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries, statuses: inquiryStatuses, pageError: null, pageNotice });
+      const [inquiries, eligibleEmployees] = await Promise.all([
+        db('inquiries as i').leftJoin('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
+          .leftJoin('contact as c', 'c.contact_id', 'ic.contact_id')
+          .leftJoin('employees as ae', 'ae.employee_id', 'i.assigned_employee')
+          .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.inquiry_message', 'i.country', 'i.state_province', 'i.university', 'i.program',
+            'i.organization', 'i.organization_role', 'i.giving_range', 'i.created_at', 'i.assigned_employee',
+            'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number',
+            'ae.emp_first_name as assigned_first_name', 'ae.emp_last_name as assigned_last_name', 'ae.emp_username as assigned_username')
+          .orderBy('i.created_at', 'desc').orderBy('i.inquiry_id', 'desc'),
+        db('employees').whereRaw('LOWER(admin_role) IN (?, ?)', ['admin', 'editor'])
+          .select('employee_id', 'emp_first_name', 'emp_last_name', 'emp_username').orderBy('emp_first_name').orderBy('emp_last_name')
+      ]);
+      const rows = inquiries.map(item => ({ ...item, conversionTarget: inquiryConversionTarget(item.inquiry_type) }));
+      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: rows, eligibleEmployees,
+        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, pageError: null });
     } catch (error) {
       console.error('Unable to load inquiries:', error.message);
-      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], statuses: inquiryStatuses, pageError: 'The inquiry tables could not be loaded.', pageNotice: '' });
+      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], eligibleEmployees: [],
+        statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, pageError: 'The inquiry tables could not be loaded. Apply the inquiry workflow migration and reload.' });
     }
   });
+
+  router.get('/inquiries/:id/activity', async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    try {
+      const inquiry = await db('inquiries').where({ inquiry_id: req.params.id }).first('inquiry_id');
+      if (!inquiry) return res.sendStatus(404);
+      const rows = await db('inquiry_activity as a').join('inquiry_activity_type as t', 't.activity_type_id', 'a.activity_type_id')
+        .leftJoin('employees as e', 'e.employee_id', 'a.employee_id').where('a.inquiry_id', req.params.id)
+        .select('a.activity_id', 'a.activity_note', 'a.occurred_at', 't.activity_name', 'e.emp_first_name', 'e.emp_last_name', 'e.emp_username')
+        .orderBy('a.occurred_at', 'desc').orderBy('a.activity_id', 'desc').limit(100);
+      return res.json(rows);
+    } catch (error) { console.error('Unable to load inquiry activity:', error.message); return res.status(503).json({ error: 'Inquiry activity could not be loaded.' }); }
+  });
+
   router.post('/inquiries/:id/status', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id) || !inquiryStatuses.includes(req.body?.status)) return res.sendStatus(422);
+    if (req.body.status === 'Partner/Donor') return res.status(409).send('Use the Partner/Donor confirmation to record an accepted inquiry.');
+    const employeeId = actor(req);
+    if (!validId(employeeId)) return res.sendStatus(403);
     try {
-      const updated = await db.transaction(async trx => {
-        const changed = await trx('inquiries').where({ inquiry_id: req.params.id })
-          .update({ status: req.body.status, updated_at: trx.fn.now() });
-        if (!changed) return false;
-        await syncQualifiedInquiry(trx, req.params.id);
+      const found = await db.transaction(async trx => {
+        const inquiry = await trx('inquiries').where({ inquiry_id: req.params.id }).forUpdate().first('inquiry_id', 'status');
+        if (!inquiry) return false;
+        const oldStatus = inquiry.status || 'New';
+        if (oldStatus !== req.body.status) {
+          await trx('inquiries').where({ inquiry_id: req.params.id }).update({ status: req.body.status, updated_at: trx.fn.now() });
+          await logInquiryActivity(trx, { inquiryId: req.params.id, employeeId, activityName: 'Status changed', note: `Status changed from ${oldStatus} to ${req.body.status}.` });
+        }
         return true;
       });
-      if (!updated) return res.sendStatus(404);
-      return res.redirect(303, '/admin/inquiries?notice=status_updated');
-    }
-    catch (error) { console.error('Unable to update inquiry status:', error.message); return res.status(503).send('Unable to update the inquiry status.'); }
+      return found ? res.redirect(303, '/admin/inquiries') : res.sendStatus(404);
+    } catch (error) { console.error('Unable to update inquiry status:', error.message); return res.status(503).send('Unable to update the inquiry status. Apply the inquiry workflow migration and try again.'); }
+  });
+
+  router.post('/inquiries/:id/assignment', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    const nextEmployeeId = String(req.body?.assigned_employee || '').trim() || null;
+    if (nextEmployeeId && !validId(nextEmployeeId)) return res.sendStatus(422);
+    const employeeId = actor(req);
+    if (!validId(employeeId)) return res.sendStatus(403);
+    try {
+      const result = await db.transaction(async trx => {
+        const inquiry = await trx('inquiries').where({ inquiry_id: req.params.id }).forUpdate().first('inquiry_id', 'assigned_employee');
+        if (!inquiry) return 'missing';
+        if (String(inquiry.assigned_employee || '') === String(nextEmployeeId || '')) return 'unchanged';
+        const employeeName = async id => {
+          if (!id) return 'Unassigned';
+          const person = await trx('employees').where({ employee_id: id }).first('emp_first_name', 'emp_last_name', 'emp_username');
+          return person ? ([person.emp_first_name, person.emp_last_name].filter(Boolean).join(' ') || person.emp_username || `Employee ${id}`) : `Employee ${id}`;
+        };
+        const previousName = await employeeName(inquiry.assigned_employee);
+        let nextName = 'Unassigned';
+        if (nextEmployeeId) {
+          const person = await trx('employees').where({ employee_id: nextEmployeeId }).first('employee_id', 'emp_first_name', 'emp_last_name', 'emp_username', 'admin_role');
+          if (!person || !['admin', 'editor'].includes(String(person.admin_role || '').toLowerCase())) return 'invalid_employee';
+          nextName = [person.emp_first_name, person.emp_last_name].filter(Boolean).join(' ') || person.emp_username;
+        }
+        await trx('inquiries').where({ inquiry_id: req.params.id }).update({ assigned_employee: nextEmployeeId, updated_at: trx.fn.now() });
+        await logInquiryActivity(trx, { inquiryId: req.params.id, employeeId, activityName: 'Assigned employee',
+          note: nextEmployeeId ? `Assigned employee changed from ${previousName} to ${nextName}.` : `Assigned employee ${previousName} was removed.` });
+        return 'updated';
+      });
+      if (result === 'missing') return res.sendStatus(404);
+      if (result === 'invalid_employee') return res.status(422).send('Choose an Admin or Editor.');
+      return res.redirect(303, '/admin/inquiries');
+    } catch (error) { console.error('Unable to assign inquiry:', error.message); return res.status(503).send('Unable to save the assigned employee. Apply the inquiry workflow migration and try again.'); }
+  });
+
+  router.post('/inquiries/:id/activities', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id) || !inquiryCommunicationTypes.includes(req.body?.activity_type)) return res.sendStatus(422);
+    const employeeId = actor(req);
+    const note = String(req.body?.activity_note || '').trim();
+    if (!validId(employeeId) || note.length > 2000) return res.sendStatus(422);
+    try {
+      const found = await db.transaction(async trx => {
+        const inquiry = await trx('inquiries').where({ inquiry_id: req.params.id }).forUpdate().first('inquiry_id');
+        if (!inquiry) return false;
+        await logInquiryActivity(trx, { inquiryId: req.params.id, employeeId, activityName: req.body.activity_type, note: note || null });
+        return true;
+      });
+      return found ? res.redirect(303, '/admin/inquiries') : res.sendStatus(404);
+    } catch (error) { console.error('Unable to record inquiry activity:', error.message); return res.status(503).send('Unable to record the communication. Apply the inquiry workflow migration and try again.'); }
+  });
+
+  router.post('/inquiries/:id/accept', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    const employeeId = actor(req);
+    if (!validId(employeeId)) return res.sendStatus(403);
+    try {
+      const result = await db.transaction(async trx => {
+        const inquiry = await trx('inquiries').where({ inquiry_id: req.params.id }).forUpdate()
+          .first('inquiry_id', 'inquiry_type', 'status', 'organization', 'university');
+        if (!inquiry) return 'missing';
+        const destination = inquiryConversionTarget(inquiry.inquiry_type);
+        if (!destination) return 'unsupported';
+        if (inquiry.status === 'Partner/Donor') return 'already_accepted';
+        const link = await trx('inquiry_contact').where({ inquiry_id: req.params.id }).first('contact_id');
+        if (!link) return 'missing_contact';
+        if (destination === 'donor') {
+          await trx('donors').insert({ contact_id: link.contact_id }).onConflict('contact_id').ignore();
+        } else {
+          const contact = await trx('contact').where({ contact_id: link.contact_id }).first('contact_first_name', 'contact_last_name');
+          const fullName = [contact?.contact_first_name, contact?.contact_last_name].filter(Boolean).join(' ');
+          await trx('partners').insert({ contact_id: link.contact_id,
+            partner_name: inquiry.organization || inquiry.university || fullName || `Partner inquiry ${inquiry.inquiry_id}`,
+            is_published: false }).onConflict('contact_id').ignore();
+        }
+        await trx('inquiries').where({ inquiry_id: req.params.id }).update({ status: 'Partner/Donor', updated_at: trx.fn.now() });
+        await syncQualifiedInquiry(trx, req.params.id);
+        await logInquiryActivity(trx, { inquiryId: req.params.id, employeeId,
+          activityName: destination === 'donor' ? 'Accepted as donor' : 'Accepted as partner',
+          note: `Accepted as a ${destination}; added to ${destination === 'donor' ? 'donors' : 'partners'}${destination === 'partner' ? ' as unpublished' : ''}.` });
+        return 'accepted';
+      });
+      if (result === 'missing') return res.sendStatus(404);
+      if (result === 'unsupported') return res.status(409).send('This inquiry type cannot be converted to a donor or partner.');
+      if (result === 'already_accepted') return res.status(409).send('This inquiry was already accepted.');
+      if (result === 'missing_contact') return res.status(409).send('This inquiry has no linked contact record, so it cannot be converted yet.');
+      return res.redirect(303, '/admin/inquiries');
+    } catch (error) { console.error('Unable to accept inquiry:', error.message); return res.status(503).send('Unable to add this contact. Check the donor/partner schema and inquiry workflow migration.'); }
   });
 
   const reportStatuses = ['pending', 'approved', 'rejected'];
@@ -454,7 +631,6 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       throw error;
     }
   };
-  const reportTypes = ['visit', 'people_served', 'business_metrics', 'story'];
 
   router.get('/field-reports', async (req, res) => {
     const activeStatus = reportStatuses.includes(req.query.status) ? req.query.status : 'pending';
@@ -572,8 +748,6 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         const date = String(body.date || '');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) ||
             new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw invalid('Enter a valid report date.');
-        const entryType = String(body.entryType || '');
-        if (!reportTypes.includes(entryType)) throw invalid('Choose a valid entry type.');
         const workId = String(body.workId || '');
         if (!/^[1-9]\d{0,18}$/.test(workId) || BigInt(workId) > 9223372036854775807n) {
           throw invalid('Choose a valid project or business.');
@@ -597,8 +771,6 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         const note = String(body.note || '').trim();
         let story = String(body.story || '').trim();
         if (note.length > 5000 || story.length > 10000) throw invalid('The note or story is too long.');
-        if ((entryType === 'story') !== Boolean(story)) throw invalid('A story is required only for a Story entry.');
-        if (entryType !== 'story') story = '';
 
         const lat = optionalNumber(body.lat, 'latitude', false, true);
         const lon = optionalNumber(body.lon, 'longitude', false, true);
@@ -619,11 +791,6 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
               !Number.isFinite(value) || value < 0 || value > 1e10)) {
           throw invalid('Use only the configured metrics for this project type, with non-negative numbers.');
         }
-        if (entryType === 'people_served' && people == null && schoolRegistrations == null &&
-            !Object.keys(metrics).length) throw invalid('Enter the people-served or school-registration value.');
-        if (entryType === 'business_metrics' && employees == null && hours == null && revenue == null &&
-            !Object.keys(metrics).length) throw invalid('Enter at least one business metric.');
-
         const oldPhotoIds = Array.isArray(version.payload.photos) ? version.payload.photos : [];
         const keepPhotoIds = parseJson(body.keepPhotoIdsJson, 'photo');
         const newPhotoIds = parseJson(body.newPhotoIdsJson, 'new photo');
@@ -688,11 +855,12 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
         const payload = {
           ...version.payload, id: version.record_id, revision: newRevisionId, base: version.id,
           workId, projectType,
-          date, entryType, lat, lon, hours, people, schoolRegistrations, employees, revenue,
+          date, lat, lon, hours, people, schoolRegistrations, employees, revenue,
           note, story, photos: [...keepPhotoIds, ...newPhotoIds], metrics,
           noPeople: photosPresent || story ? noPeople : false,
           consentVersion: 2, consents,
         };
+        delete payload.entryType;
         if (story && !payload.storyContentId) payload.storyContentId = randomUUID();
         const nextStatus = version.status === 'conflict' ? 'pending' : version.status;
         const keptRows = keepPhotoIds.length ? (await queryField(trx, `SELECT id FROM field_app.photo

@@ -21,7 +21,8 @@ async function getTypes(db) {
   const { rows } = await query(db, `
     SELECT t.project_type_id::text AS id, t.project_type_name AS name, pi.pillar_name AS pillar,
       COALESCE(jsonb_agg(jsonb_build_object('id', m.metric_id::text, 'name', m.metric_type_name,
-        'type', m.metric_value_type) ORDER BY m.metric_type_name)
+        'type', m.metric_value_type, 'description', pm.metric_description,
+        'legacyOnly', lower(trim(m.metric_type_name)) IN ('school registrations', 'jobs created')) ORDER BY m.metric_type_name)
         FILTER (WHERE m.metric_id IS NOT NULL), '[]'::jsonb) AS metrics
     FROM public.project_type t
     LEFT JOIN public.pillars pi ON pi.pillar_id = t.pillar_id
@@ -223,7 +224,7 @@ async function saveVisit(trx, site, payload, status) {
     recorded_by: site.employee_id,
     hours_contributed: payload.hours, entry_date: payload.date, field_note: payload.note,
     gps_location: trx.raw('point(?, ?)', [payload.lon, payload.lat]),
-    entry_type: payload.entryType, review_status: status,
+    review_status: status,
   };
   const definitions = (await getTypes(trx)).find(type => type.id === site.project_type_id)?.metrics || [];
   const metrics = payload.metrics || Object.fromEntries(definitions.flatMap(metric => {

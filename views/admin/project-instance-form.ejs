@@ -17,7 +17,9 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <fieldset><legend>Entry details</legend>
           <label><%= kind === 'project' ? 'Project name' : 'Business name' %><input name="name" maxlength="100" required value="<%= values.name || '' %>"></label>
-          <label><%= kind === 'project' ? 'Project type' : 'Business type' %><select name="project_type_id" required><option value="">Choose a type</option><% types.forEach(type => { %><option value="<%= type.value %>" <%= String(values.project_type_id || '') === String(type.value) ? 'selected' : '' %>><%= type.label %></option><% }); %></select></label>
+          <% if (kind === 'project') { %>
+            <label>Project type<select name="project_type_id" required><option value="">Choose a type</option><% types.forEach(type => { %><option value="<%= type.value %>" <%= String(values.project_type_id || '') === String(type.value) ? 'selected' : '' %>><%= type.label %></option><% }); %></select></label>
+          <% } else { %><input type="hidden" name="project_type_id" value="<%= values.project_type_id || types[0]?.value || '' %>"><% } %>
           <label>Date created<input type="date" name="date_created" required value="<%= values.date_created || '' %>"></label>
           <label>Description (optional)<textarea name="description" maxlength="3000"><%= values.description || '' %></textarea></label>
         </fieldset>

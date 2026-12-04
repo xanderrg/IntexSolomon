@@ -165,9 +165,9 @@ if (fieldPreview) {
         preview: true,
         readyUntil: Date.now() + 45 * 86400000,
         types: [
-            { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer' }] },
-            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer' }, { id: '2', name: 'School Registrations', type: 'integer' }] },
-            { id: '3', name: 'Business', metrics: [{ id: '4', name: 'Monthly Revenue', type: 'numeric' }] },
+            { id: '1', name: 'WASH Station', metrics: [{ id: '1', name: 'People Served', type: 'integer', description: 'People served through this basic human needs project.' }, { id: '5', name: 'Hours Contributed', type: 'numeric', description: 'Hours contributed to this basic human needs project.' }] },
+            { id: '2', name: 'School Fee Support', metrics: [{ id: '1', name: 'People Served', type: 'integer', description: 'Students registered through this project.' }, { id: '5', name: 'Hours Contributed', type: 'numeric', description: 'Hours contributed to education through this project.' }] },
+            { id: '3', name: 'Business', metrics: [{ id: '3', name: 'Employee Count', type: 'integer', description: 'Current number of employees at this business.' }, { id: '4', name: 'Monthly Revenue', type: 'numeric', description: 'Revenue for the latest full month (SBD).' }] },
         ],
         works: [
             { id: '1', kind: 'project', name: 'Water and sanitation', project_type_id: '1', lat: -9.43, lon: 159.95 },

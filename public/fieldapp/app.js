@@ -328,7 +328,7 @@ async function initializeForm() {
   const id = existing?.id || crypto.randomUUID();
   const record = existing?.payload || {
     id, revision: crypto.randomUUID(), base: null, workId: params.get('work') || '',
-    date: localDate(), entryType: 'visit', lat: null, lon: null, consents: [],
+    date: localDate(), lat: null, lon: null, consents: [],
   };
   // Older drafts can still be recovered after switching to the new form.
   if (!record.date) record.date = localDate();
@@ -377,19 +377,17 @@ async function initializeForm() {
   // Keep existing offline drafts and sync payloads readable while naming the form
   // controls after the team's database columns.
   const metricInputs = {
-    people: controls.people_served, schoolRegistrations: controls.school_registrations,
+    people: controls.people_served,
     employees: controls.employee_count, hours: controls.hours_contributed, revenue: controls.monthly_revenue,
   };
-  const textInputs = { entryType: controls.entryType, note: controls.field_note, story: controls.story_text };
-  const businessMetrics = controls.entryType.querySelector('[value=business_metrics]');
-  const peopleEntry = controls.entryType.querySelector('[value=people_served]');
+  const textInputs = { note: controls.field_note, story: controls.story_text };
   for (const [key, input] of Object.entries({ ...textInputs, ...metricInputs })) input.value = record[key] ?? '';
   controls.noPeople.checked = Boolean(record.noPeople);
   if (record.lat !== null) $('#gps-status').textContent = 'Location recorded.';
 
   function contentChoices() {
     const options = attachments.map(photo => [photo.id, photo.label]);
-    if (controls.entryType.value === 'story') options.unshift(['story', 'Story']);
+    if (textInputs.story.value.trim()) options.unshift(['story', 'Story']);
     return options;
   }
   let shownType;
@@ -397,22 +395,24 @@ async function initializeForm() {
   const valuesByType = new Map();
   const draftType = record.projectType || workOptions.get(record.workId)?.project_type_id;
   const legacyKeys = new Map([
-    ['People Served', 'people'], ['School Registrations', 'schoolRegistrations'],
+    ['People Served', 'people'], ['Hours Contributed', 'hours'],
     ['Employee Count', 'employees'], ['Monthly Revenue', 'revenue'],
   ]);
+  const metricDefinitionsForType = typeId => {
+    const type = profile.types.find(item => item.id === typeId);
+    const supported = {
+      Education: ['People Served', 'Hours Contributed'],
+      'Basic Human Needs': ['People Served', 'Hours Contributed'],
+      'Job Creation': ['Employee Count', 'Monthly Revenue'],
+    }[type?.pillar] || ['People Served', 'Hours Contributed', 'Employee Count', 'Monthly Revenue'];
+    const supportedNames = new Set(supported.map(name => name.toLowerCase()));
+    return (type?.metrics || []).filter(metric => !metric.legacyOnly && supportedNames.has(String(metric.name).toLowerCase()));
+  };
   function showContent() {
     const selected = workOptions.get(controls.workId.value);
     const canUseBusinessMetrics = selected?.kind === 'business';
-    const schoolSupport = selected?.kind === 'project' && selected.name.trim().toLowerCase() === 'school fee support';
-    peopleEntry.textContent = schoolSupport ? 'School registrations' : 'People served';
-    businessMetrics.hidden = !canUseBusinessMetrics;
-    businessMetrics.disabled = !canUseBusinessMetrics;
-    if (!canUseBusinessMetrics && controls.entryType.value === 'business_metrics') controls.entryType.value = '';
-    const type = controls.entryType.value;
-    const metrics = selected && type && type !== 'story' ? ['hours'] : [];
-    if (!configured && metrics.length && canUseBusinessMetrics) metrics.push('employees', 'revenue');
-    if (!configured && metrics.length && schoolSupport) metrics.push('schoolRegistrations');
-    if (!configured && metrics.length && !schoolSupport && type === 'people_served') metrics.push('people');
+    const metrics = !configured && selected
+      ? (canUseBusinessMetrics ? ['employees', 'hours', 'revenue'] : ['people', 'hours']) : [];
     if (configured && shownType !== selected?.project_type_id) {
       if (shownType) {
         valuesByType.set(shownType, Object.fromEntries(
@@ -421,7 +421,8 @@ async function initializeForm() {
       }
       shownType = selected?.project_type_id;
       configuredInputs.replaceChildren();
-      const definitions = profile.types.find(item => item.id === shownType)?.metrics || [];
+      const allDefinitions = profile.types.find(item => item.id === shownType)?.metrics || [];
+      const definitions = metricDefinitionsForType(shownType);
       for (const metric of definitions) {
         const input = document.createElement('input');
         input.type = 'number';
@@ -430,28 +431,41 @@ async function initializeForm() {
         input.step = metric.type === 'integer' ? '1' : 'any';
         input.dataset.metricId = metric.id;
         const originalValue = shownType === draftType
-          ? record.metrics?.[metric.id] ?? record[legacyKeys.get(metric.name)]
+          ? record.metrics?.[metric.id] ?? record[legacyKeys.get(metric.name)] ?? (metric.name === 'People Served'
+            ? record.schoolRegistrations ?? record.metrics?.[allDefinitions.find(item => /school registrations/i.test(item.name))?.id]
+            : undefined)
           : undefined;
         input.value = valuesByType.get(shownType)?.[metric.id] ?? originalValue ?? '';
         const label = document.createElement('label');
-        label.append(metric.name + ' ', input);
+        const title = document.createElement('span');
+        title.textContent = metric.name;
+        label.append(title);
+        if (metric.description) {
+          const hint = document.createElement('small');
+          hint.className = 'metric-description';
+          hint.textContent = metric.description;
+          label.append(hint);
+        }
+        label.append(input);
         const row = document.createElement('p');
         row.append(label);
         configuredInputs.append(row);
       }
     }
-    configuredInputs.hidden = !metrics.length;
-    for (const input of configuredInputs.querySelectorAll('input')) input.disabled = !metrics.length;
-    $('#metrics').hidden = metrics.length === 0;
-    $('#story-field').hidden = type !== 'story';
-    textInputs.story.disabled = type !== 'story';
-    textInputs.story.required = type === 'story';
+    const configuredDefinitions = configured ? metricDefinitionsForType(selected?.project_type_id) : [];
+    const hasConfiguredMetrics = configuredDefinitions.length > 0 && Boolean(selected);
+    configuredInputs.hidden = !hasConfiguredMetrics;
+    for (const input of configuredInputs.querySelectorAll('input')) input.disabled = !hasConfiguredMetrics;
+    $('#metrics').hidden = metrics.length === 0 && !hasConfiguredMetrics;
+    $('#story-field').hidden = false;
+    textInputs.story.disabled = false;
+    textInputs.story.required = false;
     for (const row of form.querySelectorAll('[data-metric]')) {
       const key = row.dataset.metric;
       row.hidden = !metrics.includes(key);
       const input = metricInputs[key];
       input.disabled = row.hidden;
-      input.required = !row.hidden && type === 'people_served' && ['people', 'schoolRegistrations'].includes(key);
+      input.required = false;
     }
     const options = contentChoices();
     $('#consent').hidden = options.length === 0;
@@ -524,12 +538,14 @@ async function initializeForm() {
     const data = { ...record, workId: controls.workId.value };
     for (const [key, input] of Object.entries(textInputs)) data[key] = input.disabled ? '' : input.value;
     for (const [key, input] of Object.entries(metricInputs)) data[key] = input.disabled || input.value === '' ? null : Number(input.value);
+    delete data.schoolRegistrations;
     if (configured) {
       data.projectType = controls.projectType.value;
       data.metrics = Object.fromEntries([...configuredInputs.querySelectorAll('input')]
         .filter(input => !input.disabled && input.value !== '')
         .map(input => [input.dataset.metricId, Number(input.value)]));
     }
+    delete data.entryType;
     data.noPeople = contentChoices().length > 0 && controls.noPeople.checked;
     data.consentVersion = 2;
     data.consents = Array.from($('#people').children, row => {
@@ -676,10 +692,6 @@ async function initializeForm() {
       return;
     }
     const item = snapshot();
-    if (item.payload.entryType === 'business_metrics' && [item.payload.employees, item.payload.hours, item.payload.revenue].every(value => value === null) && !Object.keys(item.payload.metrics || {}).length) {
-      message.textContent = 'Enter at least one business metric.';
-      return;
-    }
     if (!item.payload.noPeople && (contentChoices().some(([id]) => !item.payload.consents.some(consent => consent.content === id)) ||
       item.payload.consents.some(consent => consent.minor && consent.content !== 'story' && !consent.guardian))) {
       message.textContent = 'Record consent for every photo or story, including guardian consent for a child’s photo.';
