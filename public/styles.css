@@ -4527,3 +4527,56 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 @media (max-width: 760px) {
   .facts-grid--impact-snapshot { grid-template-columns: 1fr; }
 }
+
+/* Keep university opportunities broad and card-shaped while preserving the carousel. */
+#university_projects_section .university-project-panel {
+    max-width: none;
+    width: 100%;
+}
+#university_projects_section .university-opportunity-list { width: 100%; }
+#university_projects_section .university-opportunity-slide {
+    flex: 0 0 calc((100% - 32px) / 3);
+}
+#university_projects_section .university-opportunity-card {
+    box-sizing: border-box;
+    min-height: clamp(400px, 28vw, 610px);
+    max-width: none;
+    padding: clamp(24px, 2vw, 38px);
+}
+#university_projects_section .university-opportunity-card .content-tag {
+    color: var(--sr-green);
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    margin: 0 0 24px;
+    text-transform: uppercase;
+}
+#university_projects_section .university-opportunity-card h4 {
+    font-size: clamp(1.35rem, 1.7vw, 2rem);
+    margin: 0 0 18px;
+}
+#university_projects_section .university-opportunity-card > p:not(.content-tag) {
+    font-size: clamp(1.05rem, 1.25vw, 1.45rem);
+    line-height: 1.75;
+    margin-bottom: 24px;
+}
+#university_projects_section .university-opportunity-card__button {
+    align-self: flex-start;
+    background: #eee;
+    border-radius: 999px;
+    color: #111;
+    margin-top: auto;
+    min-height: 64px;
+    padding: 16px 32px;
+}
+@media (min-width: 1400px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: calc((100% - 32px) / 3); }
+}
+@media (max-width: 900px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: calc((100% - 16px) / 2); }
+    #university_projects_section .university-opportunity-card { min-height: 420px; }
+}
+@media (max-width: 620px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: 100%; }
+    #university_projects_section .university-opportunity-card { min-height: 360px; }
+}
