@@ -92,7 +92,7 @@
           <ul id="existing-photos" class="field-photo-list">
             <% photos.forEach((photo, index) => { %>
               <li class="field-photo-card">
-                <img src="/admin/field-reports/<%= report.id %>/photos/<%= photo.id %>" alt="Attached field report photo <%= index + 1 %>">
+                <img src="/admin/field-reports/<%= report.id %>/photos/<%= photo.id %>" alt="<%= photo.alt_text || 'user submitted image' %>">
                 <label><input type="checkbox" class="keep-photo" value="<%= photo.id %>" checked> Keep photo <%= index + 1 %></label>
               </li>
             <% }); %>

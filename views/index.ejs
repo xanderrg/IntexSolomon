@@ -25,6 +25,7 @@
         typeof content !== 'undefined' && content && typeof content[key] === 'string'
             ? content[key]
             : fallback; %>
+    <% const cmsAlt = (key, fallback = '') => cms(`${key}__alt_text`, '').trim() || fallback; %>
 
     <!-- Dynamic-content convention: dynamic-data plus data-dynamic-field marks static fallback content for future database/admin editing. -->
     <main id="main-content" class="home-about-main" tabindex="-1">
@@ -32,7 +33,7 @@
         <section id="mission_section" aria-labelledby="mission_main_heading">
             <% const heroPhoto = cms('home.hero_image'); %>
             <% if (heroPhoto) { %>
-                <img class="mission-hero__photo" src="<%= heroPhoto %>" alt="" fetchpriority="high" onerror="this.remove();">
+                <img class="mission-hero__photo" src="<%= heroPhoto %>" alt="<%= cmsAlt('home.hero_image') %>" fetchpriority="high" onerror="this.remove();">
             <% } %>
            <h1
     id="mission_main_heading"
@@ -72,7 +73,7 @@ Corey held leadership roles at Nu Skin Enterprises and doTERRA International, in
                         <% } %>
                     </div>
                 </div>
-                <img class="home-founders-image" data-cms-field="home.story_image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="" loading="lazy">
+                <img class="home-founders-image" data-cms-field="home.story_image" src="<%= cms('home.story_image', 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?w=1000&q=85') %>" alt="<%= cmsAlt('home.story_image', 'Solomon Islands community') %>" loading="lazy">
             </section>
         </div>
 
@@ -84,21 +85,21 @@ Corey held leadership roles at Nu Skin Enterprises and doTERRA International, in
 
             <div class="pillar-grid">
                 <article id="education_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" data-cms-field="home.education_image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="Students learning in a classroom" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.education_image" src="<%= cms('home.education_image', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=900&q=85') %>" alt="<%= cmsAlt('home.education_image', 'Students learning in a classroom') %>" loading="lazy">
                     <h3 id="education_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.education.name"><%= cms('pillars.education.name', 'Education') %></h3>
                     <p id="education_pillar_description" class="dynamic-data" data-dynamic-field="pillars.education.description"><%= cms('pillars.education.description', 'SR&C helps families cover school fees, uniforms, books, and supplies. Its education support spans nursery through Form 7 and includes mentoring for students.') %></p>
                     <a id="education_pillar_link" href="/our_impact#pillar-education">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="basic_needs_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" data-cms-field="home.basic_needs_image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="Fresh water flowing through nature" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.basic_needs_image" src="<%= cms('home.basic_needs_image', 'https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85') %>" alt="<%= cmsAlt('home.basic_needs_image', 'Fresh water flowing through nature') %>" loading="lazy">
                     <h3 id="basic_needs_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.basic_needs.name"><%= cms('pillars.basic_needs.name', 'Basic human needs') %></h3>
                     <p id="basic_needs_pillar_description" class="dynamic-data" data-dynamic-field="pillars.basic_needs.description"><%= cms('pillars.basic_needs.description', 'SR&C builds household water and sanitation stations, repairs homes, and provides food support to widows and single mothers who have no other way to earn a living or receive family help.') %></p>
                     <a id="basic_needs_pillar_link" href="/our_impact#pillar-basic-human-needs">Explore related work <span aria-hidden="true">→</span></a>
                 </article>
 
                 <article id="job_creation_pillar_card" class="pillar-card">
-                    <img class="pillar-card__image" data-cms-field="home.job_creation_image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="Workers building a local project" loading="lazy">
+                    <img class="pillar-card__image" data-cms-field="home.job_creation_image" src="<%= cms('home.job_creation_image', 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85') %>" alt="<%= cmsAlt('home.job_creation_image', 'Workers building a local project') %>" loading="lazy">
                     <h3 id="job_creation_pillar_heading" class="dynamic-data" data-dynamic-field="pillars.job_creation.name"><%= cms('pillars.job_creation.name', 'Job creation') %></h3>
                     <p id="job_creation_pillar_description" class="dynamic-data" data-dynamic-field="pillars.job_creation.description"><%= cms('pillars.job_creation.description', 'SR&C’s job-first model gives community members work experience in SR&C-owned businesses before they try running a business of their own.') %></p>
                     <a id="job_creation_pillar_link" href="/our_impact#pillar-job-creation">Explore related work <span aria-hidden="true">→</span></a>

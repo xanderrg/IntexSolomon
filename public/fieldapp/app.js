@@ -575,7 +575,7 @@ async function initializeForm() {
     let previewUrl;
     if (blob instanceof Blob) {
       const preview = document.createElement('img');
-      preview.alt = '';
+      preview.alt = 'user submitted image';
       preview.width = preview.height = 56;
       previewUrl = URL.createObjectURL(blob);
       preview.src = previewUrl;

@@ -32,6 +32,7 @@
         typeof content !== 'undefined' && content && typeof content[key] === 'string'
             ? content[key]
             : fallback; %>
+    <% const cmsAlt = (key, fallback = '') => cms(`${key}__alt_text`, '').trim() || fallback; %>
     <% const snapshotData = typeof impactSnapshot !== 'undefined' ? impactSnapshot : null; %>
     <% const snapshotYear = typeof impactCalendarYear !== 'undefined' && Number.isInteger(impactCalendarYear)
         ? impactCalendarYear
@@ -46,7 +47,7 @@
         <% const hasHeroPhoto = heroPhoto.length > 0; %>
         <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading"<% if (hasHeroPhoto || (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame)) { %> class="impact-hero--with-photo"<% } %>>
             <% if (hasHeroPhoto) { %>
-                <img class="impact-hero__photo" data-cms-field="impact.hero_image" src="<%= heroPhoto %>" alt="" fetchpriority="high">
+                <img class="impact-hero__photo" data-cms-field="impact.hero_image" src="<%= heroPhoto %>" alt="<%= cmsAlt('impact.hero_image') %>" fetchpriority="high">
             <% } else if (typeof isCmsEditorFrame !== 'undefined' && isCmsEditorFrame) { %>
                 <div class="impact-hero__photo cms-image-placeholder" data-cms-image-field="impact.hero_image">Choose a hero photo</div>
             <% } %>
@@ -188,7 +189,7 @@
                             <div class="project-grid">
                                 <% pillar.cards.forEach((card) => { %>
                                     <article class="project-card">
-                                        <img data-cms-field="impact.projects.<%= card.key %>.image" src="<%= cms(`impact.projects.${card.key}.image`, card.photo) %>" alt="" loading="lazy" decoding="async">
+                                        <img data-cms-field="impact.projects.<%= card.key %>.image" src="<%= cms(`impact.projects.${card.key}.image`, card.photo) %>" alt="<%= cmsAlt(`impact.projects.${card.key}.image`) %>" loading="lazy" decoding="async">
                                         <h4 data-cms-field="impact.projects.<%= card.key %>.name"><%= cms(`impact.projects.${card.key}.name`, card.name) %></h4>
                                         <p data-cms-field="impact.projects.<%= card.key %>.summary"><%= cms(`impact.projects.${card.key}.summary`, card.summary) %></p>
                                     </article>

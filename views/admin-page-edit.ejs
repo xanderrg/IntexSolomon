@@ -155,7 +155,7 @@
                 <img
                     id="preview-<%= field.content_id %>"
                     src="<%= field.previewUrl || field.content_value || '' %>"
-                    alt="Current page image"
+                    alt="<%= field.altText || field.label || 'Current page image' %>"
                     loading="lazy"
                     class="cms-image-preview"
                     <% if (!field.previewUrl && !field.content_value) { %>hidden<% } %>
@@ -299,6 +299,7 @@
                     class="cms-photo-option"
                     data-photo-id="<%= photo.photoId %>"
                     data-photo-url="<%= photo.previewUrl || '' %>"
+                    data-photo-alt="<%= photo.altText || photo.fileName %>"
                     data-photo-folder="<%= photo.folderPath || '' %>"
                     <% if (photo.selectable === false) { %>disabled<% } %>
                 >
@@ -306,7 +307,7 @@
                     <% if (photo.previewUrl) { %>
                         <img
                             src="<%= photo.previewUrl %>"
-                            alt="<%= photo.fileName %>"
+                            alt="<%= photo.altText || photo.fileName %>"
                             loading="lazy"
                         >
                     <% } else { %>
