@@ -2163,6 +2163,51 @@ button:disabled { opacity: .55; cursor: default; }
     cursor: not-allowed;
 }
 
+.public-visitors {
+    margin-top: 32px;
+    padding: 22px;
+    border: 1px solid #d8e0da;
+    border-radius: 12px;
+    background: #fff;
+}
+.admin-workspace--dashboard .admin-workspace__main > .public-visitors {
+    margin: 32px 0 0;
+    padding: 22px;
+}
+.public-visitors__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.public-visitors__heading h2 { margin: 0; color: #193e32; font-size: 1.25rem; }
+.public-visitors__heading p { margin: 6px 0 0; color: #53665c; }
+.public-visitors__filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.public-visitors__filter label { color: #24483b; font-weight: 700; }
+.public-visitors__filter select,
+.public-visitors__filter button {
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1px solid #9caaa0;
+    border-radius: 6px;
+    background: #fff;
+    color: #183e31;
+    font: inherit;
+}
+.public-visitors__filter button { border-color: #567363; font-weight: 700; cursor: pointer; }
+.public-visitors__value {
+    display: grid;
+    min-height: 174px;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    text-align: center;
+}
+.public-visitors__value strong { color: #193e32; font-size: clamp(2.6rem, 6vw, 4rem); line-height: 1; }
+.public-visitors__value span,
+.public-visitors__empty { color: #53665c; font-size: .95rem; }
+.public-visitors__empty { margin: 8px 0 0; padding: 20px 4px 4px; }
 /* Project catalog expansion uses the same type and color system as admin pages. */
 .project-catalog-toggle {
   display: inline-flex;
