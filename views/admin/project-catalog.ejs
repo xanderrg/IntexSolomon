@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="/styles.css">
   <title>Projects and Businesses | Solomon Rise &amp; Care</title>
 </head>
-<body class="admin-site">
+<body class="admin-site admin-workspace-page project-catalog-page">
   <%- include('../partials/header.ejs') %>
   <div class="admin-workspace">
     <%- include('side-nav.ejs') %>
@@ -16,19 +16,26 @@
       </header>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
-      <% if (canManage) { %>
-        <div class="project-catalog-actions">
-          <a class="admin-button" href="/admin/project-catalog/new-type">Create project/business type</a>
-          <a class="admin-button" href="/admin/project-catalog/new-project">Create project</a>
-          <a class="admin-button" href="/admin/project-catalog/new-business">Create business</a>
+      <div class="project-catalog-control-panel">
+        <% if (canManage) { %>
+          <div class="project-catalog-actions" aria-label="Create catalog records">
+            <a class="admin-button" href="/admin/project-catalog/new-type">Create project/business type</a>
+            <a class="admin-button" href="/admin/project-catalog/new-project">Create project</a>
+            <a class="admin-button" href="/admin/project-catalog/new-business">Create business</a>
+          </div>
+        <% } %>
+        <div class="project-catalog-pillar-panel">
+          <span class="project-catalog-pillar-label">Browse by pillar</span>
+          <nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
+            <% pillarOrder.forEach(pillar => { %>
+              <a href="/admin/project-catalog?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a>
+            <% }); %>
+          </nav>
         </div>
-      <% } %>
-      <nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
-        <% pillarOrder.forEach(pillar => { %>
-          <a href="/admin/project-catalog?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a>
-        <% }); %>
-      </nav>
-      <div class="admin-table-wrap">
+      </div>
+      <section class="project-catalog-table-panel" aria-labelledby="project-catalog-table-title">
+        <header class="project-catalog-table-heading"><h2 id="project-catalog-table-title">Project types</h2></header>
+        <div class="admin-table-wrap project-catalog-table-wrap">
         <table class="admin-table admin-workspace-table project-catalog-table">
           <thead><tr><th>Project type</th><th>Created</th><th>Instances</th><th>Configured metrics &amp; approved totals</th></tr></thead>
           <tbody>
@@ -95,11 +102,10 @@
             <% }); %>
           </tbody>
         </table>
-      </div>
-      <p class="admin-workspace__note">People served and hours contributed sum approved report values. Employee count uses each business’s latest nonblank approved report. Monthly revenue shows the latest reported month and an average across months with reported values.</p>
+        </div>
+      </section>
     </main>
   </div>
-  <%- include('../partials/footer.ejs') %>
   <script src="/project-catalog.js" defer></script>
 </body>
 </html>
