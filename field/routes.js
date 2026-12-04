@@ -41,11 +41,12 @@ function validate(value) {
     const hasName = name => typeof name === 'string' && name.trim() && name.length <= 150;
     if (!consent || !content.has(consent.content)) return false;
     const splitNames = consent?.subject_first !== undefined || consent?.subject_last !== undefined;
-    if (value.consentVersion === 2) {
+    if (value.consentVersion === 2 || value.consentVersion === 3) {
       const giver = consent.minor
         ? [consent.guardian_first, consent.guardian_last]
         : [consent.subject_first, consent.subject_last];
       if (!giver.every(hasName) || giver.map(name => name.trim()).join(' ') !== consent.grantedBy ||
+          (value.consentVersion === 3 && consent.minor && !consent.guardian) ||
           (!consent.minor && (consent.guardian || consent.guardian_first !== undefined ||
             consent.guardian_last !== undefined))) return false;
     } else if (!hasName(consent.grantedBy)) return false;

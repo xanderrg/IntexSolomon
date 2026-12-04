@@ -25,6 +25,7 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
         .first('s3_file_key');
 
     const key = photo?.s3_file_key;
+    if (key?.startsWith('field-photos/') || key?.includes('/field-photos/')) return null;
     if (allowSvg && key && /\.svg$/i.test(key)) {
         return signPhotoUrl(bucket, key, 'image/svg+xml');
     }
@@ -49,6 +50,8 @@ async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
 
     const photos = await db('photo_library')
         .select('photo_id', 's3_file_key')
+        .whereNot('s3_file_key', 'like', 'field-photos/%')
+        .whereNot('s3_file_key', 'like', '%/field-photos/%')
         .orderBy('s3_file_key')
         .limit(200);
 
