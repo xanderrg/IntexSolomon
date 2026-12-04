@@ -1,5 +1,9 @@
 const { getPhotoUrl } = require('./photo-gallery');
 const { impactPageFields } = require('./impact-page-fields');
+const {
+    getInvolvedTextFields,
+    getInvolvedImageFieldKeys
+} = require('./get-involved-page-fields');
 
 const approvedReportMetrics = [
     'school_registrations',
@@ -123,7 +127,7 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
-async function getPageContent(db, pageName, revisionId = null) {
+async function getPageContent(db, pageName, revisionId = null, options = {}) {
     const rows = await db('pages as p')
         .join(
             'page_revision as pr',
@@ -154,7 +158,9 @@ async function getPageContent(db, pageName, revisionId = null) {
             let resolvedPhotoUrl = null;
             if (row.photo_id) {
                 try {
-                    resolvedPhotoUrl = await getPhotoUrl(db, row.photo_id);
+                    resolvedPhotoUrl = await getPhotoUrl(db, row.photo_id, {
+                        bucket: options.photoBucket
+                    });
                 } catch (error) {
                     console.error(`Unable to resolve CMS image ${row.field_key}:`, error.message);
                 }
@@ -226,4 +232,28 @@ async function getImpactPageContent(db, options = {}) {
     return content;
 }
 
-module.exports = { getHomeContent, getImpactContent, getImpactPageContent, getPageContent };
+async function getGetInvolvedPageContent(db, options = {}) {
+    const content = await getPageContent(
+        db,
+        'get_involved',
+        options.revisionId || null,
+        { photoBucket: options.photoBucket }
+    );
+    for (const field of getInvolvedTextFields) {
+        if (content[field.field_key] === undefined) {
+            content[field.field_key] = field.content_value;
+        }
+    }
+    for (const fieldKey of getInvolvedImageFieldKeys) {
+        if (content[fieldKey] === undefined) content[fieldKey] = '';
+    }
+    return content;
+}
+
+module.exports = {
+    getHomeContent,
+    getImpactContent,
+    getImpactPageContent,
+    getGetInvolvedPageContent,
+    getPageContent
+};
