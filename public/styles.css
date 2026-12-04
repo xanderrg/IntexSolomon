@@ -4467,3 +4467,4 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 }
 .field-report-table thead th,
 .stories-photos-table thead th { background: #f2f7f4; color: var(--sr-ink, #123c42); }
+.employee-table .employee-field-access-state + .employee-action-form .employee-action-button { border-radius: 6px; }
