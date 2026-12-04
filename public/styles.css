@@ -86,7 +86,7 @@ main p { color: var(--sr-muted); }
 .map-canvas { background: #e8f1eb; border: 1px solid var(--sr-line); border-radius: var(--sr-radius); display: none; height: 400px; max-width: 100%; overflow: hidden; z-index: 0; }
 .map-country-name { color: var(--sr-ink); font-size: 1.15rem; font-weight: 750; margin-bottom: 12px; }
 .leaflet-container { font: inherit; }
-.impact-map-legend { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
+.impact-map-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
 .impact-map-legend li { display:flex; align-items:center; gap:.45rem; font-size:.9rem; }
 .impact-map-pin-wrap { background:transparent; border:0; }
 .impact-map-pin, .impact-map-legend__swatch { display:inline-block; width:16px; height:16px; border:2px solid #173b34; border-radius:50%; box-shadow:0 1px 5px #17251f88; }
