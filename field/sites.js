@@ -13,28 +13,29 @@ const siteDetails = `
   JOIN public.employees e ON e.cognito_sub = $1
   LEFT JOIN public.projects p ON p.project_id = w.project_id
   LEFT JOIN public.businesses b ON b.business_id = w.business_id
-  LEFT JOIN public.project_type t ON t.project_type_id = p.project_type_id
-    OR (b.business_id IS NOT NULL AND t.project_type_name = 'Business')
+  LEFT JOIN public.project_type t ON t.project_type_id = COALESCE(p.project_type_id, b.project_type_id)
   WHERE w.active
 `;
 
 async function getTypes(db) {
   const { rows } = await query(db, `
-    SELECT t.project_type_id::text AS id, t.project_type_name AS name,
+    SELECT t.project_type_id::text AS id, t.project_type_name AS name, pi.pillar_name AS pillar,
       COALESCE(jsonb_agg(jsonb_build_object('id', m.metric_id::text, 'name', m.metric_type_name,
-        'type', m.metric_value_type) ORDER BY m.metric_type_name)
+        'type', m.metric_value_type, 'description', pm.metric_description,
+        'legacyOnly', lower(trim(m.metric_type_name)) IN ('school registrations', 'jobs created')) ORDER BY m.metric_type_name)
         FILTER (WHERE m.metric_id IS NOT NULL), '[]'::jsonb) AS metrics
     FROM public.project_type t
+    LEFT JOIN public.pillars pi ON pi.pillar_id = t.pillar_id
     LEFT JOIN public.project_metrics pm USING (project_type_id)
     LEFT JOIN public.metric_type m USING (metric_id)
-    GROUP BY t.project_type_id ORDER BY t.project_type_id
+    GROUP BY t.project_type_id, pi.pillar_name ORDER BY t.project_type_id
   `);
   return rows;
 }
 
 async function registerSites(db) {
   // Give each shared site a stable field-app ID without changing existing assignments.
-  await db.raw(`
+  await query(db, `
     INSERT INTO field_app.work (kind, name, pillar, project_id)
     SELECT 'project', COALESCE(p.project_name, 'Project ' || p.project_id),
       CASE lower(pi.pillar_name) WHEN 'education' THEN 'Education'
@@ -43,11 +44,21 @@ async function registerSites(db) {
     WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.project_id = p.project_id)
     ON CONFLICT (project_id) DO NOTHING
   `);
-  await db.raw(`
+  await query(db, `
     INSERT INTO field_app.work (kind, name, pillar, business_id)
     SELECT 'business', COALESCE(b.business_name, 'Business ' || b.business_id), 'Job Creation', b.business_id
     FROM public.businesses b WHERE NOT EXISTS (SELECT 1 FROM field_app.work w WHERE w.business_id = b.business_id)
     ON CONFLICT (business_id) DO NOTHING
+  `);
+  await db.raw(`
+    UPDATE field_app.work w SET pillar = pi.pillar_name
+    FROM public.projects p JOIN public.pillars pi ON pi.pillar_id = p.pillar_id
+    WHERE w.project_id = p.project_id AND w.pillar IS DISTINCT FROM pi.pillar_name
+  `);
+  await db.raw(`
+    UPDATE field_app.work w SET pillar = pi.pillar_name
+    FROM public.businesses b JOIN public.pillars pi ON pi.pillar_id = b.pillar_id
+    WHERE w.business_id = b.business_id AND w.pillar IS DISTINCT FROM pi.pillar_name
   `);
 }
 
@@ -68,7 +79,7 @@ async function getSetup(db, staff, sessionUntil) {
     readyUntil: Date.now() + 45 * 86400_000 };
 }
 
-async function createBusiness(db, staff, { id, name, lat, lon }) {
+async function createBusiness(db, staff, { id, name, projectType, lat, lon }) {
   return monitoredTransaction(db, async trx => {
     // Existing business IDs are entered manually. Serialize allocation with other inserts.
     await trx.raw('LOCK TABLE public.businesses IN SHARE ROW EXCLUSIVE MODE');
@@ -79,13 +90,14 @@ async function createBusiness(db, staff, { id, name, lat, lon }) {
         [staff.subject, existing.business_id]);
       return rows[0] || null;
     }
-    // Businesses created in the field use the same required pillar as the admin catalog.
-    const pillar = await trx.withSchema('public').table('pillars')
-      .whereRaw('lower(trim(pillar_name)) = ?', ['job creation']).first('pillar_id');
-    if (!pillar) throw Object.assign(new Error('Job Creation pillar missing'), { code: 'field_business_pillar_missing' });
+    const type = await trx.withSchema('public').table('project_type as t')
+      .join('pillars as p', 'p.pillar_id', 't.pillar_id')
+      .where('t.project_type_id', projectType).whereRaw("lower(trim(p.pillar_name)) = 'job creation'")
+      .first('t.project_type_id', 'p.pillar_id');
+    if (!type) throw Object.assign(new Error('Choose a Job Creation business type.'), { code: 'field_business_type_invalid' });
 
     const values = {
-      business_name: name, pillar_id: pillar.pillar_id, is_published: false,
+      business_name: name, project_type_id: type.project_type_id, pillar_id: type.pillar_id, is_published: false,
       gps_location: trx.raw('point(?, ?)', [lon, lat]), field_creation_id: id,
     };
     const { rows } = await trx.raw(`
@@ -108,8 +120,10 @@ async function createBusiness(db, staff, { id, name, lat, lon }) {
 async function createProject(db, staff, { id, name, description, projectType, lat, lon }) {
   return monitoredTransaction(db, async trx => {
     const types = () => trx.withSchema('public').table('project_type');
-    const type = await types().where('project_type_id', projectType).first('project_type_name');
-    if (!type || type.project_type_name === 'Business') return null;
+    const type = await types().where('project_type_id', projectType).first('project_type_name', 'pillar_id');
+    const sharedPillar = type?.pillar_id ? await trx.withSchema('public').table('pillars')
+      .where('pillar_id', type.pillar_id).first('pillar_name') : null;
+    if (!type || !sharedPillar || sharedPillar.pillar_name.toLowerCase() === 'job creation') return null;
     await trx.raw('LOCK TABLE public.projects IN SHARE ROW EXCLUSIVE MODE');
     const projects = () => trx.withSchema('public').table('projects');
     const existing = await projects().where('field_creation_id', id).first('project_id');
@@ -118,11 +132,9 @@ async function createProject(db, staff, { id, name, description, projectType, la
       return rows[0] || null;
     }
 
-    const pillar = type.project_type_name === 'School Fee Support' ? 'Education' : 'Basic Human Needs';
-    const sharedPillar = await trx.withSchema('public').table('pillars')
-      .whereRaw('lower(pillar_name) = lower(?)', [pillar]).first('pillar_id');
+    const pillar = sharedPillar.pillar_name;
     const values = {
-      project_name: name, project_type_id: projectType, pillar_id: sharedPillar?.pillar_id ?? null,
+      project_name: name, project_type_id: projectType, pillar_id: type.pillar_id,
       project_description: description || null, is_published: false, field_creation_id: id,
       gps_location: trx.raw('point(?, ?)', [lon, lat]),
     };
@@ -209,10 +221,10 @@ async function saveVisit(trx, site, payload, status) {
   if (status !== 'approved' && existing?.review_status === 'approved') return;
   const values = {
     field_record_id: payload.id, project_id: site.project_id, business_id: site.business_id,
-    project_type_id: site.project_type_id, recorded_by: site.employee_id,
+    recorded_by: site.employee_id,
     hours_contributed: payload.hours, entry_date: payload.date, field_note: payload.note,
     gps_location: trx.raw('point(?, ?)', [payload.lon, payload.lat]),
-    entry_type: payload.entryType, review_status: status,
+    review_status: status,
   };
   const definitions = (await getTypes(trx)).find(type => type.id === site.project_type_id)?.metrics || [];
   const metrics = payload.metrics || Object.fromEntries(definitions.flatMap(metric => {

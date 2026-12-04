@@ -58,24 +58,13 @@
         <p><label>Project or business
           <select name="workId" required><option value="">Choose one</option></select>
         </label></p>
-        <p><label>Entry type
-          <select name="entryType" required>
-            <option value="">Choose an entry type</option>
-            <option value="visit">Visit</option>
-            <option value="people_served">People served</option>
-            <option value="business_metrics">Business metrics</option>
-            <option value="story">Story</option>
-          </select>
-        </label></p>
+        <p class="field-help">Report details for this project or business. Fill in the metrics that apply; employee count and monthly revenue can be left blank.</p>
         <p id="gps-status" role="status"></p>
       </fieldset>
       <fieldset id="metrics" hidden>
         <legend>Metrics</legend>
         <div id="configured-metrics"></div>
         <p data-metric="people"><label>People served <input name="people_served" type="number" min="0" step="1"></label></p>
-        <p data-metric="schoolRegistrations"><label>How many students did you register for school during this session?
-          <input name="school_registrations" type="number" min="0" step="1">
-        </label></p>
         <p data-metric="employees"><label>How many people does this business currently employ? <input name="employee_count" type="number" min="0" step="1"></label></p>
         <p data-metric="hours"><label>Hours contributed <input name="hours_contributed" type="number" min="0" step="any"></label></p>
         <p data-metric="revenue"><label>Revenue for the last full month (SBD) <input name="monthly_revenue" type="number" min="0" step="0.01"></label></p>
@@ -83,7 +72,7 @@
       <fieldset>
         <legend>Notes, photos, and consent</legend>
         <p><label>Note (optional) <textarea name="field_note" maxlength="5000"></textarea></label></p>
-        <p id="story-field" hidden><label>Story <textarea name="story_text" maxlength="10000"></textarea></label></p>
+        <p id="story-field"><label>Story (optional) <textarea name="story_text" maxlength="10000"></textarea></label></p>
         <p><label>Photos (optional, up to 8) <input id="photos" type="file" accept="image/*" multiple></label></p>
         <ul id="photo-list"></ul>
         <div id="consent" hidden>

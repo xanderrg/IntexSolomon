@@ -18,7 +18,6 @@ function buildFieldRows(report, { employeeId, target, uploadedPhotos }) {
     gps_location: '(' + report.lon + ',' + report.lat + ')',
     field_note: report.note || null,
     school_registrations: report.schoolRegistrations ?? null,
-    entry_type: report.entryType,
     employee_count: report.employees ?? null,
     monthly_revenue: report.revenue ?? null,
     recorded_by: employeeId,

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin-workspace.css">
+  <title>Tables | Admin</title>
+</head>
+<body>
+  <%- include('../partials/header.ejs') %>
+  <main class="admin-workspace-main">
+    <%- include('side-nav.ejs') %>
+    <section class="admin-workspace-content">
+      <h1>Tables</h1>
+      <p>This is a map of the database tables and the admin or public page that owns each one. These records remain in the database; the older dashboard only displayed a selected set of editable catalogs, while the newer workspace moved workflows into dedicated pages.</p>
+      <div class="admin-table-wrap" role="region" aria-label="Database table destinations" tabindex="0">
+        <table class="admin-table">
+          <thead><tr><th scope="col">Database table(s)</th><th scope="col">Destination</th><th scope="col">Purpose</th></tr></thead>
+          <tbody><% tables.forEach(table => { %><tr><td><code><%= table.name %></code></td><td><%= table.destination %></td><td><%= table.purpose %></td></tr><% }) %></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <%- include('../partials/footer.ejs') %>
+</body>
+</html>

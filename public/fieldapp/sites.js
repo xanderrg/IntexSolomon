@@ -102,8 +102,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   const name = $('#site-name');
   const description = $('#site-description');
   const editorStatus = $('#site-editor-status');
-  const creatingBusiness = () => type.value === businessType?.id;
   const businessType = profile.types.find(item => item.name === 'Business');
+  const typeDetails = () => profile.types.find(item => item.id === type.value);
+  const creatingBusiness = () => typeDetails()?.pillar?.toLowerCase() === 'job creation' || type.value === businessType?.id;
   let map, pins, L, locationDot, placement, pinIcon;
   let requestId;
   let position = record.lat == null ? null : [record.lat, record.lon];
@@ -145,10 +146,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     }
   }
   const fitMapToWorkArea = () => {
-    if (editableLocation && position &&
-        (position[0] < bounds[0][0] || position[0] > bounds[1][0] ||
-          position[1] < bounds[0][1] || position[1] > bounds[1][1])) {
-      map.setView(position, 12);
+    if (editableLocation && position) {
+      // The report's saved GPS fix is the source of truth; never recenter on the admin's device location.
+      map.setView(position, 15);
     } else {
       fitCountry();
     }
@@ -271,10 +271,27 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       map.on('zoomend', updateLabels);
       pins = L.layerGroup().addTo(map);
       map.on('click', event => {
+        const inSolomonIslands = event.latlng.lat >= bounds[0][0] && event.latlng.lat <= bounds[1][0] &&
+          event.latlng.lng >= bounds[0][1] && event.latlng.lng <= bounds[1][1];
         if (editableLocation && !saving) {
           position = [event.latlng.lat, event.latlng.lng];
           showPlacement(position);
-        } else if (editor && !editor.hidden && !saving) showPlacement([event.latlng.lat, event.latlng.lng]);
+        } else if (editor && !editor.hidden && !saving) {
+          if (!inSolomonIslands) { notice.textContent = 'Choose a location in Solomon Islands.'; return; }
+          showPlacement([event.latlng.lat, event.latlng.lng]);
+        }
+        else if (!saving) {
+          if (!inSolomonIslands) { $('#gps-status').textContent = 'Choose a report location in Solomon Islands.'; return; }
+          record.lat = event.latlng.lat;
+          record.lon = ((event.latlng.lng + 180) % 360 + 360) % 360 - 180;
+          position = [record.lat, record.lon];
+          $('#gps-status').textContent = 'Location set on the map.';
+          if (!locationDot) locationDot = L.circleMarker([record.lat, record.lon], {
+            radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
+          }).addTo(map).bindTooltip('Report location');
+          else locationDot.setLatLng([record.lat, record.lon]);
+          if (params.has('draft')) saveDraft();
+        }
       });
       if ((editableLocation || (editor && !editor.hidden)) && lat.value && lon.value) {
         position = [Number(lat.value), Number(lon.value)];

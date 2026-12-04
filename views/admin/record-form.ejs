@@ -46,7 +46,7 @@
                     <% if (fieldError) { %><p class="admin-field-error" id="<%= field.name %>-error"><%= fieldError %></p><% } %>
                 <% }); %>
                 <div class="admin-form-actions">
-                    <a class="button button--secondary" href="/admin#<%= resourceId %>-table">Cancel</a>
+                    <a class="button button--secondary" href="<%= cancelUrl || '/admin/tables#' + resourceId + '-table' %>">Cancel</a>
                     <button class="button button--primary" type="submit"><%= submitLabel %></button>
                 </div>
             </form>

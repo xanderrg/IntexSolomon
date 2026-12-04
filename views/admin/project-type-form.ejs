@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>New Project Type | Solomon Rise &amp; Care</title></head>
+<body class="admin-site">
+  <%- include('../partials/header.ejs') %>
+  <div class="admin-workspace"><%- include('side-nav.ejs') %>
+    <main class="admin-workspace__main project-form-main" id="main-content">
+      <a href="/admin/project-catalog">← Projects &amp; businesses</a>
+      <header class="admin-workspace__heading"><p class="section-eyebrow">Catalog category</p><h1>New project type</h1><p>Set up a reusable category and choose which metrics its field reports should collect.</p></header>
+      <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
+      <form class="project-admin-form" method="post" action="/admin/project-catalog/new-type">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <fieldset><legend>Type details</legend>
+          <label>Project type name<input name="project_type_name" maxlength="100" required value="<%= values.project_type_name || '' %>"></label>
+          <label>Pillar<select name="pillar_id" required><option value="">Choose a pillar</option><% pillars.forEach(pillar => { %><option value="<%= pillar.value %>" <%= String(values.pillar_id || '') === String(pillar.value) ? 'selected' : '' %>><%= pillar.label %></option><% }); %></select></label>
+          <label>Date created<input type="date" name="date_created" required value="<%= values.date_created || '' %>"></label>
+          <label>Description (optional)<textarea name="project_type_description" maxlength="2000"><%= values.project_type_description || '' %></textarea></label>
+        </fieldset>
+        <fieldset><legend>Metrics to record</legend><p class="project-form-help">Choose the metrics for this pillar and describe the value field staff should fill in.</p>
+          <div class="metric-choice-list"><% metrics.forEach(metric => { %><div class="metric-choice" data-metric-pillar="<%= metric.allowed_pillar %>" hidden>
+            <label class="metric-choice__check"><input type="checkbox" name="metric_ids" value="<%= metric.value %>" <%= (values.metric_ids || []).includes(String(metric.value)) ? 'checked' : '' %>><strong><%= metric.label %></strong></label>
+            <label class="metric-choice__description">Description shown to field staff<textarea name="metric_description_<%= metric.value %>" rows="2" maxlength="300" required <%= (values.metric_ids || []).includes(String(metric.value)) ? '' : 'disabled' %>><%= values.metric_descriptions?.[metric.value] || metric.default_description %></textarea></label>
+          </div><% }); %></div>
+        </fieldset>
+        <div class="project-form-actions"><button type="submit">Save project type</button><a href="/admin/project-catalog">Cancel</a></div>
+      </form>
+    </main>
+  </div><%- include('../partials/footer.ejs') %>
+  <script>
+    const dateInput = document.querySelector('[name="date_created"]');
+    if (!dateInput.value) { const now = new Date(); dateInput.value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); }
+    const pillar = document.querySelector('[name="pillar_id"]');
+    const pillarNames = Object.fromEntries([...pillar.options].filter(option => option.value).map(option => [option.value, option.textContent.trim()]));
+    const metricRows = [...document.querySelectorAll('[data-metric-pillar]')];
+    function updateMetricChoices() {
+      const name = pillarNames[pillar.value];
+      for (const row of metricRows) {
+        const visible = row.dataset.metricPillar === name;
+        row.hidden = !visible;
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        const description = row.querySelector('textarea');
+        if (!visible) checkbox.checked = false;
+        description.disabled = !visible || !checkbox.checked;
+        checkbox.onchange = () => { description.disabled = !checkbox.checked; };
+      }
+    }
+    pillar.addEventListener('change', updateMetricChoices);
+    updateMetricChoices();
+  </script>
+</body>
+</html>

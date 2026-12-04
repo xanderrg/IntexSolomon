@@ -42,10 +42,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function publishText(fieldKey, element) {
+        const value = element.innerText;
+        (targets.get(fieldKey) || []).forEach(target => {
+            if (target !== element && !target.isContentEditable) target.textContent = value;
+        });
         window.parent.postMessage({
             type: 'cms-field-value',
             fieldKey,
-            value: element.innerText
+            value
         }, window.location.origin);
     }
 
@@ -77,8 +81,9 @@ document.addEventListener('DOMContentLoaded', () => {
             fieldTargets.forEach(target => target.classList.toggle('cms-inline-edit-active', key === fieldKey));
         }
         for (const [target, button] of buttons) {
-            button.classList.toggle('is-visible', targets.get(fieldKey)?.includes(target) || false);
-            if (targets.get(fieldKey)?.includes(target)) positionButton(target, button);
+            const isVisibleTarget = targets.get(fieldKey)?.includes(target) && target.getClientRects().length > 0;
+            button.classList.toggle('is-visible', Boolean(isVisibleTarget));
+            if (isVisibleTarget) positionButton(target, button);
         }
     }
 

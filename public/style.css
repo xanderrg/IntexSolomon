@@ -95,11 +95,12 @@ main p { color: var(--sr-muted); }
 /* Get Involved cards show together on wide screens and become a carousel on smaller ones. */
 .involvement-carousel__toolbar { display: none; }
 .involvement-carousel__track {
+    align-items: stretch;
     display: grid;
     gap: 22px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.involvement-carousel__slide { min-width: 0; }
+.involvement-carousel__slide { display: flex; min-width: 0; }
 
 .involvement-card {
     background: white;
@@ -108,6 +109,7 @@ main p { color: var(--sr-muted); }
     box-shadow: var(--sr-shadow);
     display: flex;
     flex-direction: column;
+    height: 100%;
     margin: 0;
     max-width: none;
     padding: 26px;
@@ -132,16 +134,51 @@ main p { color: var(--sr-muted); }
     text-align: left;
     width: 100%;
 }
-.involvement-card__details {
-    border-top: 1px solid var(--sr-line);
-    display: grid;
-    gap: 16px;
-    margin-top: 18px;
-    padding-top: 16px;
+.involvement-dialog {
+    background: #fff;
+    border: 0;
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgb(16 32 24 / 30%);
+    color: var(--sr-ink);
+    max-block-size: min(88vh, 820px);
+    max-width: min(92vw, 820px);
+    overflow-y: auto;
+    padding: 0;
+    width: 100%;
 }
-.involvement-card__details[hidden] { display: none; }
-.involvement-card__details > p { margin: 0; }
-.involvement-card.is-expanded .involvement-card__toggle { margin-top: 0; }
+.involvement-dialog::backdrop { background: rgb(13 26 20 / 66%); }
+.involvement-dialog__image-wrap { position: relative; }
+.involvement-dialog__image-wrap > img {
+    aspect-ratio: 16 / 9;
+    background: var(--sr-mint);
+    display: block;
+    object-fit: cover;
+    width: 100%;
+}
+.involvement-dialog__close {
+    align-items: center;
+    background: #fff;
+    border: 2px solid var(--sr-ink);
+    border-radius: 50%;
+    color: var(--sr-ink);
+    cursor: pointer;
+    display: inline-flex;
+    font: 700 1.8rem/1 "DM Sans", sans-serif;
+    height: 44px;
+    justify-content: center;
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    width: 44px;
+}
+.involvement-dialog__close:hover { background: var(--sr-mint); }
+.involvement-dialog__body { display: grid; gap: 14px; padding: clamp(22px, 4vw, 36px); }
+.involvement-dialog__body h2, .involvement-dialog__body p { margin: 0; }
+.involvement-dialog__body .involvement-card__summary { font-weight: 700; }
+.involvement-dialog__body .university-project-areas { gap: 12px; grid-template-columns: 1fr; margin: 2px 0; }
+.involvement-dialog__body .university-project-areas article { border-color: var(--sr-green); padding-block: 2px; }
+.involvement-dialog__body .university-project-areas h4 { color: var(--sr-ink); font: 700 1rem/1.3 Manrope, "DM Sans", sans-serif; margin: 0 0 4px; }
+.involvement-dialog__body .university-project-areas p { color: var(--sr-muted); font-size: .92rem; }
 .involvement-card__button { align-self: stretch; gap: 10px; margin-top: auto; width: 100%; }
 
 .university-project-panel {
@@ -169,9 +206,10 @@ main p { color: var(--sr-muted); }
 
 .university-project-areas h3 { font-size: 1.05rem; margin: 0 0 6px; }
 .university-project-areas p { color: #e1eae5; font-size: .94rem; margin: 0; }
-.university-project-link { align-items: center; color: #fff; display: inline-flex; font-weight: 750; gap: 8px; margin-top: 30px; text-underline-offset: 4px; }
-.university-opportunity-list { margin-top: 38px; }
-.university-opportunity-list > h3 { font-size: 1.35rem; margin: 0 0 18px; }
+.university-project-link { align-items: center; color: #fff; display: inline-flex; font-weight: 750; gap: 8px; margin-top: 16px; text-decoration: none; }
+.university-project-link__label { text-decoration: underline; text-underline-offset: 4px; }
+.university-opportunity-list { margin-top: 16px; }
+.university-opportunity-list > h3 { font-size: 1.25rem; margin: 0 0 16px; }
 .university-opportunity-card {
     background: #fff;
     border: 1px solid var(--sr-line);
@@ -179,21 +217,32 @@ main p { color: var(--sr-muted); }
     color: var(--sr-ink);
     display: flex;
     flex-direction: column;
-    padding: 22px;
+    padding: 18px;
 }
 .university-opportunity-card h4 { color: var(--sr-ink); font: 750 1.15rem/1.3 Manrope, "DM Sans", sans-serif; margin: 4px 0 10px; }
 .university-opportunity-card > p:not(.content-tag) { color: var(--sr-muted); font-size: .94rem; margin: 0 0 18px; white-space: pre-line; }
 .university-opportunity-empty { background: rgb(255 255 255 / 9%); border: 1px dashed #b9ddc9; border-radius: 14px; color: #fff !important; margin: 0; padding: 18px; }
-.university-opportunity-controls { align-items: center; display: flex; gap: 12px; justify-content: flex-end; margin: 0 0 10px; }
-.university-opportunity-controls .button { background: #fff; min-width: 48px; padding: 0; }
+.university-opportunity-carousel { position: relative; }
+.university-opportunity-controls { align-items: center; display: flex; inset: 50% 0 auto; justify-content: space-between; pointer-events: none; position: absolute; transform: translateY(-50%); z-index: 2; }
+.university-opportunity-controls[hidden] { display: none; }
+.university-opportunity-controls .button { background: #fff; border-radius: 50%; box-shadow: 0 3px 12px rgb(0 0 0 / 18%); min-height: 44px; min-width: 44px; padding: 0; pointer-events: auto; }
 .university-opportunity-controls .button[aria-disabled="true"] { cursor: default; opacity: .55; box-shadow: none; transform: none; }
-.university-opportunity-status { color: #e1eae5 !important; font-size: .9rem; margin: 0 0 12px; text-align: right; }
-.university-opportunity-help { color: #e1eae5 !important; font-size: .9rem; margin: 12px 0 0; }
-.university-opportunity-track { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.university-opportunity-track { display: flex; gap: 16px; overflow-x: auto; padding: 6px 54px 10px; scroll-snap-type: x mandatory; }
 .university-opportunity-track:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.university-opportunity-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
-.university-opportunity-card { margin-inline: auto; max-width: 860px; min-height: 100%; }
+.university-opportunity-slide { flex: 0 0 calc((100% - 32px) / 3); min-width: 0; scroll-snap-align: start; }
+.university-opportunity-card { height: 100%; margin-inline: auto; max-width: 860px; min-height: 100%; }
 .university-opportunity-card__button { align-self: flex-start; margin-top: auto; }
+@media (min-width: 1400px) {
+    .university-opportunity-slide { flex-basis: calc((100% - 48px) / 4); }
+}
+@media (max-width: 900px) {
+    .university-opportunity-slide { flex-basis: calc((100% - 16px) / 2); }
+}
+@media (max-width: 620px) {
+    .university-opportunity-slide { flex-basis: 100%; }
+    .university-opportunity-track { padding-inline: 46px; }
+    .university-opportunity-controls .button { min-height: 40px; min-width: 40px; }
+}
 .university-proposal-form {
     background: #fff;
     border: 1px solid var(--sr-line);
@@ -216,6 +265,19 @@ main p { color: var(--sr-muted); }
 .university-proposal-status--error { background: #fff1f0; color: #8b1e18 !important; }
 .university-proposal-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .university-proposal-consent { margin: 12px 0 20px; }
+.proposal-success-dialog {
+    border: 0;
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgb(16 32 24 / 28%);
+    color: var(--sr-ink);
+    max-width: min(92vw, 520px);
+    padding: 0;
+    width: 100%;
+}
+.proposal-success-dialog::backdrop { background: rgb(13 26 20 / 66%); }
+.proposal-success-dialog__content { display: grid; gap: 14px; padding: clamp(24px, 5vw, 38px); }
+.proposal-success-dialog__content h2, .proposal-success-dialog__content p { margin: 0; }
+.proposal-success-dialog__content .button { justify-self: start; margin-top: 6px; }
 .required-asterisk { font-size: .78em; font-weight: 700; vertical-align: .08em; }
 
 .inquiry-placeholder {
@@ -503,22 +565,24 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
         display: inline-flex;
         min-height: 48px;
         min-width: 0;
+        text-decoration: none;
     }
 
     .site-logo img {
         display: block;
         height: auto;
         max-width: 100%;
-        width: 120px;
+        width: 72px;
     }
 
     .site-logo__name {
         color: var(--sr-ink);
         font-family: Manrope, "DM Sans", sans-serif;
-        font-size: 1rem;
+        font-size: 1.25rem;
         font-weight: 800;
         letter-spacing: -.035em;
         line-height: 1.15;
+        text-decoration: none;
         white-space: nowrap;
     }
 
@@ -565,11 +629,11 @@ a, button, input, select, textarea { scroll-margin-top: 160px; }
         }
 
         .site-logo img {
-            width: 100px;
+            width: 60px;
         }
 
         .site-logo__name {
-            font-size: .95rem;
+            font-size: 1rem;
         }
     }
 
@@ -790,6 +854,9 @@ main p { line-height: 1.75; }
 #impact_intro_section.impact-hero--with-photo > .impact-hero__photo {
     max-width: none;
 }
+#get_involved_hero_section.impact-hero--with-photo > .impact-hero__photo {
+    max-width: none;
+}
 .impact-hero__photo.cms-image-placeholder {
     align-items: center;
     background-color: var(--sr-green-dark);
@@ -802,6 +869,15 @@ main p { line-height: 1.75; }
     text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
 }
 .impact-hero--with-photo :is(h1, p) { color: var(--sr-paper); }
+
+/* Keep the photo hero edge-to-edge even when its parent layout is constrained. */
+#impact_intro_section.impact-hero--with-photo,
+#get_involved_hero_section.impact-hero--with-photo {
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+    overflow: hidden;
+    width: 100vw;
+}
 
 .page-section-nav {
     background: var(--sr-sea);
@@ -952,6 +1028,9 @@ main p { line-height: 1.75; }
 #ways_to_get_involved_section,
 #university_projects_section,
 #inquiry_form_section { max-width: none; scroll-margin-top: 184px; }
+#ways_to_get_involved_section,
+#university_projects_section,
+#inquiry_form_section { padding-bottom: 68px; padding-top: 68px; }
 #ways_to_get_involved_section > *,
 #university_projects_section > *,
 #inquiry_form_section > * { margin-left: auto; margin-right: auto; max-width: 1180px; }
@@ -975,7 +1054,7 @@ main p { line-height: 1.75; }
     margin-top: auto;
     width: 100%;
 }
-#university_projects_section { background: var(--sr-green-dark); padding-bottom: 96px; padding-top: 96px; }
+#university_projects_section { background: var(--sr-green-dark); padding-bottom: 36px; padding-top: 48px; }
 .university-project-panel {
     background: transparent;
     border-radius: 0;
@@ -983,7 +1062,8 @@ main p { line-height: 1.75; }
     max-width: 1180px;
     padding: 0;
 }
-#inquiry_form_section { background: #eef7f3; padding-bottom: 96px; padding-top: 96px; }
+#inquiry_form_section { background: #eef7f3; padding-bottom: 36px; padding-top: 48px; }
+body:has(.get-involved-main) .site-footer { margin-top: 0; }
 .inquiry-placeholder:has(#inquiryForm:not([hidden])) {
     display: grid;
     gap: 16px;
@@ -1014,10 +1094,7 @@ main p { line-height: 1.75; }
     width: 100%;
 }
 
-.get-involved-main:not(:has(> section:target)) .page-section-nav a[href="#ways_to_get_involved_section"],
-.get-involved-main:has(> #ways_to_get_involved_section:target) .page-section-nav a[href="#ways_to_get_involved_section"],
-.get-involved-main:has(> #university_projects_section:target) .page-section-nav a[href="#university_projects_section"],
-.get-involved-main:has(> #inquiry_form_section:target) .page-section-nav a[href="#inquiry_form_section"] {
+.page-section-nav a.is-active {
     text-decoration: underline var(--sr-paper) 2px;
     text-underline-offset: 7px;
 }
@@ -1049,11 +1126,16 @@ main p { line-height: 1.75; }
     .involvement-carousel__track { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; }
     .involvement-carousel__track:focus-visible { outline: 3px solid var(--sr-ink); outline-offset: 4px; }
     .involvement-carousel__slide { flex: 0 0 100%; scroll-snap-align: start; }
-    .involvement-carousel__slide .involvement-card { margin-inline: auto; max-width: 860px; }
+    .involvement-carousel__slide .involvement-card { margin-inline: auto; max-width: 860px; width: 100%; }
 }
 
 @media (max-width: 760px) {
     main > section { padding: 72px 22px; }
+    #ways_to_get_involved_section,
+    #university_projects_section,
+    #inquiry_form_section { padding-bottom: 54px; padding-top: 54px; }
+    #university_projects_section { padding-bottom: 30px; padding-top: 42px; }
+    #inquiry_form_section { padding-bottom: 30px; padding-top: 42px; }
     #mission_section { min-height: 650px; padding: 78px 22px; }
     #home_founders_section { grid-template-columns: 1fr; }
     .home-founders-image { height: 350px; width: 100%; }

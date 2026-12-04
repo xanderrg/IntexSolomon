@@ -1,8 +1,87 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css"><title>Inquiries | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><h1>Inquiries</h1><p>Student and university proposals appear here with donor, partner, volunteer, and other inquiries.</p></header>
+  <header class="admin-workspace__heading"><h1>Inquiries</h1><p>Review messages, follow up with contacts, and track the next step.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
-  <div class="admin-table-wrap"><table class="admin-table admin-workspace-table"><thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Message</th><th>Status</th></tr></thead><tbody>
-  <% inquiries.forEach(item => { %><tr><td><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %></td><td><%= item.inquiry_type %><% if (item.program) { %><small class="admin-cell-note"><%= item.program %></small><% } %></td><td><%= [item.contact_first_name, item.contact_last_name].filter(Boolean).join(' ') || '—' %><% if (item.email) { %><a class="admin-cell-note" href="mailto:<%= item.email %>"><%= item.email %></a><% } %></td><td><%= item.university || item.organization || item.country || '—' %></td><td class="admin-message-cell"><%= item.inquiry_message || '—' %></td><td><% if (['admin','editor'].includes(String(currentRole).toLowerCase())) { %><form class="admin-inline-form" action="/admin/inquiries/<%= item.inquiry_id %>/status" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><select name="status" aria-label="Status for inquiry <%= item.inquiry_id %>"><% statuses.forEach(status => { %><option value="<%= status %>" <%= item.status === status ? 'selected' : '' %>><%= status %></option><% }); %></select><button type="submit">Save</button></form><% } else { %><%= item.status || 'New' %><% } %></td></tr><% }); %>
-  </tbody></table></div>
-</main></div></body></html>
+  <section class="inquiry-status-key" aria-labelledby="inquiry-status-key-title">
+    <h2 id="inquiry-status-key-title">Status key</h2>
+    <dl>
+      <div><dt>New</dt><dd>No one has reached out yet.</dd></div>
+      <div><dt>Contacted</dt><dd>We reached out and are waiting for a reply.</dd></div>
+      <div><dt>In Conversation</dt><dd>The contact has responded and follow-up is ongoing.</dd></div>
+      <div><dt>Partner/Donor</dt><dd>They expressed interest; an Admin confirms adding them to the matching table.</dd></div>
+      <div><dt>Closed</dt><dd>No further follow-up is planned.</dd></div>
+    </dl>
+  </section>
+  <div class="admin-table-wrap inquiry-table-wrap"><table class="admin-table admin-workspace-table inquiry-table">
+    <thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th><th>Details</th></tr></thead>
+    <tbody>
+    <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="7">No inquiries to show.</td></tr><% } %>
+    <% inquiries.forEach((item, index) => {
+      const detailsId = 'inquiry-details-' + index;
+      const contactName = [item.contact_first_name, item.contact_last_name].filter(Boolean).join(' ') || '—';
+      const assignedName = [item.assigned_first_name, item.assigned_last_name].filter(Boolean).join(' ') || item.assigned_username || 'Unassigned';
+      const canEdit = ['admin', 'editor'].includes(String(currentRole).toLowerCase());
+      const canAssign = String(currentRole).toLowerCase() === 'admin';
+    %>
+      <tr class="inquiry-summary-row">
+        <td data-label="Received"><%= item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' %></td>
+        <td data-label="Type"><%= item.inquiry_type || '—' %><% if (item.program) { %><small class="admin-cell-note"><%= item.program %></small><% } %></td>
+        <td data-label="Contact"><strong><%= contactName %></strong><% if (item.email) { %><a class="admin-cell-note" href="mailto:<%= item.email %>"><%= item.email %></a><% } %></td>
+        <td data-label="Organization / school"><%= item.university || item.organization || '—' %></td>
+        <td data-label="Status">
+          <% if (canEdit) { %>
+            <form class="inquiry-status-form" action="/admin/inquiries/<%= item.inquiry_id %>/status" method="post" data-accept-url="/admin/inquiries/<%= item.inquiry_id %>/accept" data-conversion-target="<%= item.conversionTarget || '' %>">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <select name="status" aria-label="Status for inquiry <%= item.inquiry_id %>">
+                <% statuses.forEach(status => { %><option value="<%= status %>" <%= (item.status || 'New') === status ? 'selected' : '' %> <%= status === 'Partner/Donor' && (!item.conversionTarget || String(currentRole).toLowerCase() !== 'admin') ? 'disabled' : '' %>><%= status %></option><% }); %>
+              </select><button type="submit" disabled>Save</button>
+            </form>
+          <% } else { %><span class="inquiry-status-label"><%= item.status || 'New' %></span><% } %>
+        </td>
+        <td data-label="Assigned employee">
+          <% if (canAssign) { %>
+            <form class="inquiry-assignment-form" action="/admin/inquiries/<%= item.inquiry_id %>/assignment" method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <select name="assigned_employee" aria-label="Assigned employee for inquiry <%= item.inquiry_id %>">
+                <option value="">Unassigned</option>
+                <% eligibleEmployees.forEach(employee => { const name = [employee.emp_first_name, employee.emp_last_name].filter(Boolean).join(' ') || employee.emp_username; %>
+                  <option value="<%= employee.employee_id %>" <%= String(item.assigned_employee || '') === String(employee.employee_id) ? 'selected' : '' %>><%= name %></option>
+                <% }); %>
+              </select><button type="submit">Save</button>
+            </form>
+          <% } else { %><span><%= assignedName %></span><% } %>
+        </td>
+        <td data-label="Details"><button class="inquiry-toggle" type="button" aria-expanded="false" aria-controls="<%= detailsId %>"><span class="inquiry-toggle-hint">View details &amp; history</span></button></td>
+      </tr>
+      <tr class="inquiry-details-row" id="<%= detailsId %>" hidden>
+        <td colspan="7">
+          <div class="inquiry-details-layout">
+            <section class="inquiry-message-detail"><h3>Message</h3><p><%= item.inquiry_message || 'No message provided.' %></p></section>
+            <section><h3>Inquiry details</h3><dl class="inquiry-detail-list">
+              <div><dt>Contact</dt><dd><%= contactName %></dd></div><div><dt>Email</dt><dd><%= item.email || '—' %></dd></div>
+              <div><dt>Phone</dt><dd><%= item.contact_phone_number || '—' %></dd></div><div><dt>Organization role</dt><dd><%= item.organization_role || '—' %></dd></div>
+              <div><dt>Location</dt><dd><%= [item.state_province, item.country].filter(Boolean).join(', ') || '—' %></dd></div>
+              <div><dt>Program</dt><dd><%= item.program || '—' %></dd></div><div><dt>Giving range</dt><dd><%= item.giving_range || '—' %></dd></div>
+            </dl></section>
+            <section class="inquiry-activity-section"><h3>Activity history</h3>
+              <ul class="inquiry-activity-list" data-activity-url="/admin/inquiries/<%= item.inquiry_id %>/activity" aria-live="polite"><li>Open details to load history.</li></ul>
+              <% if (canEdit) { %><form class="inquiry-activity-form" action="/admin/inquiries/<%= item.inquiry_id %>/activities" method="post">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <label>Communication method<select name="activity_type" required><% communicationTypes.forEach(type => { %><option value="<%= type %>"><%= type %></option><% }); %></select></label>
+                <label>Note <span>(optional)</span><textarea name="activity_note" maxlength="2000" rows="3" placeholder="What happened or what needs follow-up?"></textarea></label>
+                <button type="submit">Add activity</button>
+              </form><% } %>
+            </section>
+          </div>
+        </td>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table></div>
+</main></div><%- include('../partials/footer.ejs') %>
+<dialog class="inquiry-confirm-dialog" id="inquiry-confirm-dialog" aria-labelledby="inquiry-confirm-title"><form class="inquiry-confirm-dialog__panel" id="inquiry-accept-form" method="post">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><h2 id="inquiry-confirm-title">Confirm acceptance</h2>
+  <p id="inquiry-confirm-copy">Add this contact to the appropriate table?</p>
+  <div class="inquiry-confirm-dialog__actions"><button class="inquiry-confirm-cancel" type="button">Cancel</button><button type="submit">Confirm and add</button></div>
+</form></dialog>
+<script src="/admin-workspace.js" defer></script></body></html>

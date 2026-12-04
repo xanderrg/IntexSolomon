@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/admin-workspace.css">
+  <title>Projects and Businesses | Solomon Rise &amp; Care</title>
+</head>
+<body class="admin-site">
+  <%- include('../partials/header.ejs') %>
+  <div class="admin-workspace">
+    <%- include('side-nav.ejs') %>
+    <main class="admin-workspace__main" id="main-content">
+      <header class="admin-workspace__heading">
+        <p class="section-eyebrow">Work catalog</p><h1>Projects &amp; businesses</h1>
+        <p>Project types group related work. The totals below use approved field reports.</p>
+      </header>
+      <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
+      <% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
+      <% if (canManage) { %>
+        <div class="project-catalog-actions">
+          <a class="admin-button" href="/admin/project-catalog/new-type">Create project/business type</a>
+          <a class="admin-button" href="/admin/project-catalog/new-project">Create project</a>
+          <a class="admin-button" href="/admin/project-catalog/new-business">Create business</a>
+        </div>
+      <% } %>
+      <nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
+        <% pillarOrder.forEach(pillar => { %>
+          <a href="/admin/project-catalog?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a>
+        <% }); %>
+      </nav>
+      <div class="admin-table-wrap">
+        <table class="admin-table admin-workspace-table project-catalog-table">
+          <thead><tr><th>Project type</th><th>Created</th><th>Instances</th><th>Configured metrics &amp; approved totals</th></tr></thead>
+          <tbody>
+            <% if (!rows.length) { %><tr><td colspan="4">No project types in this pillar yet.</td></tr><% } %>
+            <% rows.forEach(type => { %>
+              <tr>
+                <td data-label="Project type"><strong><%= type.project_type_name %></strong><% if (type.project_type_description) { %><small class="admin-cell-note"><%= type.project_type_description %></small><% } %></td>
+                <td data-label="Created"><%= type.date_created ? new Date(type.date_created).toLocaleDateString() : '—' %></td>
+                <td data-label="Instances"><%= type.instanceCount %><small class="admin-cell-note"><%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %></small></td>
+                <td data-label="Configured metrics">
+                  <% if (!type.metrics.length) { %><span>No metrics selected</span><% } %>
+                  <% type.metrics.forEach(metric => { %><div class="project-catalog-metric"><strong><%= metric.name %>:</strong>
+                    <% if (metric.averageValue !== undefined) { %>
+                      <div>Latest reported month<%= metric.latestPeriod ? ` (${metric.latestPeriod})` : '' %>: <%= metric.value == null ? '—' : `SBD ${Number(metric.value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></div>
+                      <div>Average per reported month: <%= metric.averageValue == null ? '—' : `SBD ${Number(metric.averageValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></div>
+                    <% } else { %><%= metric.value == null ? '—' : Number(metric.value).toLocaleString() %><% } %>
+                    <small><%= metric.footnote %></small></div><% }); %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <p class="admin-workspace__note">People served and hours contributed sum approved report values. Employee count uses each business’s latest nonblank approved report. Monthly revenue shows the latest reported month and an average across months with reported values.</p>
+    </main>
+  </div>
+  <%- include('../partials/footer.ejs') %>
+</body>
+</html>
