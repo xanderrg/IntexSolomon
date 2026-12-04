@@ -13,6 +13,7 @@
       <section class="admin-count-grid" aria-label="Items needing attention">
         <a class="admin-count-card" href="/admin/field-reports"><span>Pending field reports</span><strong><%= counts.pendingReports %></strong></a>
         <a class="admin-count-card" href="/admin/inquiries"><span>Open inquiries</span><strong><%= counts.openInquiries %></strong></a>
+        <a class="admin-count-card <%= counts.overdueInquiries > 0 ? 'admin-count-card--urgent' : '' %>" href="/admin/inquiries"><span>New inquiries awaiting response for 5+ days</span><strong><%= counts.overdueInquiries %></strong></a>
         <a class="admin-count-card" href="/admin/stories-photos"><span>Stories and photos to review</span><strong><%= counts.pendingStoriesPhotos %></strong></a>
       </section>
       <section class="database-reliability" aria-labelledby="database-reliability-title">

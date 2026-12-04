@@ -35,7 +35,16 @@
             <% if (!rows.length) { %><tr><td colspan="4">No project types in this pillar yet.</td></tr><% } %>
             <% rows.forEach(type => { %>
               <tr>
-                <td data-label="Project type"><strong><%= type.project_type_name %></strong><% if (type.project_type_description) { %><small class="admin-cell-note"><%= type.project_type_description %></small><% } %></td>
+                <td data-label="Project type">
+                  <% if (type.instances.length) { %>
+                    <button class="project-catalog-toggle" type="button" aria-expanded="false" aria-controls="project-catalog-details-<%= type.project_type_id %>" data-open-label="Hide <%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %>" data-closed-label="View <%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %>" data-count="<%= type.instanceCount %>">
+                      <span class="project-catalog-toggle__icon" aria-hidden="true">▸</span>
+                      <span class="project-catalog-toggle__text">View <%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %> (<%= type.instanceCount %>)</span>
+                    </button>
+                  <% } %>
+                  <strong class="project-catalog-type-name"><%= type.project_type_name %></strong>
+                  <% if (type.project_type_description) { %><small class="admin-cell-note"><%= type.project_type_description %></small><% } %>
+                </td>
                 <td data-label="Created"><%= type.date_created ? new Date(type.date_created).toLocaleDateString() : '—' %></td>
                 <td data-label="Instances"><%= type.instanceCount %><small class="admin-cell-note"><%= type.pillar_name === 'Job Creation' ? 'businesses' : 'projects' %></small></td>
                 <td data-label="Configured metrics">
@@ -48,6 +57,41 @@
                     <small><%= metric.footnote %></small></div><% }); %>
                 </td>
               </tr>
+              <% if (type.instances.length) { %>
+                <tr class="project-catalog-details-row" id="project-catalog-details-<%= type.project_type_id %>" hidden>
+                  <td colspan="4">
+                    <section class="project-catalog-details" aria-label="Projects and businesses for <%= type.project_type_name %>">
+                      <h2><%= type.pillar_name === 'Job Creation' ? 'Businesses' : 'Projects' %> in <%= type.project_type_name %></h2>
+                      <div class="admin-table-wrap project-catalog-instance-wrap">
+                        <table class="admin-table admin-workspace-table project-catalog-instance-table">
+                          <thead><tr><th>Project or business</th><th>Created</th><th>Location</th><th>Approved metrics</th></tr></thead>
+                          <tbody>
+                            <% type.instances.forEach(instance => { %>
+                              <tr>
+                                <td data-label="Project or business"><strong><%= instance.instance_name || 'Untitled' %></strong><small class="admin-cell-note"><%= instance.instance_kind === 'business' ? 'Business' : 'Project' %></small><% if (instance.instance_description) { %><small class="admin-cell-note"><%= instance.instance_description %></small><% } %></td>
+                                <td data-label="Created"><%= instance.date_created ? new Date(instance.date_created).toLocaleDateString() : '—' %></td>
+                                <td data-label="Location"><% if (instance.latitude != null && instance.longitude != null) { %><span><%= Number(instance.latitude).toFixed(5) %>, <%= Number(instance.longitude).toFixed(5) %></span><small class="admin-cell-note">Latitude, longitude</small><% } else { %>Not recorded<% } %></td>
+                                <td data-label="Approved metrics">
+                                  <% if (!instance.metrics.length) { %><span>No approved values yet</span><% } %>
+                                  <% instance.metrics.forEach(metric => { %>
+                                    <div class="project-catalog-instance-metric"><strong><%= metric.name %></strong>
+                                      <% if (metric.averageValue !== undefined) { %>
+                                        <span>Latest reported month<%= metric.latestPeriod ? ` (${metric.latestPeriod})` : '' %>: <%= metric.value == null ? '—' : `SBD ${Number(metric.value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></span>
+                                        <span>Average per reported month: <%= metric.averageValue == null ? '—' : `SBD ${Number(metric.averageValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` %></span>
+                                      <% } else { %><span><%= metric.value == null ? '—' : Number(metric.value).toLocaleString() %></span><% } %>
+                                      <small><%= metric.footnote %></small>
+                                    </div>
+                                  <% }); %>
+                                </td>
+                              </tr>
+                            <% }); %>
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  </td>
+                </tr>
+              <% } %>
             <% }); %>
           </tbody>
         </table>
@@ -56,5 +100,6 @@
     </main>
   </div>
   <%- include('../partials/footer.ejs') %>
+  <script src="/project-catalog.js" defer></script>
 </body>
 </html>

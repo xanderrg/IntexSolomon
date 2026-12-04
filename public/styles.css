@@ -2162,6 +2162,48 @@ button:disabled { opacity: .55; cursor: default; }
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+/* Project catalog expansion uses the same type and color system as admin pages. */
+.project-catalog-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0 0 .55rem;
+  padding: .4rem .65rem;
+  border: 1px solid var(--sr-line, #dce8e4);
+  border-radius: .5rem;
+  background: #fff;
+  color: var(--sr-ink, #123c42);
+  font: inherit;
+  font-size: .92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.project-catalog-toggle:hover { background: #f1f6f3; }
+.project-catalog-toggle:focus-visible { outline: 3px solid var(--sr-ink, #123c42); outline-offset: 3px; }
+.project-catalog-toggle__icon { width: 1rem; text-align: center; }
+.project-catalog-type-name { display: block; }
+.project-catalog-details-row[hidden] { display: none !important; }
+.project-catalog-details-row > td {
+  display: table-cell !important;
+  padding: 1.5rem clamp(1.25rem, 3vw, 2.25rem) !important;
+  background: #f7f8f6;
+}
+.project-catalog-details h2 { margin: 0 0 1rem; font: inherit; font-size: 1.12rem; font-weight: 800; }
+.project-catalog-instance-wrap { background: #fff; }
+.project-catalog-instance-table { width: 100%; min-width: 0; }
+.project-catalog-instance-table th:nth-child(1) { width: 28%; }
+.project-catalog-instance-table th:nth-child(2) { width: 13%; }
+.project-catalog-instance-table th:nth-child(3) { width: 17%; }
+.project-catalog-instance-metric { display: grid; grid-template-columns:minmax(9rem, auto) 1fr; gap: .15rem .55rem; padding: .35rem 0; }
+.project-catalog-instance-metric small { grid-column: 1 / -1; color: var(--sr-muted, #52676a); }
+@media (max-width: 900px) {
+  .project-catalog-details-row > td { display: block !important; }
+  .project-catalog-instance-table { table-layout: auto; }
+}
+@media (max-width: 700px) {
+  .project-catalog-instance-metric { grid-template-columns: 1fr; }
+}
 /* Public website styles */
 :root {
     --sr-ink: #123c42;
@@ -4176,4 +4218,15 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .cms-photo-option:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+}
+
+.admin-count-card--urgent { border-color:#b74436; background:#fff3f0; color:#8b3027; }
+.admin-count-card--urgent:hover { border-color:#8b3027; }
+.inquiry-summary-row--overdue > td { background:#fff1ee; border-top:1px solid #d88d83; border-bottom:1px solid #d88d83; }
+.inquiry-summary-row--overdue > td:first-child { border-left:5px solid #a6382d; }
+.inquiry-overdue-badge { display:block; width:max-content; max-width:100%; margin-top:6px; border-radius:999px; padding:3px 8px; background:#a6382d; color:#fff; font-size:.75rem; font-weight:750; line-height:1.4; }
+
+@media (max-width: 900px) {
+  .project-catalog-details-row > td { display: block !important; }
+  .project-catalog-details-row > td::before { content: none !important; }
 }
