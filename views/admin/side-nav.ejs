@@ -13,7 +13,6 @@
     <a class="<%= activePage === 'project-catalog' ? 'is-active' : '' %>" href="/admin/project-catalog">Projects &amp; businesses</a>
     <a class="<%= activePage === 'field-reports' ? 'is-active' : '' %>" href="/admin/field-reports">Field Reports</a>
     <a class="<%= activePage === 'stories-photos' ? 'is-active' : '' %>" href="/admin/stories-photos">Stories/Photos</a>
-    <a class="<%= activePage === 'tables' ? 'is-active' : '' %>" href="/admin/tables">Tables</a>
     <% if (['admin', 'editor'].includes(String(currentRole).toLowerCase())) { %>
       <a class="<%= activePage === 'page-editor' ? 'is-active' : '' %>" href="/admin/pages">Page Editor</a>
     <% } %>

@@ -2283,6 +2283,7 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
                 'p.published_revision_id',
                 'pr.revision_id'
             )
+            .whereRaw("LOWER(TRIM(p.page_name)) <> 'admin/tables'")
             .select(
                 'p.page_id',
                 'p.page_name',

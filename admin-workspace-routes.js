@@ -366,27 +366,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       showEmployees: role(req) === 'admin' });
   });
 
-  router.get('/tables', (req, res, next) => next());
-  /*
-  router.get('/tables', (req, res) => {
-    const tables = [
-      ['employees', 'Admin > Employees', 'Staff accounts, roles, and field access.'],
-      ['employee_access_audit', 'Admin > Employees', 'Role and access change history.'],
-      ['inquiries, contact, inquiry_contact, inquiry_pillar, inquiry_support', 'Admin > Inquiries', 'Public inquiry and contact records; classified by type/status.'],
-      ['projects, businesses, project_type', 'Admin > Projects / public site', 'Project and business catalogs; project_type drives field metrics.'],
-      ['partners', 'Public Home/About page', 'Published partner names, logos, and ordering.'],
-      ['univ_project, university_project_proposal', 'Admin > University proposals', 'Published opportunities and submitted proposals.'],
-      ['reports', 'Admin > Reports / public report pages', 'Annual, financial, and governance documents.'],
-      ['field_app.work, assignment, staff', 'Admin > Field Reports / Field app', 'Field project setup and assignment.'],
-      ['field_app.record, revision, photo', 'Admin > Field Reports / Field app', 'Submitted field reports, review history, and photos.'],
-      ['metric_definition, project_type_metric, field_record_metric', 'Admin > Project types / Field Reports', 'Configurable metrics and report values.'],
-      ['field_content, field_content_consent', 'Admin > Stories/Photos', 'Stories, photo submissions, and consent.'],
-      ['admin_session', 'Admin infrastructure', 'Persistent admin login sessions; not a content page.'],
-      ['rate_limit_bucket', 'Public form infrastructure', 'Rate limits for public forms; not an admin content page.']
-    ].map(([name, destination, purpose]) => ({ name, destination, purpose }));
-    return render(res, 'admin/tables.ejs', { ...base(req, 'tables'), tables });
-  });
-  */
+  router.get('/tables', (req, res) => res.redirect(303, '/admin/dashboard'));
 
   const employeeList = (includeDeleted = false) => db('employees').select('employee_id', 'emp_username', 'emp_email', 'emp_first_name', 'emp_last_name',
     'admin_role', 'emp_note', 'cognito_sub', 'field_access', 'field_active', 'account_status', 'deleted_at')
