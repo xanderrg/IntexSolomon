@@ -1,3 +1,5 @@
+// Builds public page models from published content and approved field data, including the project and business results shown to visitors.
+
 const { getPhotoUrl } = require('./photo-gallery');
 const { impactPageFields } = require('./impact-page-fields');
 const {
@@ -12,6 +14,7 @@ const approvedReportMetrics = [
     'employee_count'
 ];
 
+// Retrieve approved field measurements used to build the public results.
 async function latestApprovedReports(db) {
     const reports = await db('field_record')
         .select('project_id', 'business_id', 'entry_date', ...approvedReportMetrics)
@@ -48,6 +51,7 @@ function formatProjectMetrics(report) {
     return metrics.length ? metrics.join(' · ') : null;
 }
 
+// Combine published project metadata and the latest approved results for display.
 async function getProjects(db, latestByProject) {
     const rows = await db('projects as p')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'p.pillar_id')
@@ -80,6 +84,7 @@ async function getProjects(db, latestByProject) {
     }));
 }
 
+// Combine published business metadata with approved report values.
 async function getBusinesses(db, latestByBusiness) {
     const rows = await db('businesses as b')
         .leftJoin('pillars as pi', 'pi.pillar_id', 'b.pillar_id')
@@ -114,6 +119,7 @@ async function getBusinesses(db, latestByBusiness) {
     }));
 }
 
+// Use the Solomon Islands calendar when choosing the reporting year.
 function getSolomonCalendarYear(date = new Date()) {
     return Number(new Intl.DateTimeFormat('en', {
         timeZone: 'Pacific/Guadalcanal',
@@ -136,6 +142,7 @@ async function configuredMetric(db, projectTypeName, preferredNames) {
     return null;
 }
 
+// Aggregate the headline metrics for the public impact presentation.
 async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     const [employeeMetric, registrationMetric] = await Promise.all([
         configuredMetric(db, 'Business', ['Employee Count', 'People Impacted']),
@@ -202,6 +209,7 @@ async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     };
 }
 
+// Read published partner profiles for the public site.
 async function getCurrentPartners(db) {
     const rows = await db('partners')
         .where('is_published', true)
@@ -219,6 +227,7 @@ async function getCurrentPartners(db) {
     return rows;
 }
 
+// Read the published CMS values for a page and return them to its template.
 async function getPageContent(db, pageName, revisionId = null, options = {}) {
     const rows = await db('pages as p')
         .join(
@@ -280,6 +289,7 @@ function safeLegacyImageUrl(value) {
     }
 }
 
+// Assemble the CMS fields and data the homepage expects.
 async function getHomeContent(db, options = {}) {
     // Always retrieve published CMS content first.
     const content = await getPageContent(db, 'home', options.revisionId || null);
@@ -303,6 +313,7 @@ async function getHomeContent(db, options = {}) {
     return { content, currentPartners };
 }
 
+// Assemble the impact page’s project and business data.
 async function getImpactContent(db) {
     const [{ latestByProject, latestByBusiness }, impactSnapshot] = await Promise.all([
         latestApprovedReports(db),
@@ -342,6 +353,7 @@ async function getImpactPageContent(db, options = {}) {
     return content;
 }
 
+// Read the published content used by Get Involved.
 async function getGetInvolvedPageContent(db, options = {}) {
     const content = await getPageContent(
         db,

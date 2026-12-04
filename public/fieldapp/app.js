@@ -1,4 +1,4 @@
-//this file hanldes the apps interactions and allows it to work offline
+// Field form and saved reports interface. Loads the local staff profile, captures report details and consent, and queues work for manual sync.
 
 import { getProfile, putProfile, getLocalSites, putLocalSite, getRecords, getRecord, putRecord, updateRecord } from './store.js';
 import { loadSetup, syncOutbox } from './sync.js';
@@ -15,10 +15,12 @@ let registration;
 let syncing;
 let flushDraft = async () => {};
 
+// Check the local profile’s offline authorization deadline independently of the online session.
 function offlineReady() {
   return Boolean(profile && profile.readyUntil > Date.now());
 }
 
+// Show who signed in and whether the current browser has been prepared for offline work.
 function showReadiness() {
   const sessionActive = offlineReady() && profile.sessionUntil > Date.now();
   login.hidden = sessionActive || Boolean(profile?.preview) || (!navigator.onLine && offlineReady());
@@ -45,6 +47,7 @@ const menu = $('#saved-toggle');
 const syncButton = $('#sync');
 const savedStatus = $('#saved-status');
 
+// Read this employee’s local reports and display drafts separately from reports waiting to upload.
 async function renderSaved() {
   const records = (await getRecords()).filter(record => record.owner === profile?.owner && record.state !== 'received');
   syncButton.hidden = !profile || profile.preview;
@@ -116,6 +119,7 @@ async function renderSaved() {
   }
 }
 
+// Verify the draft belongs to the signed-in worker before deleting it from local storage.
 async function deleteDraft(record, button) {
   if (!offlineReady() || profile.owner !== record.owner) return;
   if (!window.confirm('Delete the draft for “' + record.workName + '” and its saved photos? This cannot be undone.')) return;
@@ -138,6 +142,7 @@ async function deleteDraft(record, button) {
   }
 }
 
+// Open the report drawer and populate its two lists from local storage.
 async function openSaved() {
   // Open over the current form. Keep its fields and any in-progress photo processing intact.
   if (!panel.open) panel.showModal();
@@ -149,6 +154,7 @@ async function openSaved() {
   }
 }
 
+// Refresh site assignments and session state, and upload only when requested by the sync button.
 async function refreshWorkspace({ upload = false } = {}) {
   if (syncing) return syncing;
   syncing = (async () => {
@@ -210,6 +216,7 @@ async function refreshWorkspace({ upload = false } = {}) {
   return syncing;
 }
 
+// Disable repeated taps during a sync and summarize the resulting receipt and error states.
 async function syncNow() {
   if (syncButton.disabled) return;
   syncButton.disabled = true;
@@ -271,6 +278,7 @@ function localDate() {
   return parts.map(part => String(part).padStart(2, '0')).join('-');
 }
 
+// Restore the selected local draft or start a new report using the cached site catalog.
 async function initializeForm() {
   const editId = params.get('edit');
   if (editId && offlineReady()) {
@@ -403,6 +411,7 @@ async function initializeForm() {
   const consentPanels = new Map();
   if (record.lat !== null) $('#gps-status').textContent = 'Location recorded.';
 
+  // Return the photo IDs and story key that consent can refer to.
   function contentChoices() {
     const options = attachments.map(photo => [photo.id, photo.label]);
     if (textInputs.story.value.trim()) options.unshift(['story', 'Story']);
@@ -426,6 +435,7 @@ async function initializeForm() {
     const supportedNames = new Set(supported.map(name => name.toLowerCase()));
     return (type?.metrics || []).filter(metric => !metric.legacyOnly && supportedNames.has(String(metric.name).toLowerCase()));
   };
+  // Switch metric inputs to the selected site type while remembering values already entered.
   function showContent() {
     const selected = workOptions.get(controls.workId.value);
     const canUseBusinessMetrics = selected?.kind === 'business';
@@ -486,6 +496,7 @@ async function initializeForm() {
       input.required = false;
     }
   }
+  // Keep the consent checkbox and guardian controls scoped to one item.
   function updateConsentPanel(panel) {
     const exempt = panel.querySelector('[data-consent-exempt]').checked;
     const people = panel.querySelector('[data-consent-people]');
@@ -506,6 +517,7 @@ async function initializeForm() {
     }
   }
 
+  // Build one person’s fields and track who gave consent and when.
   function addConsent(panel, data = {}) {
     const row = $('#person').content.firstElementChild.cloneNode(true);
     row.dataset.consentId = data.id || crypto.randomUUID();
@@ -538,6 +550,7 @@ async function initializeForm() {
     });
     row.querySelector('button').onclick = () => { row.remove(); saveDraft(); };
   }
+  // Associate each consent card with its own photo ID or the story key, including older saved consent.
   function addConsentPanel(id, container, restore = false) {
     const panel = $('#item-consent').content.firstElementChild.cloneNode(true);
     const title = id === 'story' ? 'Story' : 'Photo ' + (attachments.findIndex(photo => photo.id === id) + 1);
@@ -560,6 +573,7 @@ async function initializeForm() {
     updateConsentPanel(panel);
   }
 
+  // Show the story’s consent section only while a story is present.
   function updateStoryConsent(restore = false) {
     if (textInputs.story.value.trim()) {
       if (!consentPanels.has('story')) addConsentPanel('story', $('#story-consent'), restore);
@@ -569,6 +583,7 @@ async function initializeForm() {
     }
   }
 
+  // Create a local thumbnail and its matching consent controls without uploading the preview.
   function showPhoto(photo, restore = false) {
     const item = document.createElement('li');
     const heading = document.createElement('div');
@@ -603,6 +618,7 @@ async function initializeForm() {
     $('#photo-list').append(item);
     addConsentPanel(photo.id, item, restore);
   }
+  // Convert the current controls into a serializable report payload and keep binary attachments alongside it.
   function snapshot() {
     const data = { ...record, workId: controls.workId.value };
     for (const [key, input] of Object.entries(textInputs)) data[key] = input.disabled ? '' : input.value;
@@ -637,6 +653,7 @@ async function initializeForm() {
     return { id, owner, workName: workOptions.get(data.workId)?.name || existing?.workName || 'Untitled record', state: 'draft', attachments: [...attachments], payload: data };
   }
   let hasSavedDraft = Boolean(existing);
+  // Commit an editable report only if this tab still owns its draft token.
   async function writeDraft(item) {
     // An older tab must never recreate a draft deleted from another tab.
     const saved = await updateRecord(id, current =>
@@ -645,6 +662,7 @@ async function initializeForm() {
     if (!saved) throw new Error('Draft was deleted or is open somewhere else.');
     hasSavedDraft = true;
   }
+  // Queue a local draft write without blocking the interface.
   function saveDraft() {
     if (submitting || queued) return;
     const draft = snapshot();
@@ -712,6 +730,7 @@ async function initializeForm() {
   // The browser may ask for permission. Reopened drafts keep a prior location fix.
   let locating = false;
   let locationOutsideSolomon = false;
+  // Record a GPS fix for the report and preserve an explicit location if one was already selected.
   function captureLocation() {
     if (locating || locationOutsideSolomon || record.lat !== null || queued) return;
     const output = $('#gps-status');
@@ -806,6 +825,7 @@ async function initializeForm() {
   });
 }
 
+// Activate offline support, load the current report, and attach the drawer and connectivity handlers.
 async function start() {
   try {
     profile = await getProfile();

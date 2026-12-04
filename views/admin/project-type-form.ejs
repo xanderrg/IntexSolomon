@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Collects project type, pillar, and metric configuration for the catalog. %><!doctype html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>New Project Type | Solomon Rise &amp; Care</title></head>
 <body class="admin-site">
@@ -6,11 +6,11 @@
   <div class="admin-workspace"><%- include('side-nav.ejs') %>
     <main class="admin-workspace__main project-form-main" id="main-content">
       <a href="/admin/project-catalog">← Projects &amp; businesses</a>
-      <header class="admin-workspace__heading"><p class="section-eyebrow">Catalog category</p><h1>New project type</h1><p>Set up a reusable category and choose which metrics its field reports should collect.</p></header>
+      <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading"><p class="section-eyebrow">Catalog category</p><h1>New project type</h1><p>Set up a reusable category and choose which metrics its field reports should collect.</p></header>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
-      <form class="project-admin-form" method="post" action="/admin/project-catalog/new-type">
+      <%# Send the enabled inputs to the route named by this form’s action. %><form class="project-admin-form" method="post" action="/admin/project-catalog/new-type">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <fieldset><legend>Type details</legend>
+        <%# Group the related controls under a single legend. %><fieldset><legend>Type details</legend>
           <label>Project type name<input name="project_type_name" maxlength="100" required value="<%= values.project_type_name || '' %>"></label>
           <label>Pillar<select name="pillar_id" required><option value="">Choose a pillar</option><% pillars.forEach(pillar => { %><option value="<%= pillar.value %>" <%= String(values.pillar_id || '') === String(pillar.value) ? 'selected' : '' %>><%= pillar.label %></option><% }); %></select></label>
           <label>Date created<input type="date" name="date_created" required value="<%= values.date_created || '' %>"></label>

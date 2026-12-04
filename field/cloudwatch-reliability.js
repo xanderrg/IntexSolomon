@@ -1,3 +1,5 @@
+// Reads database operation events from CloudWatch and summarizes them for the staff reliability dashboard.
+
 const {
   CloudWatchLogsClient,
   StartQueryCommand,

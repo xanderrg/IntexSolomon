@@ -1,3 +1,5 @@
+// Application entry point. Configures Express, mounts authenticated staff routes, and renders public pages from PostgreSQL and S3.
+
 require('dotenv').config({ quiet: true });
 
 const express = require('express');
@@ -267,6 +269,7 @@ const db = require('./db/connection');
 
 // HEIC and HEIF assets stay in S3 in their original format. Convert them only
 // when a browser asks for the JPEG representation used by the CMS and website.
+// Serve a JPEG representation for library images that need conversion before browsers can display them.
 app.get('/media/photos/:photoId.jpg', async (req, res) => {
     const allowedBuckets = new Set([
         process.env.PHOTOS_S3_BUCKET,
@@ -354,6 +357,7 @@ app.get('/solomon-rise-and-care-logo.png', async (req, res, next) => {
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Restrict post-Cognito redirects to pages inside the admin site.
+// Validate the post-login destination before using it in a redirect.
 function safeAdminReturnTo(value) {
     if (typeof value !== 'string' || value.startsWith('//')) return '/admin';
     try {
@@ -368,6 +372,7 @@ function safeAdminReturnTo(value) {
 
 // REQUIRE LOGIN FUNCTION
 
+// Check the signed-in employee before granting access to admin pages.
 async function requireLogin(req, res, next){
     if (!req.session?.loggedIn) {
         const returnTo = safeAdminReturnTo(req.originalUrl);
@@ -417,6 +422,7 @@ function getSessionRole(req) {
     return String(req.session?.adminRole || req.session?.admin_role || req.session?.role || '').trim().toLowerCase();
 }
 
+// Enforce allowed roles in route middleware so direct HTTP requests follow the same rules as the UI.
 function requireAdminRoles(...allowedRoles) {
     return (req, res, next) => {
         if (!req.session?.loggedIn) return res.redirect('/');
@@ -430,6 +436,7 @@ function requireAdminRoles(...allowedRoles) {
     };
 }
 
+// Bind form submissions to the admin session using a per-session CSRF token.
 function ensureAdminCsrfToken(req) {
     if (!req.session.adminCsrfToken) {
         req.session.adminCsrfToken = crypto.randomBytes(24).toString('hex');
@@ -592,6 +599,7 @@ function field(name, label, type, values, extras = {}) {
     return { name, label, type, value: values?.[name] ?? '', ...extras };
 }
 
+// Describe editable fields in one place so the shared form can render the correct controls for each table.
 function fieldsForResource(resource, values, options = {}) {
     if (resource === 'project-types') return [
         field('project_type_name', 'Project type name', 'text', values, { required: true, maxLength: 100 }),
@@ -698,6 +706,7 @@ function photoIdValue(value, errors) {
     return photoId || null;
 }
 
+// Normalize request fields and collect validation errors before sending any writes to PostgreSQL.
 function parseAdminRecord(resource, body = {}) {
     const values = {};
     const errors = {};
@@ -865,6 +874,7 @@ function parseAdminRecord(resource, body = {}) {
 }
 
 // set up bodyParser
+// Parse HTML form submissions and JSON before the application routes receive them.
 app.use(bodyParser.urlencoded({extended: true}));
 app.use(bodyParser.json());
 
@@ -909,6 +919,7 @@ const sessionSecret = process.env.SESSION_SECRET ||
 if (!sessionSecret) {
     throw new Error('SESSION_SECRET must be set in production');
 }
+// Mount the admin session separately from field authentication so each browser workflow uses its own cookie.
 app.use('/admin', session({
     name: 'srca.admin',
     secret: sessionSecret,
@@ -937,6 +948,7 @@ let cachedCountryLocation;
 let cachedCountryBoundary;
 let countryLookupPromise;
 
+// Resolve the country geometry used for map framing and for filtering impact locations.
 async function getCountryDetails(country) {
     if (cachedCountryLocation && cachedCountryBoundary) {
         return { location: cachedCountryLocation, boundary: cachedCountryBoundary };
@@ -1052,6 +1064,7 @@ app.get('/api/country', async (req, res) => {
 
 // Map data contract: [{ id, type, name, summary, lat, lon, country }].
 // Keep the API normalized so the map does not depend on the Aurora schema shape.
+// Build public pins from published sites and use approved field report coordinates when available.
 app.get('/api/impact-locations', async (req, res) => {
     const country = req.query.country;
     if (country !== 'Solomon Islands') {
@@ -1159,6 +1172,7 @@ app.get('/', async (req, res) => {
     }
 });
 
+// Read the hosted sign-in settings used to initiate and complete the admin OAuth flow.
 function cognitoAdminConfig() {
     if (!process.env.APP_ORIGIN || !process.env.COGNITO_DOMAIN || !process.env.COGNITO_CLIENT_ID) return null;
     try {
@@ -1203,6 +1217,7 @@ app.get('/admin/login', async (req, res) => {
     });
 });
 
+// Start the OAuth redirect and store the state and PKCE verifier in the session for the callback.
 app.get('/admin/auth/login', async (req, res) => {
     const config = cognitoAdminConfig();
     if (!config) return res.status(503).render('admin/login.ejs', {
@@ -1231,6 +1246,7 @@ app.get('/admin/auth/login', async (req, res) => {
     return res.redirect(authorizeUrl.toString());
 });
 
+// Check the callback against the original login request before establishing an admin session.
 app.get('/admin/auth/callback', async (req, res) => {
     const returnTo = safeAdminReturnTo(req.session?.oauthReturnTo);
     const config = cognitoAdminConfig();
@@ -1320,6 +1336,7 @@ app.use('/admin', createAdminWorkspace({
     csrfToken: ensureAdminCsrfToken
 }));
 
+// Load lookup values needed for relationship fields in the shared admin forms.
 async function formOptionsFor(resource) {
     const options = {};
     if (['projects', 'businesses'].includes(resource)) {
@@ -1983,6 +2000,7 @@ function validateUniversityProposalFile(file) {
     return { contentType: fileType.contentType, safeName };
 }
 
+// Validate the proposal and attachment before creating the database record and storing the document.
 app.post('/api/university-proposals', parseUniversityProposalUpload, async (req, res) => {
     if (!db) return res.status(503).json({ error: 'Proposal submissions are not available right now.' });
 
@@ -2122,9 +2140,11 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 });
 
 // Save a public inquiry across the schema's contact, inquiries, and junction tables.
+// Enable transactional receipts only when a deployer has configured an SES sender.
 const inquiryEmailFrom = process.env.INQUIRY_EMAIL_FROM?.trim();
 const inquiryEmail = inquiryEmailFrom ? require('./db/inquiry-email') : null;
 
+// Save the inquiry and its optional confirmation job together, then acknowledge the original submission.
 app.post('/api/inquiries', async (req, res) => {
     if (!db) {
         return res.status(503).json({ error: 'Inquiry submissions are not available yet.' });
@@ -2240,6 +2260,7 @@ app.get('/reports/:type/:id', async (req, res) => {
 
 // Stream only an approved public row's object. The browser never gets arbitrary
 // bucket access, AWS credentials, or an unsigned public S3 URL.
+// Stream the published report file by ID after checking its publication state.
 app.get('/reports-file/:id', async (req, res) => {
     const { id } = req.params;
     if (!validRecordId(id) || !db) return res.sendStatus(404);
@@ -2356,6 +2377,7 @@ app.get('/admin/pages', requireLogin, requireAdminRoles('admin', 'editor'), asyn
 });
 
 
+// Load the CMS page revision, editable fields, and available images for the page editor.
 app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'editor'), async (req, res) => {
     const role = getSessionRole(req);
     const pageName = req.params.pageName;
@@ -2734,6 +2756,7 @@ app.post(
                     throw error;
                 }
 
+                // Lock the requested draft so its status stays stable while the page is published.
                 const draft = await trx('page_revision')
                     .where({ page_id: page.page_id, revision_id: revisionId, status: 'draft' })
                     .forUpdate()
@@ -2756,6 +2779,7 @@ app.post(
                     })
                     .orderBy('version_num', 'desc')
                     .first('revision_id');
+                // Reject stale publish requests that would replace the live page with an older draft.
                 if (String(latestDraft?.revision_id) !== String(draft.revision_id)) {
                     const error = new Error('A newer draft exists. Open the page editor and publish the latest draft.');
                     error.status = 409;
@@ -3004,6 +3028,7 @@ app.post(
                     throw error;
                 }
 
+                // Allocate the next version from the full page history, including archived revisions.
                 const versionRow = await trx('page_revision')
                     .where('page_id', page.page_id)
                     .max('version_num as max_version')
@@ -3077,6 +3102,7 @@ app.post(
 
 
 // listener
+// Start the web listener, then start the optional background inbox receipt worker.
 app.listen(port, () => {
     console.log("Server is listening to the client!");
     if (db && inquiryEmail) {

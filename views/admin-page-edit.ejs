@@ -1,4 +1,4 @@
-
+<%# Renders an editable page draft, its public preview, and the photo picker used to attach library images. %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -18,7 +18,7 @@
 
     <main id="main-content" class="admin-main" tabindex="-1">
 
-        <header class="admin-intro">
+        <%# Display the page title and instructions before the interactive content. %><header class="admin-intro">
             <h1>
                 Page Details:
                 <%= page.page_name.replace(/_/g, ' ') %>
@@ -68,7 +68,7 @@
                        target="_blank" rel="noopener"><%= draftRevision ? 'Preview Draft' : 'Open Full Preview' %></a>
                 <% } %>
                 <% if (draftRevision && canEditPages) { %>
-                    <form method="post" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
+                    <%# Send the enabled inputs to the route named by this form’s action. %><form method="post" action="/admin/pages/<%= encodeURIComponent(page.page_name) %>/publish/<%= draftRevision.revision_id %>">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                         <button class="button button--primary" type="submit">Publish Draft</button>
                     </form>
@@ -248,7 +248,7 @@
 
 
 <!-- PHOTO SELECTION DIALOG -->
-<dialog id="cms-photo-dialog" class="cms-photo-dialog"
+<%# Keep this workflow in a dialog so users can return to the surrounding page after closing it. %><dialog id="cms-photo-dialog" class="cms-photo-dialog"
         aria-labelledby="cms-photo-dialog-heading">
 
     <div class="cms-photo-dialog__header">
@@ -271,7 +271,7 @@
         </p>
     <% } else { %>
 
-        <% const photoFolders = [...new Set([
+        <%# Include the known pillar folders and derive additional folder paths from photo library entries. %><% const photoFolders = [...new Set([
             'Basic Human Needs', 'Businesses', 'Education',
             ...gallery.flatMap(photo => {
                 const parts = String(photo.folderPath || '').split('/').filter(Boolean);

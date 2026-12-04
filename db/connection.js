@@ -1,3 +1,5 @@
+// Builds the shared Knex connection from deployment configuration. Local preview can run without a database.
+
 require('dotenv').config({ quiet: true });
 const knex = require('knex');
 const fs = require('fs');

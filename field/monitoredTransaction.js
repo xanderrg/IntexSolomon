@@ -1,3 +1,5 @@
+// Wraps field database transactions in operation logging so failures can be tied to the part of the workflow that triggered them.
+
 const { logDatabaseError, withDatabaseOperation } = require('../db/databaseLogger');
 
 // Knex query-error events cover failures inside the transaction. This boundary

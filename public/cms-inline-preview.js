@@ -1,3 +1,5 @@
+// Handles inline edits inside the CMS preview and communicates supported field changes to the parent editor.
+
 document.addEventListener('DOMContentLoaded', () => {
     const keyScript = document.getElementById('cms-editor-keys');
     if (!keyScript || window.parent === window) return;
@@ -41,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
         element.addEventListener('focusin', () => setActive(fieldKey));
     });
 
+    // Send the current editable text to the parent editor so its form stays current.
     function publishText(fieldKey, element) {
         const value = element.innerText;
         (targets.get(fieldKey) || []).forEach(target => {
@@ -53,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, window.location.origin);
     }
 
+    // Make the selected preview field editable and attach handlers for changes.
     function beginTextEdit(fieldKey, element) {
         setActive(fieldKey);
         element.contentEditable = 'true';
@@ -76,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Track the focused CMS field so the correct edit control is visible.
     function setActive(fieldKey) {
         for (const [key, fieldTargets] of targets) {
             fieldTargets.forEach(target => target.classList.toggle('cms-inline-edit-active', key === fieldKey));
@@ -87,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Place the edit action beside the content it changes.
     function positionButton(target, button) {
         const rect = target.getBoundingClientRect();
         button.style.left = `${Math.max(8, rect.left + window.scrollX + rect.width - 40)}px`;

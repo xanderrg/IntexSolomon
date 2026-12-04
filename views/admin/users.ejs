@@ -1,8 +1,8 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
+<%# Renders employee records and exposes available management actions to administrators. %><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>Employees | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
+  <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading"><h1>Employees</h1><p>Create Cognito accounts and manage Admin, Editor, and Viewer roles. Passwords are handled by Cognito and are never stored in Aurora.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %><% if (pageNotice) { %><p class="admin-notice" role="status"><%= pageNotice %></p><% } %>
-  <nav class="field-report-tabs employee-view-tabs" aria-label="Employee management views">
+  <%# Provide links or actions for moving within this area of the app. %><nav class="field-report-tabs employee-view-tabs" aria-label="Employee management views">
     <% [['maintain','Maintain'],['add','Add'],['deleted','Deleted']].forEach(([view,label]) => { %>
       <a class="field-report-tab <%= activeEmployeeView === view ? 'is-active' : '' %>" href="/admin/employees?view=<%= view %>" <%= activeEmployeeView === view ? 'aria-current="page"' : '' %>><%= label %><%= view === 'deleted' && deletedEmployees.length ? ` (${deletedEmployees.length})` : '' %></a>
     <% }); %>
@@ -11,7 +11,7 @@
   <section class="employee-create-card" aria-labelledby="employee-create-heading">
     <h2 id="employee-create-heading">Add employee</h2>
     <% if (!canInvite) { %><p class="admin-notice admin-notice--error">Set COGNITO_USER_POOL_ID on the server before creating invitations.</p><% } %>
-    <form class="employee-create-form" action="/admin/employees?view=add" method="post">
+    <%# Send the enabled inputs to the route named by this form’s action. %><form class="employee-create-form" action="/admin/employees?view=add" method="post">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>First name<input name="emp_first_name" autocomplete="given-name" maxlength="100" required value="<%= formValues.emp_first_name || '' %>"></label>
       <label>Last name<input name="emp_last_name" autocomplete="family-name" maxlength="100" required value="<%= formValues.emp_last_name || '' %>"></label>

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Renders approved public impact data, pillar details, the map, and business information. %><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -55,7 +55,7 @@
             <p id="impact_intro_text" data-cms-field="impact.introduction"><%= cms('impact.introduction', 'Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation. The program figures below were reported by SR&amp;C in November 2026; future live results will come from approved field entries.') %></p>
         </section>
 
-        <nav class="page-section-nav" aria-label="On this page">
+        <%# Provide links or actions for moving within this area of the app. %><nav class="page-section-nav" aria-label="On this page">
             <div class="page-section-nav__inner">
                 <a href="#headline_results_section" data-cms-field="impact.nav.snapshot"><%= cms('impact.nav.snapshot', 'Snapshot') %></a>
                 <a href="#impact_map_section" data-cms-field="impact.nav.map"><%= cms('impact.nav.map', 'Map') %></a>
@@ -101,7 +101,7 @@
                     <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--basic-human-needs"></span>Basic human needs</li>
                     <li><span aria-hidden="true" class="impact-map-legend__swatch impact-map-pin--job-creation"></span>Job creation</li>
                 </ul>
-                <div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
+                <%# The Leaflet script fills this container from the country and approved impact location endpoints. %><div id="map" class="map-canvas" aria-label="Map centered on Solomon Islands" aria-describedby="impact_map_help"></div>
             </div>
         </section>
 

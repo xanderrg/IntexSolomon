@@ -1,3 +1,5 @@
+/* Shared styles for the public site, staff workspace, and field app. Page-specific selectors keep their layouts independent. */
+/* Brand tokens keep text, actions, and backgrounds consistent across templates. */
 :root {
     --sr-ink: #123c42;
     --sr-sea: #086b79;
@@ -1940,6 +1942,7 @@ h1 { font-size: clamp(1.85rem, 6vw, 2.75rem); letter-spacing: -.04em; }
 #sign-in { margin-top: .75rem; }
 #field-status, #gps-status, #save-status, #saved-status, .field-meta { color: var(--muted); }
 [role="status"]:empty, #photo-list:empty { display: none; }
+/* Local photo previews and their per-item consent headings. */
 body.field-app-page #photo-list { list-style: none; padding: 0; }
 body.field-app-page #photo-list > li + li { margin-top: 1rem; }
 .field-photo-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; overflow-wrap: anywhere; }
@@ -1955,6 +1958,7 @@ body.field-app-page .field-consent-heading {
 }
 .field-item-consent fieldset { margin: .5rem 0; }
 
+/* Field reporting controls are arranged for narrow screens and touch input. */
 .field-form { display: grid; gap: 1rem; }
 #configured-metrics label { display:grid; gap:.3rem; }
 .metric-description { display:block; color:var(--muted); font-size:.92rem; line-height:1.35; }

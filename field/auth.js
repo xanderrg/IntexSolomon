@@ -1,3 +1,5 @@
+// Handles field staff Cognito sign-in, session cookies, and checks that protect authenticated requests.
+
 const session = require('express-session');
 const query = require('./query');
 const monitoredTransaction = require('./monitoredTransaction');
@@ -67,11 +69,13 @@ module.exports = function createAuth(db, env) {
   });
 
   // Same-origin checks protect cookie-authenticated writes, including sync and review.
+  // Require field mutations to come from the configured application origin.
   function sameOrigin(req, res, next) {
     if (req.get('origin') !== origin) return res.sendStatus(403);
     next();
   }
 
+  // Exchange authorization codes or refresh tokens through the Cognito token endpoint.
   async function tokenRequest(values) {
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (COGNITO_CLIENT_SECRET) {
@@ -87,6 +91,7 @@ module.exports = function createAuth(db, env) {
     return response.json();
   }
 
+  // Resolve the identity provider subject to an employee and check access for the requested workspace.
   async function staffMember(subject, kind) {
     const { rows } = await query(db,
       `SELECT e.cognito_sub AS subject, e.field_access, e.account_status, LOWER(TRIM(e.admin_role)) AS admin_role,
@@ -102,6 +107,7 @@ module.exports = function createAuth(db, env) {
   }
 
   // Keep foreground and background sync from rotating the same refresh token concurrently.
+  // Renew the server session when possible and recheck access before using it for the request.
   async function refreshSession(req) {
     const sid = req.sessionID;
     const refreshed = await monitoredTransaction(db, async client => {
@@ -125,6 +131,7 @@ module.exports = function createAuth(db, env) {
     return refreshed;
   }
 
+  // Mount the login, callback, and session behavior on the router for this staff area.
   function attach(router, kind, prefix, options = {}) {
     const maxAge = kind === 'field' ? 90 * DAY : 8 * 60 * 60_000;
     const sessionName = options.sessionName || 'srca.' + kind;
@@ -165,6 +172,7 @@ module.exports = function createAuth(db, env) {
       res.clearCookie(sessionName, { ...cookieSettings, path: prefix });
       res.sendStatus(204);
     });
+    // Validate the login round trip before saving the authenticated staff profile.
     router.get('/auth/callback', async (req, res) => {
       const flow = req.session.oauth;
       const { state, code } = req.query;

@@ -1,3 +1,5 @@
+// Connects the admin record delete dialog to the selected record and its form action.
+
 (() => {
     const dialog = document.getElementById('admin-delete-dialog');
     const form = document.getElementById('admin-delete-form');

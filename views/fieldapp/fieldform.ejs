@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Renders the installable field form shell. Browser code supplies saved sites, metrics, photos, consent entries, and offline queue state. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -9,8 +9,8 @@
   <script type="module" src="/fieldapp/app.js"></script>
 </head>
 <body class="field-app-page">
-  <header class="field-header">
-    <nav aria-label="Field app" class="field-header__inner">
+  <%# Display the page title and instructions before the interactive content. %><header class="field-header">
+    <%# Provide links or actions for moving within this area of the app. %><nav aria-label="Field app" class="field-header__inner">
       <button id="saved-toggle" class="field-menu" type="button" aria-label="Open saved reports" aria-controls="saved-panel" aria-expanded="false"><svg class="field-menu__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path></svg></button>
       <span>Solomon Rise &amp; Care</span>
     </nav>
@@ -26,8 +26,8 @@
     </div>
     <%- include('projects') %>
     <!-- The form only becomes available after a staff profile loads from local storage. -->
-    <form id="field-form" class="field-form" hidden>
-      <fieldset>
+    <%# The form starts hidden until browser code restores the signed-in employee’s local workspace. %><form id="field-form" class="field-form" hidden>
+      <%# Group the related controls under a single legend. %><fieldset>
         <legend>Entry details</legend>
         <section id="site-picker" hidden>
           <p><label>Project type
@@ -86,7 +86,7 @@
     </form>
 
     <!-- Each consent row references a specific photo or the story. -->
-    <template id="item-consent">
+    <%# Browser code clones these controls once per item so consent decisions remain tied to the story or photo ID. %><template id="item-consent">
       <div class="field-item-consent">
         <h3 class="field-consent-heading"></h3>
         <label><input type="checkbox" data-consent-exempt> No identifiable people shown or named</label>

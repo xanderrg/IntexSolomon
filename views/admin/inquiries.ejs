@@ -1,6 +1,6 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>Inquiries | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
+<%# Renders CRM records, status and assignment controls, and activity history. %><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>Inquiries | Solomon Rise &amp; Care</title></head><body class="admin-site admin-workspace-page">
 <%- include('../partials/header.ejs') %><div class="admin-workspace"><%- include('side-nav.ejs') %><main class="admin-workspace__main" id="main-content">
-  <header class="admin-workspace__heading"><h1>Inquiries</h1><p>Review messages, follow up with contacts, and track the next step.</p></header>
+  <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading"><h1>Inquiries</h1><p>Review messages, follow up with contacts, and track the next step.</p></header>
   <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
   <section class="inquiry-status-key" aria-labelledby="inquiry-status-key-title">
     <h2 id="inquiry-status-key-title">Status key</h2>
@@ -13,8 +13,8 @@
     </dl>
   </section>
   <div class="admin-table-wrap inquiry-table-wrap"><table class="admin-table admin-workspace-table inquiry-table">
-    <thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th></tr></thead>
-    <tbody>
+    <%# Define the column labels that give values in the table their meaning. %><thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th></tr></thead>
+    <%# Render the table rows from the records passed in by the server. %><tbody>
     <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="6">No inquiries to show.</td></tr><% } %>
     <% inquiries.forEach((item, index) => {
       const detailsId = 'inquiry-details-' + index;
@@ -30,7 +30,7 @@
         <td data-label="Organization / school"><%= item.university || item.organization || '—' %></td>
         <td data-label="Status">
           <% if (canEdit) { %>
-            <form class="inquiry-status-form" action="/admin/inquiries/<%= item.inquiry_id %>/status" method="post" data-accept-url="/admin/inquiries/<%= item.inquiry_id %>/accept" data-conversion-target="<%= item.conversionTarget || '' %>">
+            <%# Send the enabled inputs to the route named by this form’s action. %><form class="inquiry-status-form" action="/admin/inquiries/<%= item.inquiry_id %>/status" method="post" data-accept-url="/admin/inquiries/<%= item.inquiry_id %>/accept" data-conversion-target="<%= item.conversionTarget || '' %>">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <select name="status" aria-label="Status for inquiry <%= item.inquiry_id %>">
                 <% statuses.forEach(status => { %><option value="<%= status %>" <%= (item.status || 'New') === status ? 'selected' : '' %> <%= status === 'Partner/Donor' && (!item.conversionTarget || String(currentRole).toLowerCase() !== 'admin') ? 'disabled' : '' %>><%= status %></option><% }); %>
@@ -92,7 +92,7 @@
     </section>
   <% } %>
 </main></div>
-<dialog class="inquiry-confirm-dialog" id="inquiry-confirm-dialog" aria-labelledby="inquiry-confirm-title"><form class="inquiry-confirm-dialog__panel" id="inquiry-accept-form" method="post">
+<%# Keep this workflow in a dialog so users can return to the surrounding page after closing it. %><dialog class="inquiry-confirm-dialog" id="inquiry-confirm-dialog" aria-labelledby="inquiry-confirm-title"><form class="inquiry-confirm-dialog__panel" id="inquiry-accept-form" method="post">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><h2 id="inquiry-confirm-title">Confirm acceptance</h2>
   <p id="inquiry-confirm-copy">Add this contact to the appropriate table?</p>
   <div class="inquiry-confirm-dialog__actions"><button class="inquiry-confirm-cancel" type="button">Cancel</button><button type="submit">Confirm and add</button></div>

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Renders the shared admin create/edit form from the selected resource’s field definitions. %><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -15,7 +15,7 @@
         <section class="admin-form-panel" aria-labelledby="admin-form-heading">
             <h1 id="admin-form-heading"><%= pageTitle %></h1>
             <% if (formError) { %><p class="admin-notice admin-notice--error" role="alert"><%= formError %></p><% } %>
-            <form class="admin-record-form" action="<%= formAction %>" method="post">
+            <%# Send the enabled inputs to the route named by this form’s action. %><form class="admin-record-form" action="<%= formAction %>" method="post">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <% fields.forEach(function(field) { %>
                     <% const fieldError = fieldErrors && fieldErrors[field.name]; %>

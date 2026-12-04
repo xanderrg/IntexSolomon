@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Renders a reviewer’s edit form with existing report metrics, photo attachments, and consent evidence. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -25,7 +25,7 @@
   </style>
 </head>
 <body class="field-report-edit-page">
-  <header class="field-header"><nav class="field-header__inner" aria-label="Admin field reports">
+  <%# Display the page title and instructions before the interactive content. %><header class="field-header"><nav class="field-header__inner" aria-label="Admin field reports">
     <div class="field-report-edit-nav-links">
       <a href="/admin/dashboard">← Admin dashboard</a>
       <a href="/admin/field-reports?status=<%= returnStatus %>">Field reports</a>
@@ -46,13 +46,13 @@
       <p>Changes keep this report's current status. Photo and consent updates also update the Stories/Photos queue.</p>
     </div>
     <% if (pageError) { %><p class="field-error" role="alert"><%= pageError %></p><% } %>
-    <form id="field-report-edit-form" class="field-form" action="/admin/field-reports/<%= report.id %>/edit" method="post" enctype="multipart/form-data">
+    <%# Send the enabled inputs to the route named by this form’s action. %><form id="field-report-edit-form" class="field-form" action="/admin/field-reports/<%= report.id %>/edit" method="post" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" id="metrics-json" name="metricsJson" value="{}">
       <input type="hidden" id="consents-json" name="consentsJson" value="[]">
       <input type="hidden" id="keep-photos-json" name="keepPhotoIdsJson" value="[]">
       <input type="hidden" id="new-photo-ids-json" name="newPhotoIdsJson" value="[]">
-      <fieldset>
+      <%# Group the related controls under a single legend. %><fieldset>
         <legend>Entry details</legend>
         <p><label>Date <input name="date" type="date" required value="<%= payload.date || '' %>"></label></p>
         <section id="site-picker">

@@ -1,3 +1,5 @@
+// Shapes field report data for persistence in the shared database tables.
+
 const { randomUUID } = require('node:crypto');
 
 // Call after authorization and S3 uploads. The server supplies the trusted

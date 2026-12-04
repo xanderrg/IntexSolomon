@@ -1,5 +1,5 @@
-<!-- The report drawer shares the form page and reads both lists from IndexedDB. -->
-<dialog id="saved-panel" aria-labelledby="saved-heading">
+<%# Defines the Saved reports drawer that lists local drafts and queued reports in the field form. %><!-- The report drawer shares the form page and reads both lists from IndexedDB. -->
+<%# Keep this workflow in a dialog so users can return to the surrounding page after closing it. %><dialog id="saved-panel" aria-labelledby="saved-heading">
   <div class="field-panel__heading">
     <h2 id="saved-heading">Saved reports</h2>
     <button id="saved-close" type="button" autofocus>Close</button>

@@ -1,3 +1,5 @@
+// Validates public submissions and writes their contact, inquiry, pillar, and support links in one transaction.
+
 const inquiryTypes = new Set([
     'donor',
     'funder',
@@ -61,6 +63,7 @@ function text(value) {
     return typeof value === 'string' ? value.trim() : '';
 }
 
+// Apply type-specific fields and validate the visitor’s choices before opening a transaction.
 function validateInquiry(payload = {}) {
     const fields = {};
     const required = (key, label) => {
@@ -152,6 +155,7 @@ function validateInquiry(payload = {}) {
     };
 }
 
+// Resolve the submitted option codes to their database IDs.
 async function ensureInquiryReferences(trx, pillarCode, supportTypeCode) {
     if (!Object.hasOwn(PILLAR_OPTIONS, pillarCode) || !Object.hasOwn(SUPPORT_TYPE_OPTIONS, supportTypeCode)) {
         throw new InquiryReferenceDataError('Inquiry reference data has not been configured.');
@@ -178,6 +182,7 @@ async function ensureInquiryReferences(trx, pillarCode, supportTypeCode) {
     return { pillarId, supportTypeId };
 }
 
+// Reuse the matching contact and commit the inquiry, its relationships, and its optional receipt job together.
 async function createInquiry(db, payload, enqueueConfirmation) {
     const inquiry = validateInquiry(payload);
 
@@ -190,6 +195,7 @@ async function createInquiry(db, payload, enqueueConfirmation) {
             contact_last_name: inquiry.lastName,
             contact_phone_number: inquiry.phone
         };
+        // Use email to link repeat submissions to the existing contact without overwriting the saved profile.
         let [contact] = await trx('contact')
             .insert({ email: inquiry.email, ...contactValues })
             .onConflict('email')
@@ -221,6 +227,7 @@ async function createInquiry(db, payload, enqueueConfirmation) {
             .insert(inquiryValues)
             .returning('inquiry_id');
 
+        // Link the inquiry to its contact, pillar, and support type before the transaction commits.
         await trx('inquiry_contact').insert({
             inquiry_id: createdInquiry.inquiry_id,
             contact_id: contact.contact_id
@@ -235,6 +242,7 @@ async function createInquiry(db, payload, enqueueConfirmation) {
         });
 
         const inquiryId = String(createdInquiry.inquiry_id);
+        // Save the receipt job in the same transaction so it only becomes available after the inquiry is saved.
         if (enqueueConfirmation) await enqueueConfirmation(trx, inquiryId, inquiry);
         return { inquiryId };
     });
