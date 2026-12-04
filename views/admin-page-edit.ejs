@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/admin-workspace.css">
     <title>Page Editor | Solomon Rise &amp; Care</title>
 </head>
-<body class="admin-site">
+<body class="admin-site admin-workspace-page">
     <%- include('partials/header.ejs') %>
     <% const usesInlinePreview = ['home', 'our_impact', 'get_involved'].includes(page.page_name); %>
     <div class="admin-workspace">
@@ -315,6 +315,5 @@
     </main>
 
     </div>
-    <%- include('partials/footer.ejs') %>
 </body>
 </html>
