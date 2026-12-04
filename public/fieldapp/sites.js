@@ -9,8 +9,10 @@ function loadLeaflet() {
       const base = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet';
       const style = document.createElement('link');
       style.rel = 'stylesheet';
+      style.crossOrigin = 'anonymous';
       style.href = base + '.css';
       const script = document.createElement('script');
+      script.crossOrigin = 'anonymous';
       script.src = base + '.js';
       script.onload = () => resolve(window.L);
       script.onerror = reject;
@@ -53,7 +55,7 @@ function currentPosition() {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(({ coords }) => resolve([coords.latitude, coords.longitude]),
-      () => resolve(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 });
+      () => resolve(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 }
 
@@ -75,7 +77,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   const editorStatus = $('#site-editor-status');
   const creatingBusiness = () => type.value === businessType?.id;
   const businessType = profile.types.find(item => item.name === 'Business');
-  let map, pins, L, locationDot, placement;
+  let map, pins, L, locationDot, placement, pinIcon;
   let requestId;
   let position = record.lat == null ? null : [record.lat, record.lon];
   let saving = false;
@@ -93,6 +95,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     const action = ++placementRequest;
     const editorId = requestId;
     const initialCoordinates = [lat.value, lon.value];
+    if (editorId) editorStatus.textContent = 'Finding your current GPS location…';
     const [boundary, current] = await Promise.all([loadBoundary(), currentPosition()]);
     if (action !== placementRequest || editorId !== requestId || saving ||
         (editorId && (lat.value !== initialCoordinates[0] || lon.value !== initialCoordinates[1]))) return;
@@ -100,10 +103,18 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (current && insideBoundary(current, overviewBoundary)) {
       centeredPoint = current;
       if (editorId && (!onlyEmpty || (!lat.value && !lon.value))) showPlacement(current);
+      if (editorId) editorStatus.textContent = 'Current GPS location captured. You can adjust it if needed.';
       map?.setView(current, 15);
     } else {
       centeredPoint = null;
       fitCountry();
+      if (editorId) {
+        editorStatus.textContent = current && overviewBoundary
+          ? 'Your location is outside the Solomon Islands. Choose the site location manually.'
+          : current
+            ? 'The Solomon Islands boundary is unavailable. Open the app online once or enter coordinates.'
+            : 'GPS could not get a fix. Try Recenter map outdoors or enter coordinates.';
+      }
     }
   }
   const fitMapToWorkArea = () => {
@@ -132,7 +143,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (!map) return;
     if (placement) placement.setLatLng(point);
     else {
-      placement = L.marker(point, { draggable: true, title: editableLocation ? 'Report location' : 'New site location' }).addTo(map);
+      placement = L.marker(point, { icon: pinIcon, draggable: true, title: editableLocation ? 'Report location' : 'New site location' }).addTo(map);
       placement.on('dragend', () => {
         const { lat, lng } = placement.getLatLng();
         showPlacement([lat, lng]);
@@ -148,7 +159,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
           (locked && site.id !== record.workId)) continue;
       const label = document.createElement('span');
       label.textContent = site.name;
-      const pin = L.marker([site.lat, site.lon], { title: site.name, alt: site.name })
+      const pin = L.marker([site.lat, site.lon], { icon: pinIcon, title: site.name, alt: site.name })
         .addTo(pins).bindTooltip(label);
       pin.on('click', () => {
         selection.value = site.id;
@@ -162,7 +173,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (position && editableLocation) {
       if (placement) placement.setLatLng(position);
       else {
-        placement = L.marker(position, { draggable: true, title: 'Report location' }).addTo(map);
+        placement = L.marker(position, { icon: pinIcon, draggable: true, title: 'Report location' }).addTo(map);
         placement.on('dragend', () => {
           const { lat, lng } = placement.getLatLng();
           showPlacement([lat, lng]);
@@ -182,10 +193,30 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       L = await loadLeaflet();
       if (map || !type.value) return;
       map = L.map('site-map').setView(center, 6);
+      pinIcon = L.divIcon({ className: 'field-map-pin', iconSize: [16, 16], iconAnchor: [8, 8] });
+      map.createPane('field-country').style.zIndex = '190';
+      // Draw the saved coastline below the street tiles so the map still has context offline.
+      void loadBoundary().then(boundary => {
+        if (!boundary) return;
+        overviewBoundary = boundary;
+        L.geoJSON(boundary, {
+          pane: 'field-country', interactive: false,
+          style: { color: '#4c7762', weight: 1, fillColor: '#b7d5aa', fillOpacity: 1 },
+        }).addTo(map);
+        if (!centeredPoint && !position && !selection.value && editor?.hidden) fitCountry();
+      });
       fitMapToWorkArea();
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
+      });
+      const updateTiles = () => {
+        if (navigator.onLine && !map.hasLayer(tiles)) tiles.addTo(map);
+        if (!navigator.onLine && map.hasLayer(tiles)) tiles.remove();
+        notice.textContent = navigator.onLine ? '' : 'Offline map · saved site pins and island outlines';
+      };
+      updateTiles();
+      window.addEventListener('online', updateTiles);
+      window.addEventListener('offline', updateTiles);
       pins = L.layerGroup().addTo(map);
       map.on('click', event => {
         if (editableLocation && !saving) {
@@ -198,7 +229,6 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         showPlacement(position);
       }
       if (centeredPoint) map.setView(centeredPoint, 15);
-      notice.textContent = '';
       draw();
     } catch {
       notice.textContent = 'The map is unavailable. Choose a site from the list below.';
@@ -246,10 +276,6 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   });
   function openEditor() {
     if (!editor || !allowCreate) return;
-    if (!navigator.onLine && !profile.preview) {
-      notice.textContent = 'Connect to the internet to create a site.';
-      return;
-    }
     if (!editor.hidden) { name.focus(); return; }
     requestId = crypto.randomUUID();
     const kind = creatingBusiness() ? 'business' : 'project';
@@ -300,6 +326,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         site = { id: String(1 + Math.max(0, ...[...works.keys()].map(Number))),
           name: payload.name, kind: business ? 'business' : 'project', previewSite: true,
           project_type_id: payload.projectType, lat: payload.lat, lon: payload.lon };
+      } else if (!navigator.onLine) {
+        site = { id: payload.id, name: payload.name, kind: business ? 'business' : 'project',
+          project_type_id: payload.projectType, lat: payload.lat, lon: payload.lon, creation: payload };
       } else {
         const response = await fetch('/fieldapp/api/' + (business ? 'businesses' : 'projects'), {
           method: 'POST', signal: AbortSignal.timeout(20000),
@@ -331,10 +360,11 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
       map?.setView([site.lat, site.lon], 15);
       selection.dispatchEvent(new Event('input', { bubbles: true }));
       notice.textContent = profile.preview ? 'Site added to this preview.' :
-        (business ? 'Business' : 'Project') + ' created and selected.';
+        site.creation ? 'Site saved on this device. Use Sync now when connected.' :
+          (business ? 'Business' : 'Project') + ' created and selected.';
       selection.focus();
     } catch {
-      editorStatus.textContent = 'Could not confirm creation. Try again when connected.';
+      editorStatus.textContent = 'Could not save the site. Check your connection or device storage and try again.';
     } finally {
       saving = false;
       for (const input of inputs) input.disabled = false;
