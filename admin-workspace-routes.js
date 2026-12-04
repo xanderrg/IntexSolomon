@@ -27,7 +27,7 @@ const logInquiryActivity = async (trx, { inquiryId, employeeId, activityName, no
 };
 
 
-module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
+module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
   const router = express.Router();
   const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2' });
   router.use(requireLogin);
@@ -286,6 +286,44 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       count('inquiries', () => db('inquiries').where(builder => builder.whereNull('status').orWhereIn('status', ['New', 'In Conversation'])).count({ count: '*' }).first()),
       count('stories/photos', () => db('field_content').where('approval_status', 'pending').count({ count: '*' }).first())
     ]);
+    const visitorPeriod = ['today', '7d', '30d', '6mo'].includes(req.query.visitorPeriod)
+      ? req.query.visitorPeriod : '7d';
+    let visitorSeries = null;
+    let visitorDataError = false;
+    try {
+      visitorSeries = await siteVisitorAnalytics.getVisitorSeries(visitorPeriod);
+    } catch (error) {
+      visitorDataError = true;
+      console.error('Public site visitor metric unavailable:', error.name || 'CloudWatchError');
+    }
+    let visitorChart = null;
+    if (visitorSeries?.hasData && visitorSeries.buckets.length) {
+      const left = 58;
+      const right = 704;
+      const top = 20;
+      const bottom = 202;
+      const maxValue = Math.max(1, ...visitorSeries.buckets.map(bucket => bucket.value));
+      const points = visitorSeries.buckets.map((bucket, index) => {
+        const x = visitorSeries.buckets.length === 1
+          ? (left + right) / 2
+          : left + index * (right - left) / (visitorSeries.buckets.length - 1);
+        const y = bottom - bucket.value / maxValue * (bottom - top);
+        return { ...bucket, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+      });
+      const labels = [0, Math.floor((points.length - 1) / 2), points.length - 1]
+        .filter((value, index, all) => all.indexOf(value) === index)
+        .map(index => ({ x: points[index].x, label: points[index].label }));
+      visitorChart = {
+        points,
+        line: points.map(point => `${point.x},${point.y}`).join(' '),
+        yTicks: [0, .25, .5, .75, 1].map(fraction => ({
+          y: Number((bottom - fraction * (bottom - top)).toFixed(1)),
+          label: Math.round(fraction * maxValue),
+        })),
+        labels,
+        maxValue,
+      };
+    }
     let databaseReliability = null;
     const logGroupName = process.env.FIELD_DB_LOG_GROUP;
     const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2';
@@ -301,6 +339,10 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       counts: { pendingReports, openInquiries, pendingStoriesPhotos: pendingContent }, errors,
       databaseReliability,
       databaseReliabilitySourceConfigured,
+      visitorPeriod,
+      visitorSeries,
+      visitorDataError,
+      visitorChart,
       showEmployees: role(req) === 'admin' });
   });
 

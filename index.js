@@ -15,6 +15,7 @@ const { getPhotoGallery, getPhotoUrl, getPhotoJpeg, isSelectablePhotoKey, photoF
 const { addImpactPageDefaults } = require('./db/impact-page-fields');
 const { addGetInvolvedTextDefaults } = require('./db/get-involved-page-fields');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
+const { createSiteVisitorAnalytics } = require('./analytics/site-visitors');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -907,6 +908,13 @@ app.use('/admin', session({
     }
 }));
 
+const siteVisitorAnalytics = createSiteVisitorAnalytics({
+    secret: sessionSecret,
+    region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2',
+    environment: process.env.SITE_VISITOR_METRIC_ENV || 'production'
+});
+app.use(siteVisitorAnalytics.visitorMiddleware);
+
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
 const mapCountries = { 'Solomon Islands': { zoom: 5, countryCode: 'sb' } };
@@ -1283,6 +1291,7 @@ app.post('/admin/logout', requireLogin, requireAdminCsrf, async (req, res) => {
 // the public login and logout endpoints so those remain reachable.
 app.use('/admin', createAdminWorkspace({
     db,
+    siteVisitorAnalytics,
     requireLogin,
     requireAdminRoles,
     requireAdminCsrf,
