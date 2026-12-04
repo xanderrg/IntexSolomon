@@ -68,7 +68,6 @@
                     <div><dt>Date</dt><dd><%= dateLabel %></dd></div>
                     <div><dt>Work title</dt><dd><%= item.name %></dd></div>
                     <div><dt>Pillar</dt><dd><%= item.pillar || '—' %></dd></div>
-                    <div><dt>Entry type</dt><dd><%= payload.entryType || '—' %></dd></div>
                     <div><dt>Submitted by</dt><dd><%= item.display_name || '—' %></dd></div>
                     <% if (payload.lat != null || payload.lon != null) { %><div><dt>Location</dt><dd><%= payload.lat ?? '—' %>, <%= payload.lon ?? '—' %></dd></div><% } %>
                   </dl>

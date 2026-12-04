@@ -30,6 +30,8 @@
   <main class="field-main">
     <% const payload = report.payload || {}; const consentRows = Array.isArray(payload.consents) ? payload.consents : [];
        const metricValues = payload.metrics || {};
+       const hasPeopleMetric = metricType.metrics.some(metric => /people served/i.test(metric.name));
+       const hasHoursMetric = metricType.metrics.some(metric => /hours contributed/i.test(metric.name));
        const hasEmployeeMetric = metricType.metrics.some(metric => /employ/i.test(metric.name));
        const hasRevenueMetric = metricType.metrics.some(metric => /revenue/i.test(metric.name));
     %>
@@ -67,19 +69,11 @@
           <label>Latitude <input id="report-lat" name="lat" type="number" step="any" min="-90" max="90" value="<%= payload.lat ?? '' %>"></label>
           <label>Longitude <input id="report-lon" name="lon" type="number" step="any" min="-180" max="180" value="<%= payload.lon ?? '' %>"></label>
         </div>
-        <p><label>Entry type
-          <select name="entryType" id="entry-type" required>
-            <% [['visit','Visit'],['people_served','People served'],['business_metrics','Business metrics'],['story','Story']].forEach(([value,label]) => { %>
-              <option value="<%= value %>"<%= payload.entryType === value ? ' selected' : '' %>><%= label %></option>
-            <% }); %>
-          </select>
-        </label></p>
       </fieldset>
       <fieldset>
         <legend>Metrics</legend>
-        <p><label>Hours contributed <input name="hours" type="number" min="0" step="any" value="<%= payload.hours ?? '' %>"></label></p>
-        <% if (payload.entryType === 'people_served' || payload.people != null) { %><p><label>People served <input name="people" type="number" min="0" step="1" value="<%= payload.people ?? '' %>"></label></p><% } %>
-        <% if (payload.entryType === 'people_served' || payload.schoolRegistrations != null) { %><p><label>School registrations <input name="schoolRegistrations" type="number" min="0" step="1" value="<%= payload.schoolRegistrations ?? '' %>"></label></p><% } %>
+        <% if (!hasHoursMetric) { %><p><label>Hours contributed <input name="hours" type="number" min="0" step="any" value="<%= payload.hours ?? '' %>"></label></p><% } %>
+        <% if (!hasPeopleMetric && payload.people != null) { %><p><label>People served <input name="people" type="number" min="0" step="1" value="<%= payload.people ?? '' %>"></label></p><% } %>
         <% if (!hasEmployeeMetric && payload.employees != null) { %><p><label>Employees <input name="employees" type="number" min="0" step="1" value="<%= payload.employees ?? '' %>"></label></p><% } %>
         <% if (!hasRevenueMetric && payload.revenue != null) { %><p><label>Monthly revenue (SBD) <input name="revenue" type="number" min="0" step="any" value="<%= payload.revenue ?? '' %>"></label></p><% } %>
         <div id="configured-metric-fields"></div>
@@ -87,7 +81,7 @@
       <fieldset>
         <legend>Notes, photos, and consent</legend>
         <p><label>Note (optional) <textarea name="note" maxlength="5000"><%= payload.note || '' %></textarea></label></p>
-        <p id="story-field"><label>Story <textarea name="story" id="story-text" maxlength="10000"><%= payload.story || '' %></textarea></label></p>
+        <p id="story-field"><label>Story (optional) <textarea name="story" id="story-text" maxlength="10000"><%= payload.story || '' %></textarea></label></p>
         <p>Photos (optional, up to 8)</p>
         <% if (photos.length) { %>
           <ul id="existing-photos" class="field-photo-list">
@@ -158,7 +152,12 @@
   <script type="application/json" id="field-edit-workspace"><%- JSON.stringify({
     types: projectTypes, works: workSites,
     record: { workId: payload.workId, projectType: selectedTypeId, lat: payload.lat ?? null, lon: payload.lon ?? null },
-    metrics: payload.metrics || {},
+    metrics: payload.metrics || {}, legacyMetricValues: {
+      'People Served': payload.people ?? payload.schoolRegistrations ?? null,
+      'Hours Contributed': payload.hours ?? null,
+      'Employee Count': payload.employees ?? null,
+      'Monthly Revenue': payload.revenue ?? null,
+    },
   }).replace(/</g, '\\u003c') %></script>
   <script type="module">
     import { attachSitePicker } from '/fieldapp/sites.js';
@@ -176,7 +175,6 @@
     const photoStatus = document.getElementById('photo-status');
     const consentList = document.getElementById('consent-list');
     const storyText = document.getElementById('story-text');
-    const storyField = document.getElementById('story-field');
     const newPhotoIdsInput = document.getElementById('new-photo-ids-json');
     const metricFields = document.getElementById('configured-metric-fields');
     const metricValuesByType = new Map([[String(workspace.record.projectType), workspace.metrics]]);
@@ -191,7 +189,14 @@
       }
       const typeId = form.elements.projectType.value;
       const type = workspace.types.find(item => String(item.id) === String(typeId));
-      const definitions = type?.metrics || [];
+      const supportedMetrics = {
+        Education: ['People Served', 'Hours Contributed'],
+        'Basic Human Needs': ['People Served', 'Hours Contributed'],
+        'Job Creation': ['Employee Count', 'Monthly Revenue'],
+      }[type?.pillar] || ['People Served', 'Hours Contributed', 'Employee Count', 'Monthly Revenue'];
+      const supportedNames = new Set(supportedMetrics.map(name => name.toLowerCase()));
+      const definitions = (type?.metrics || []).filter(metric => !metric.legacyOnly && supportedNames.has(String(metric.name).toLowerCase()));
+      const retiredSchoolMetric = type?.metrics?.find(metric => /school registrations/i.test(metric.name));
       const values = metricValuesByType.get(String(typeId)) || {};
       metricFields.replaceChildren();
       if (definitions.length) {
@@ -205,9 +210,18 @@
         input.min = '0';
         input.step = metric.type === 'integer' ? '1' : 'any';
         input.dataset.metricId = metric.id;
-        input.value = values[metric.id] ?? '';
+        input.value = values[metric.id] ?? (metric.name === 'People Served' && retiredSchoolMetric ? values[retiredSchoolMetric.id] : undefined) ?? workspace.legacyMetricValues[metric.name] ?? '';
         const label = document.createElement('label');
-        label.append(metric.name + ' ', input);
+        const title = document.createElement('span');
+        title.textContent = metric.name;
+        label.append(title);
+        if (metric.description) {
+          const hint = document.createElement('small');
+          hint.className = 'field-help metric-description';
+          hint.textContent = metric.description;
+          label.append(hint);
+        }
+        label.append(input);
         const row = document.createElement('p');
         row.append(label);
         metricFields.append(row);
@@ -237,7 +251,7 @@
     }
     function updateContentChoices() {
       const choices = activePhotoIds().map((id, index) => [id, 'Photo ' + (index + 1)]);
-      if (document.getElementById('entry-type').value === 'story') choices.unshift(['story', 'Story']);
+      if (storyText.value.trim()) choices.unshift(['story', 'Story']);
       document.querySelectorAll('[data-key="content"]').forEach(select => {
         const previous = select.value;
         select.replaceChildren(new Option('Choose content', ''));
@@ -256,13 +270,6 @@
           });
         });
       });
-    }
-    function updateStoryField() {
-      const isStory = document.getElementById('entry-type').value === 'story';
-      storyField.hidden = !isStory;
-      storyText.required = isStory;
-      storyText.disabled = !isStory;
-      updateContentChoices();
     }
     function addConsent() {
       const card = document.getElementById('consent-template').content.firstElementChild.cloneNode(true);
@@ -304,7 +311,6 @@
     document.querySelectorAll('.keep-photo').forEach(input => input.addEventListener('change', updateContentChoices));
     form.elements.projectType.addEventListener('input', renderConfiguredMetrics);
     form.elements.workId.addEventListener('input', renderConfiguredMetrics);
-    document.getElementById('entry-type').addEventListener('change', updateStoryField);
     storyText.addEventListener('input', updateContentChoices);
     document.getElementById('add-consent').addEventListener('click', addConsent);
     document.getElementById('no-people').addEventListener('change', updateConsentFields);
@@ -353,7 +359,6 @@
     document.querySelectorAll('[data-consent-card]').forEach(card => {
       card.querySelectorAll('[data-remove-consent]').forEach(button => button.addEventListener('click', () => card.remove()));
     });
-    updateStoryField();
     renderConfiguredMetrics();
     updateConsentFields();
     updateContentChoices();
