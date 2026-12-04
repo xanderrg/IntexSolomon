@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Lists configured project types and site instances and links to the forms for adding them. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <div class="admin-workspace">
     <%- include('side-nav.ejs') %>
     <main class="admin-workspace__main" id="main-content">
-      <header class="admin-workspace__heading">
+      <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading">
         <h1>Projects &amp; businesses</h1>
         <p>Project types group related work. The totals below use approved field reports.</p>
       </header>
@@ -29,7 +29,7 @@
         <header class="project-catalog-table-heading"><h2 id="project-catalog-table-title">Project types</h2></header>
         <div class="project-catalog-pillar-panel">
           <span class="project-catalog-pillar-label">Browse by pillar</span>
-          <nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
+          <%# Provide links or actions for moving within this area of the app. %><nav class="project-pillar-tabs" aria-label="Filter project types by pillar">
             <% pillarOrder.forEach(pillar => { %>
               <a href="/admin/project-catalog?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a>
             <% }); %>
@@ -37,8 +37,8 @@
         </div>
         <div class="admin-table-wrap project-catalog-table-wrap">
         <table class="admin-table admin-workspace-table project-catalog-table">
-          <thead><tr><th>Project type</th><th>Created</th><th>Instances</th><th>Configured metrics &amp; approved totals</th></tr></thead>
-          <tbody>
+          <%# Define the column labels that give values in the table their meaning. %><thead><tr><th>Project type</th><th>Created</th><th>Instances</th><th>Configured metrics &amp; approved totals</th></tr></thead>
+          <%# Render the table rows from the records passed in by the server. %><tbody>
             <% if (!rows.length) { %><tr><td colspan="4">No project types in this pillar yet.</td></tr><% } %>
             <% rows.forEach(type => { %>
               <tr>

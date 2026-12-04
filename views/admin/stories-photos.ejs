@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Groups field stories and photos by pillar and shows consent evidence and available review actions. %><!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -11,19 +11,19 @@
   <div class="admin-workspace">
     <%- include('side-nav.ejs') %>
     <main class="admin-workspace__main" id="main-content">
-      <header class="admin-workspace__heading">
+      <%# Display the page title and instructions before the interactive content. %><header class="admin-workspace__heading">
         <h1>Stories/Photos</h1>
         <p>Approve content only when consent is present and has not been withdrawn. Approval adds it to the page editor gallery; it does not publish it.</p>
       </header>
-      <nav class="project-pillar-tabs" aria-label="Filter stories and photos by pillar">
+      <%# Provide links or actions for moving within this area of the app. %><nav class="project-pillar-tabs" aria-label="Filter stories and photos by pillar">
         <a href="/admin/stories-photos?pillar=All%20pillars" class="<%= activePillar === 'All pillars' ? 'is-active' : '' %>" <%= activePillar === 'All pillars' ? 'aria-current="page"' : '' %>>All pillars</a>
         <% pillarOrder.forEach(pillar => { %><a href="/admin/stories-photos?pillar=<%= encodeURIComponent(pillar) %>" class="<%= activePillar === pillar ? 'is-active' : '' %>" <%= activePillar === pillar ? 'aria-current="page"' : '' %>><%= pillar %></a><% }); %>
       </nav>
       <% if (pageError) { %><p class="admin-notice admin-notice--error" role="alert"><%= pageError %></p><% } %>
       <div class="admin-table-wrap">
-        <table class="admin-table admin-workspace-table stories-photos-table">
-          <thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Submitted</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
-          <tbody>
+        <table class="admin-table admin-workspace-table stories-photos-table <%= canReview ? 'stories-photos-table--review' : 'stories-photos-table--read-only' %>">
+          <%# Define the column labels that give values in the table their meaning. %><thead><tr><th>Type</th><th>Content</th><th>Work</th><th>Submitted</th><th>Consent</th><th>Status</th><% if (canReview) { %><th>Actions</th><% } %></tr></thead>
+          <%# Render the table rows from the records passed in by the server. %><tbody>
             <% if (!assets.length) { %><tr><td colspan="<%= canReview ? 7 : 6 %>">No stories or photos are available.</td></tr><% } %>
             <% assets.forEach((item, index) => {
               const hasConsent = Number(item.consent_count) > 0;
@@ -46,7 +46,7 @@
                   <td data-label="Actions" class="stories-photos-actions">
                     <% if (item.revision_id) { %><a class="field-report-edit-link" href="/admin/field-reports/<%= item.revision_id %>/edit">Edit</a><% } %>
                     <% if (pending) { %>
-                      <form class="admin-inline-form" action="/admin/stories-photos/<%= item.content_id %>/review" method="post">
+                      <%# Send the enabled inputs to the route named by this form’s action. %><form class="admin-inline-form" action="/admin/stories-photos/<%= item.content_id %>/review" method="post">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                         <input type="hidden" name="pillar" value="<%= activePillar %>">
                         <button name="status" value="approved" <%= !hasConsent || withdrawn ? 'disabled title="Current consent is required"' : '' %>>Approve</button>
@@ -59,10 +59,10 @@
               <tr class="stories-photos-details-row" id="<%= detailId %>" hidden>
                 <td colspan="<%= canReview ? 7 : 6 %>">
                   <div class="field-report-form-preview">
-                    <fieldset>
+                    <%# Group the related controls under a single legend. %><fieldset>
                       <legend><%= item.photo_id ? 'Photo' : 'Story' %></legend>
                       <% if (item.story_text) { %><div class="field-report-text-block"><strong>Story</strong><p><%= item.story_text %></p></div><% } %>
-                      <% if (item.photo_id) { %><img class="stories-photos-preview" src="/admin/stories-photos/<%= item.content_id %>/photo" alt="Photo attached to <%= item.work_title || 'field report' %>"><% } %>
+                      <% if (item.photo_id) { %><img class="stories-photos-preview" src="/admin/stories-photos/<%= item.content_id %>/photo" alt="<%= item.alt_text || 'user submitted image' %>"><% } %>
                       <% if (!item.story_text && !item.photo_id) { %><p>No story text or photo is attached.</p><% } %>
                       <% if (item.s3_file_key && !item.photo_id) { %><p class="admin-cell-note">Photo storage reference is present, but this record is not linked to a gallery photo.</p><% } %>
                       <% if (item.approved_at) { %><p class="field-help">Approved <%= new Date(item.approved_at).toLocaleDateString() %></p><% } %>

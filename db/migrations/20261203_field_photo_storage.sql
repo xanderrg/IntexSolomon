@@ -1,6 +1,7 @@
 -- Apply before deploying field photo sync to S3.
 BEGIN;
 
+-- Connect field photo revisions to photo library metadata while retaining support for older inline JPEGs.
 ALTER TABLE field_app.photo
     ALTER COLUMN jpeg DROP NOT NULL,
     ADD COLUMN photo_library_id uuid UNIQUE REFERENCES public.photo_library (photo_id),

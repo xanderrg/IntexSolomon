@@ -1,4 +1,4 @@
-<!doctype html>
+<%# Renders field revision review and conflict resolution controls for authorized staff. %><!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><title>Field review | SR&amp;C Admin</title></head>
 <body class="field-review-page">
@@ -41,7 +41,7 @@
           <% } %>
         </details>
       <% } %>
-      <form action="/admin/field-records/<%= record.id %>" method="post">
+      <%# Send the enabled inputs to the route named by this form’s action. %><form action="/admin/field-records/<%= record.id %>" method="post">
         <% if (record.status === 'conflict') { %>
           <button name="action" value="use_revision">Use conflicting version for review</button>
           <button name="action" value="reject">Keep current version</button>

@@ -5,6 +5,7 @@
 
 BEGIN;
 
+-- Adjust the existing public.project_type schema for this migration.
 ALTER TABLE public.project_type
     ADD COLUMN IF NOT EXISTS project_type_description text NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS pillar_id bigint REFERENCES public.pillars (pillar_id),

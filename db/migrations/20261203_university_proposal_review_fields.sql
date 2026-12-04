@@ -1,8 +1,10 @@
 -- Store the student's submitted project details and consent separately from
 -- the published opportunity they selected. Proposal status is staff-managed.
 
+-- Apply the submission metadata fields together so staff can review a consistent proposal record.
 BEGIN;
 
+-- Adjust the existing public.university_project_proposal schema for this migration.
 ALTER TABLE public.university_project_proposal
     ADD COLUMN IF NOT EXISTS proposal_title text,
     ADD COLUMN IF NOT EXISTS proposal_pillar text,

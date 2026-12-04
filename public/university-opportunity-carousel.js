@@ -1,3 +1,5 @@
+// Moves through published university opportunities and updates navigation controls.
+
 (() => {
     const track = document.getElementById('university_opportunity_track');
     if (!track) return;
@@ -8,11 +10,31 @@
     const nextButton = document.querySelector('[data-opportunity-next]');
     const status = document.getElementById('university_opportunity_status');
 
+    track.addEventListener('click', event => {
+        const button = event.target instanceof Element
+            ? event.target.closest('[data-expand-opportunity]')
+            : null;
+        if (!button) return;
+
+        const card = button.closest('.university-opportunity-card');
+        const details = document.getElementById(button.getAttribute('aria-controls'));
+        if (!card || !details) return;
+        const summary = card.querySelector('.university-opportunity-card__summary');
+
+        const expanded = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(expanded));
+        button.textContent = expanded ? 'Less details' : 'More details';
+        details.hidden = !expanded;
+        if (summary) summary.hidden = expanded;
+        card.classList.toggle('is-expanded', expanded);
+    });
+
     if (slides.length < 2 || !controls || !previousButton || !nextButton) return;
 
     let currentIndex = 0;
     let scrollTimer;
 
+    // Update carousel controls for the number of available opportunities and current layout.
     function syncCarouselVisibility() {
         const canScroll = track.scrollWidth > track.clientWidth + 2;
         controls.hidden = !canScroll;
@@ -29,6 +51,7 @@
         return canScroll;
     }
 
+    // Select the slide nearest the current horizontal scroll position.
     function indexAtCurrentPosition() {
         return slides.reduce((nearest, slide, index) => {
             const slideOffset = slide.offsetLeft - slides[0].offsetLeft;
@@ -39,6 +62,7 @@
         }, 0);
     }
 
+    // Refresh the active opportunity and navigation controls after scrolling.
     function updateCarouselState(announce = false) {
         const nextIndex = indexAtCurrentPosition();
         const changed = nextIndex !== currentIndex;
@@ -53,6 +77,7 @@
         }
     }
 
+    // Scroll the requested opportunity into view.
     function showOpportunity(index) {
         if (index < 0 || index >= slides.length) return;
         const slideOffset = slides[index].offsetLeft - slides[0].offsetLeft;

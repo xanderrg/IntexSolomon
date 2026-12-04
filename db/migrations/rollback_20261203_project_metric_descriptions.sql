@@ -15,6 +15,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Remove only the public.project_metrics rows selected by this statement.
 DELETE FROM public.project_metrics AS current
 WHERE NOT EXISTS (
   SELECT 1
@@ -23,6 +24,7 @@ WHERE NOT EXISTS (
     AND original.metric_id = current.metric_id
 );
 
+-- Apply the backfill or correction to matching rows in public.project_metrics.
 UPDATE public.project_metrics AS current
 SET metric_description = original.metric_description
 FROM public.codex_backup_20261203_project_metrics AS original
@@ -36,6 +38,7 @@ WHERE NOT EXISTS (
   WHERE original.metric_id = current.metric_id
 );
 
+-- Adjust the existing public.project_metrics schema for this migration.
 ALTER TABLE public.project_metrics
   DROP COLUMN IF EXISTS metric_description;
 

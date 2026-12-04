@@ -1,4 +1,5 @@
 -- Apply once to the project database before running the field app.
+-- Isolate field authentication and versioned report tables from the shared public reporting schema.
 CREATE SCHEMA IF NOT EXISTS field_app;
 
 -- Staff access is explicitly granted to a Cognito user by immutable subject ID.
@@ -9,6 +10,7 @@ CREATE TABLE IF NOT EXISTS field_app.staff (
   active boolean NOT NULL DEFAULT true
 );
 
+-- Define field_app.work and its initial keys and constraints.
 CREATE TABLE IF NOT EXISTS field_app.work (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('project', 'business')),
@@ -31,6 +33,7 @@ CREATE TABLE IF NOT EXISTS field_app.session (
   data jsonb NOT NULL,
   expires_at timestamptz NOT NULL
 );
+-- Add the field_session_expiry index for the columns and conditions below.
 CREATE INDEX IF NOT EXISTS field_session_expiry ON field_app.session (expires_at);
 
 -- An entry has a stable device-generated ID. Every submission has its own revision ID.

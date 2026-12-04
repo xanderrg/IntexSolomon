@@ -1,3 +1,5 @@
+// Controls navigation between parts of Get Involved so visitors can reach the relevant section on smaller screens.
+
 (() => {
     const nav = document.querySelector('.get-involved-main .page-section-nav');
     if (!nav) return;

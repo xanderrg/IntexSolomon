@@ -1,3 +1,5 @@
+// Uploads queued sites before their dependent reports. Keeps a report and its attachments on the device until the server confirms completion.
+
 // Upload submitted reports only when Sync now is pressed.
 
 import { getLocalSites, putLocalSite, getRecords, updateRecord } from './store.js';
@@ -19,6 +21,7 @@ export async function loadSetup() {
   return (await send('setup')).json();
 }
 
+// Read current byte-array attachments and support previously saved Blob attachments.
 function savedPhotoBytes(photo) {
   if (photo.bytes instanceof ArrayBuffer) return Promise.resolve(photo.bytes);
   if (!(photo.blob instanceof Blob)) return Promise.resolve(null);
@@ -40,9 +43,11 @@ function savedPhotoBytes(photo) {
   });
 }
 
+// Reconcile newly created sites before uploading dependent reports and their attachments.
 async function uploadOutbox(setup) {
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
   if (setup.preview) return { received: 0 };
+  // Upload locally created sites first so reports can use their assigned server IDs.
   const sites = new Map((await getLocalSites(setup.owner)).map(site => [site.id, site]));
   let sitesReceived = 0;
   let siteFailure;
@@ -88,6 +93,7 @@ async function uploadOutbox(setup) {
       return { ...current, state: 'queued', attempted: true, lease };
     });
     if (!item) continue;
+    // Only the worker holding this lease can update this revision or remove its local copy.
     const finish = changes => updateRecord(item.id, current =>
       current?.owner === setup.owner && current.state === 'queued' && current.lease === lease &&
       current.payload.revision === item.payload.revision
@@ -100,11 +106,13 @@ async function uploadOutbox(setup) {
         await finish({ errorCode: 'site_pending', errorStep: 'site' });
         continue;
       }
+      // Register the report and its expected photo IDs before sending the image bytes.
       const attachments = item.attachments;
       await send('records', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Field-Owner': item.owner },
         body: JSON.stringify({ ...item.payload, workId, photos: attachments.map(photo => photo.id) }),
       });
+      // Read each photo from local storage and upload it under its stable ID so retries can reuse the same attachment.
       step = 'photo';
       for (const photo of attachments) {
         const bytes = await savedPhotoBytes(photo);
@@ -116,6 +124,7 @@ async function uploadOutbox(setup) {
           body: bytes,
         });
       }
+      // Ask the server to verify all attachments before it makes the revision available for review.
       step = 'completion';
       const { status } = await (await send('revisions/' + item.payload.revision + '/complete', { method: 'POST', headers: { 'X-Field-Owner': item.owner } })).json();
       // Keep the local entry until the server confirms a complete revision.
@@ -125,6 +134,7 @@ async function uploadOutbox(setup) {
       if (await finish(null) === null) received += 1;
     } catch (error) {
       const details = { errorStatus: error.status, errorCode: error.code, errorStep: step };
+      // Keep other failures in the retry queue. An expired session stops this sync pass.
       if (![403, 409, 413, 422].includes(error.status)) {
         await finish(details);
         if (error.status === 401) throw error;

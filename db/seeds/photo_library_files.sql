@@ -29,6 +29,7 @@ WITH requested_files (s3_file_key) AS (
         ('Small business classes.JPG'),
         ('WASH Station.JPG')
 )
+-- Populate public.photo_library using the rows or query defined below.
 INSERT INTO public.photo_library (s3_file_key)
 SELECT requested_files.s3_file_key
 FROM requested_files

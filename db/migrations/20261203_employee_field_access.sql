@@ -2,7 +2,9 @@
 -- employee-based field login. Leave the old staff table in place during rollout.
 BEGIN;
 
+-- Adjust the existing field_app.staff schema for this migration.
 ALTER TABLE field_app.staff ALTER COLUMN field_access SET DEFAULT true;
+-- Apply the backfill or correction to matching rows in field_app.staff.
 UPDATE field_app.staff SET field_access = true;
 
 ALTER TABLE public.employees
@@ -19,6 +21,7 @@ WHERE e.employee_id = s.employee_id
   AND e.cognito_sub IS NULL
   AND (SELECT count(*) FROM field_app.staff WHERE employee_id = e.employee_id) = 1;
 
+-- Add the employees_field_cognito_sub_uidx index for the columns and conditions below.
 CREATE UNIQUE INDEX IF NOT EXISTS employees_field_cognito_sub_uidx
     ON public.employees (cognito_sub);
 

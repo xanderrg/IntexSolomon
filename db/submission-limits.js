@@ -1,3 +1,5 @@
+// Applies a weekly submission limit using normalized email and form type so repeat requests cannot bypass the limit by racing.
+
 const WEEKLY_SUBMISSION_LIMIT = 3;
 
 class SubmissionRateLimitError extends Error {

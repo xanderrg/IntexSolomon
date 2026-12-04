@@ -1,3 +1,5 @@
+// Manages project selection, proposal upload, and submission feedback for university applicants.
+
 const proposalForm = document.getElementById('universityProposalForm');
 const proposalProjectId = document.getElementById('proposalProjectId');
 const proposalStatus = document.getElementById('universityProposalStatus');
@@ -9,6 +11,7 @@ document.querySelector('[data-close-proposal-success]')?.addEventListener('click
     proposalSuccessDialog?.close();
 });
 
+// Display in-progress, success, or error feedback near the proposal form.
 function showProposalStatus(message, isError = false) {
     if (!proposalStatus) return;
     proposalStatus.textContent = message;
@@ -18,6 +21,7 @@ function showProposalStatus(message, isError = false) {
 }
 
 document.querySelectorAll('[data-apply-project]').forEach((button) => {
+    // Copy the selected opportunity into the proposal form.
     button.addEventListener('click', () => {
         if (!proposalForm) return;
         activeOpportunityButton = button;
@@ -41,6 +45,7 @@ document.querySelector('[data-cancel-proposal]')?.addEventListener('click', () =
     activeOpportunityButton?.focus();
 });
 
+// Send the proposal form as multipart data so text fields and the attachment arrive together.
 proposalForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!proposalForm.reportValidity()) return;

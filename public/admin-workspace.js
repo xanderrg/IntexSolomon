@@ -1,3 +1,5 @@
+// Adds interactive behavior to employee and inquiry views, including form helpers and inquiry history.
+
 document.addEventListener('DOMContentLoaded', () => {
   const emailInput = document.querySelector('#new-employee-email');
   const usernameInput = document.querySelector('#new-employee-username');
