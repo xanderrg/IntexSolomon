@@ -2,10 +2,14 @@
 
 // User data belongs in IndexedDB. The service worker cache is only for app files.
 const opened = new Promise((resolve, reject) => {
-  const request = indexedDB.open('srca-field', 1);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('settings');
-    request.result.createObjectStore('records', { keyPath: 'id' });
+  const request = indexedDB.open('srca-field', 2);
+  request.onupgradeneeded = event => {
+    if (event.oldVersion < 1) {
+      request.result.createObjectStore('settings');
+      request.result.createObjectStore('records', { keyPath: 'id' });
+    }
+    const sites = request.result.createObjectStore('sites', { keyPath: 'id' });
+    sites.createIndex('owner', 'owner');
   };
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error);
@@ -20,6 +24,10 @@ async function access(store, mode, operation) {
     transaction.onabort = () => reject(transaction.error || request?.error);
   });
 }
+
+// Keep the server ID mapping so older drafts can still reference their local site.
+export const getLocalSites = owner => access('sites', 'readonly', store => store.index('owner').getAll(owner));
+export const putLocalSite = site => access('sites', 'readwrite', store => store.put(site));
 
 export const getProfile = () => access('settings', 'readonly', store => store.get('profile'));
 export const putProfile = profile => access('settings', 'readwrite', store => store.put(profile, 'profile'));

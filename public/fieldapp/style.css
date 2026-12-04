@@ -153,6 +153,12 @@ button:disabled { opacity: .55; cursor: default; }
   border: 1px solid #b6cbd5;
   border-radius: .6rem;
 }
+.field-map-pin {
+  background: #126b88;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #163a41aa;
+}
 #new-business, #new-project {
   position: absolute;
   z-index: 500;

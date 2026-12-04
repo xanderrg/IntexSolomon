@@ -1,6 +1,6 @@
 // Upload submitted reports only when Sync now is pressed.
 
-import { getRecords, updateRecord } from './store.js';
+import { getLocalSites, putLocalSite, getRecords, updateRecord } from './store.js';
 
 const api = '/fieldapp/api/';
 
@@ -21,6 +21,30 @@ export async function loadSetup() {
 async function uploadOutbox(setup) {
   // Local preview keeps its outbox on this device and never calls an upload endpoint.
   if (setup.preview) return { received: 0 };
+  const sites = new Map((await getLocalSites(setup.owner)).map(site => [site.id, site]));
+  let sitesReceived = 0;
+  let siteFailure;
+  // Create sites first so each dependent report can use the server's site ID.
+  for (const site of sites.values()) {
+    if (site.serverId) continue;
+    try {
+      const response = await send(site.kind === 'business' ? 'businesses' : 'projects', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Field-Owner': setup.owner },
+        body: JSON.stringify(site.creation),
+      });
+      const created = await response.json();
+      const serverId = String(created.id);
+      if (!/^[1-9][0-9]{0,17}$/.test(serverId)) throw new Error('Invalid site receipt');
+      await putLocalSite({ ...site, serverId });
+      site.serverId = serverId;
+      sitesReceived += 1;
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error;
+      siteFailure = error.code === 'field_business_pillar_missing'
+        ? 'A business is still on this device. Ask an administrator to add the Job Creation pillar.'
+        : 'Some sites and their reports are still on this device. Check your connection and retry sync.';
+    }
+  }
   const records = (await getRecords()).filter(item => item.owner === setup.owner);
   // Clear old receipts created by earlier app versions.
   for (const item of records.filter(item => item.state === 'received')) {
@@ -47,10 +71,16 @@ async function uploadOutbox(setup) {
       current.payload.revision === item.payload.revision
         ? changes === null ? null : { ...current, ...changes, lease: 0 } : undefined);
     try {
+      const currentSite = sites.get(item.payload.workId);
+      const workId = currentSite?.serverId || item.payload.workId;
+      if (!/^[1-9][0-9]{0,17}$/.test(workId)) {
+        await finish({});
+        continue;
+      }
       const attachments = item.attachments;
       await send('records', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Field-Owner': item.owner },
-        body: JSON.stringify({ ...item.payload, photos: attachments.map(photo => photo.id) }),
+        body: JSON.stringify({ ...item.payload, workId, photos: attachments.map(photo => photo.id) }),
       });
       for (const photo of attachments) {
         const body = new FormData();
@@ -75,7 +105,7 @@ async function uploadOutbox(setup) {
       blocked = true;
     }
   }
-  return { received, blocked, failure };
+  return { received, blocked, failure, sitesReceived, siteFailure };
 }
 
 // Prevent simultaneous manual sync attempts from separate tabs.
