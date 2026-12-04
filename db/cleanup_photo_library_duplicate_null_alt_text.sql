@@ -48,6 +48,7 @@ WITH ranked_photos AS (
       AND duplicate_rank > 1
       AND alt_text IS NULL
 )
+-- Remove only the public.photo_library rows selected by this statement.
 DELETE FROM public.photo_library AS photo
 USING duplicates_to_remove
 WHERE photo.photo_id = duplicates_to_remove.photo_id

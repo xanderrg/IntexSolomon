@@ -1,4 +1,4 @@
-<aside class="admin-side-nav" aria-label="Admin pages">
+<%# Shares navigation across staff pages and uses the active page and role to render the appropriate links. %><aside class="admin-side-nav" aria-label="Admin pages">
   <div class="admin-side-nav__identity">
     <span>SR&amp;C</span>
     <strong>Workspace</strong>
@@ -7,7 +7,7 @@
     <span>Menu</span><span class="admin-side-nav__menu-icon" aria-hidden="true">☰</span>
   </button>
   <button class="admin-side-nav__scroll-cue" type="button" aria-label="Scroll down to more admin pages" hidden>↓</button>
-  <nav id="admin-primary-nav">
+  <%# Provide links or actions for moving within this area of the app. %><nav id="admin-primary-nav">
     <a class="<%= activePage === 'dashboard' ? 'is-active' : '' %>" href="/admin/dashboard">Dashboard</a>
     <% if (String(currentRole).toLowerCase() === 'admin') { %>
       <a class="<%= activePage === 'employees' ? 'is-active' : '' %>" href="/admin/employees">Employees</a>
@@ -24,7 +24,7 @@
   <div class="admin-side-nav__footer">
     <span><%= currentEmployee.emp_first_name %> <%= currentEmployee.emp_last_name %></span>
     <span><%= currentRole %></span>
-    <form action="/admin/logout" method="post">
+    <%# Send the enabled inputs to the route named by this form’s action. %><form action="/admin/logout" method="post">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button type="submit">Sign out</button>
     </form>

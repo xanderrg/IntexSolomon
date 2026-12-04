@@ -1,3 +1,5 @@
+// Looks up photo library metadata, builds gallery entries, and returns browser-compatible image URLs or converted JPEGs.
+
 
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -26,6 +28,7 @@ function isHeicKey(key) {
     return typeof key === 'string' && /\.(heic|heif)$/i.test(key);
 }
 
+// Use the key extension to decide what MIME type the image response needs.
 function photoContentType(key) {
     if (typeof key !== 'string') return null;
     const dotIndex = key.lastIndexOf('.');
@@ -46,6 +49,7 @@ function localHeicJpegUrl(photoId, bucket) {
     return `/media/photos/${encodeURIComponent(photoId)}.jpg?${new URLSearchParams({ bucket })}`;
 }
 
+// Generate a temporary read URL for one S3 object.
 function signPhotoUrl(bucket, key, responseContentType, expiresIn = 300) {
     return getSignedUrl(
         s3,
@@ -54,6 +58,7 @@ function signPhotoUrl(bucket, key, responseContentType, expiresIn = 300) {
     );
 }
 
+// Resolve a library ID to an image URL the browser can display.
 async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverride } = {}) {
     const bucket = bucketOverride || process.env.PHOTOS_S3_BUCKET;
     if (!bucket || !photoId) return null;
@@ -76,6 +81,7 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
     return null;
 }
 
+// Load an image that needs conversion and produce the JPEG response used by the site.
 async function getPhotoJpeg(db, photoId, bucket) {
     if (!bucket || !photoId) return null;
     const photo = await db('photo_library')
@@ -109,6 +115,7 @@ async function getPhotoJpeg(db, photoId, bucket) {
     }
 }
 
+// Shape eligible library rows into picker items with filenames, folders, and previews.
 async function getPhotoGallery(db, { bucket: bucketOverride } = {}) {
     const bucket = bucketOverride || process.env.PHOTOS_S3_BUCKET;
 

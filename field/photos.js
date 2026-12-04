@@ -1,3 +1,5 @@
+// Uploads field JPEGs to pillar-specific S3 keys, registers their photo IDs, and reads the stored image for authorized callers.
+
 const { createHash } = require('node:crypto');
 const query = require('./query');
 const monitoredTransaction = require('./monitoredTransaction');
@@ -10,6 +12,7 @@ const folders = new Map([
 ]);
 const clients = new Map();
 
+// Choose the bucket and regional client from the stored key, including the legacy upload path.
 function storage(key) {
   const legacy = key.startsWith('field-photos/');
   const bucket = legacy ? process.env.FIELD_PHOTOS_S3_BUCKET || websiteBucket : websiteBucket;
@@ -37,6 +40,7 @@ async function photoKey(trx, revision, photo) {
   return `${folder}/field-photos/${revision}/${photo}.jpg`;
 }
 
+// Use a conditional write and compare the stored checksum when retrying an upload.
 async function putPhoto(key, bytes, digest) {
   const { client, bucket, sdk } = storage(key);
   const abortSignal = AbortSignal.timeout(12_000);
@@ -54,6 +58,7 @@ async function putPhoto(key, bytes, digest) {
   }
 }
 
+// Confirm that the revision expects this photo and link the uploaded object to the library in the database.
 async function savePhoto(db, { revision, photo, bytes, subject }) {
   const digest = createHash('sha256').update(bytes).digest('hex');
   return monitoredTransaction(db, async trx => {
@@ -79,6 +84,7 @@ async function savePhoto(db, { revision, photo, bytes, subject }) {
   }, 'save_field_photo');
 }
 
+// Register a newly uploaded image on the revision created by an admin edit.
 async function saveAdminPhoto(trx, { revision, photo, bytes }) {
   const digest = createHash('sha256').update(bytes).digest('hex');
   const key = await photoKey(trx, revision, photo);
@@ -91,6 +97,7 @@ async function saveAdminPhoto(trx, { revision, photo, bytes }) {
   return photo;
 }
 
+// Carry a retained image into a new revision without sending its bytes to S3 again.
 async function clonePhotoToRevision(trx, { fromRevision, toRevision, photo }) {
   const { rows } = await query(trx, `SELECT p.id, p.jpeg, p.sha256, p.photo_library_id, library.s3_file_key, library.alt_text
     FROM field_app.photo p LEFT JOIN public.photo_library library ON library.photo_id = p.photo_library_id
@@ -111,6 +118,7 @@ async function clonePhotoToRevision(trx, { fromRevision, toRevision, photo }) {
   return existing.id;
 }
 
+// Read a legacy inline JPEG or fetch the registered object from S3.
 async function readPhoto(row) {
   if (row.jpeg) return row.jpeg;
   const { client, bucket, sdk } = storage(row.s3_file_key);

@@ -1,3 +1,5 @@
+// Opens the relevant involvement details when a visitor selects a Get Involved card.
+
 (() => {
     document.querySelectorAll('[data-involvement-toggle]').forEach((button) => {
         const dialogId = button.getAttribute('aria-controls');

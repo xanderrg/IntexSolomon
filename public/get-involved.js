@@ -1,3 +1,5 @@
+// Applies inquiry type rules and submits the public inquiry form, displaying the server’s validation and success feedback.
+
 const inquiryTypeSelect = document.getElementById('inquiryType');
 const inquiryForm = document.getElementById('inquiryForm');
 const inquiryTypeStatus = document.getElementById('inquiryTypeStatus');
@@ -23,6 +25,7 @@ const contactConsent = document.getElementById('contactConsent');
 const inquirySubmitButton = document.getElementById('inquirySubmitButton');
 const formPreviewNote = document.getElementById('formPreviewNote');
 
+// Enable and require only the inputs that apply to the selected inquiry type.
 function updateInquiryFields() {
     const inquiryType = inquiryTypeSelect.value;
     const hasSelectedType = Boolean(inquiryType);
@@ -69,6 +72,7 @@ function updateInquiryFields() {
     updatePreviewSubmitState();
 }
 
+// Expose the free-text country input when the country list cannot describe the visitor’s location.
 function updateOtherCountryField() {
     const needsOtherCountry = inquiryCountrySelect.value === 'other';
     otherCountryField.hidden = !needsOtherCountry;
@@ -76,6 +80,7 @@ function updateOtherCountryField() {
     if (!needsOtherCountry) otherCountryInput.value = '';
 }
 
+// Refresh the submit control based on the current inquiry form state.
 function updatePreviewSubmitState() {
     if (!inquiryForm || !inquirySubmitButton || !contactConsent) return;
     inquirySubmitButton.disabled = !inquiryTypeSelect.value || !contactConsent.checked || !inquiryForm.checkValidity();

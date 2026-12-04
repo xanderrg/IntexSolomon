@@ -1,8 +1,11 @@
+// Enqueues transactional receipts with inquiries and uses an SES worker to process and retry saved receipt jobs.
+
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 
 const outbox = 'inquiry_email_outbox';
 const maxAttempts = 5;
 
+// Snapshot the email text from the validated submission inside the inquiry transaction.
 async function enqueueInquiryEmail(trx, inquiryId, inquiry) {
     const details = [
         ['Inquiry type', inquiry.inquiryType],
@@ -30,6 +33,7 @@ async function enqueueInquiryEmail(trx, inquiryId, inquiry) {
     }).onConflict('inquiry_id').ignore();
 }
 
+// Use the instance role to send through SES. Each poll claims a bounded number of database jobs.
 function startInquiryEmailWorker(db, config) {
     const client = new SESv2Client({ region: config.region, maxAttempts: 1 });
     let running = false;
@@ -52,6 +56,7 @@ function startInquiryEmailWorker(db, config) {
                 `, [maxAttempts]);
                 if (!job) break;
 
+                // Match the attempt number so an expired worker cannot overwrite a newer claim.
                 const claimed = () => db(outbox).where({ inquiry_id: job.inquiry_id, attempts: job.attempts });
                 let receipt;
                 try {
@@ -66,6 +71,7 @@ function startInquiryEmailWorker(db, config) {
                     }), { abortSignal: AbortSignal.timeout(15000) });
                 } catch (error) {
                     await claimed().update({
+                        // Double the retry delay with each failed attempt, up to the configured attempt limit.
                         next_attempt_at: db.raw("now() + (? * interval '1 minute')", [2 ** job.attempts]),
                         last_error: String(error.name || 'SendFailed').slice(0, 80)
                     });
@@ -86,6 +92,7 @@ function startInquiryEmailWorker(db, config) {
         }
     };
 
+    // Poll for new and due jobs while letting Node exit when the timer is the only work left.
     setInterval(processQueue, 15000).unref();
     void processQueue();
 }

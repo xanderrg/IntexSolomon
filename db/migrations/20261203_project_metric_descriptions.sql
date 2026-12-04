@@ -6,9 +6,11 @@
 
 BEGIN;
 
+-- Adjust the existing public.project_metrics schema for this migration.
 ALTER TABLE public.project_metrics
     ADD COLUMN IF NOT EXISTS metric_description text NOT NULL DEFAULT '';
 
+-- Populate public.metric_type using the rows or query defined below.
 INSERT INTO public.metric_type (metric_type_name, metric_value_type)
 SELECT new_metric.metric_type_name, new_metric.metric_value_type
 FROM (VALUES ('Employee Count', 'integer'), ('Hours Contributed', 'numeric')) AS new_metric(metric_type_name, metric_value_type)
@@ -17,6 +19,7 @@ WHERE NOT EXISTS (
     WHERE lower(trim(existing.metric_type_name)) = lower(new_metric.metric_type_name)
 );
 
+-- Apply the backfill or correction to matching rows in public.project_metrics.
 UPDATE public.project_metrics AS pm
 SET metric_description = CASE
     WHEN lower(trim(p.pillar_name)) = 'job creation'

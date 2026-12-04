@@ -1,3 +1,5 @@
+// Toggles public navigation on narrow screens and keeps the navigation button’s expanded state current.
+
 (() => {
     const button = document.querySelector('.site-menu-toggle');
     const navigation = document.getElementById('site-nav');

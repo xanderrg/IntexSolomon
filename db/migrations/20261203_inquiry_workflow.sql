@@ -1,4 +1,6 @@
+-- Add CRM ownership and activity tracking as one schema change.
 BEGIN;
+-- Adjust the existing public.inquiries schema for this migration.
 ALTER TABLE public.inquiries ADD COLUMN IF NOT EXISTS assigned_employee bigint;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='inquiries_assigned_employee_fkey' AND conrelid='public.inquiries'::regclass) THEN
@@ -6,6 +8,7 @@ DO $$ BEGIN
       FOREIGN KEY (assigned_employee) REFERENCES public.employees(employee_id) ON DELETE SET NULL;
   END IF;
 END $$;
+-- Add the inquiries_assigned_employee_idx index for the columns and conditions below.
 CREATE INDEX IF NOT EXISTS inquiries_assigned_employee_idx ON public.inquiries (assigned_employee);
 
 CREATE SEQUENCE IF NOT EXISTS public.inquiry_activity_type_activity_type_id_seq;
@@ -28,6 +31,7 @@ WITH choices(ord, activity_name) AS (
 ), base AS (
   SELECT COALESCE(MAX(activity_type_id),0) AS id FROM public.inquiry_activity_type
 )
+-- Populate public.inquiry_activity_type using the rows or query defined below.
 INSERT INTO public.inquiry_activity_type (activity_type_id, activity_name)
 SELECT base.id + ROW_NUMBER() OVER (ORDER BY missing.ord), missing.activity_name FROM missing CROSS JOIN base;
 

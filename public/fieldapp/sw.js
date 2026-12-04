@@ -1,5 +1,4 @@
-
-//this file acts as a 'service worker' to cache the files needed to open the files offline
+// Caches the Field App shell and public map assets so it can reopen offline while keeping staff API responses out of the cache.
 
 const cacheName = 'srca-field-shell-v42';
 const scope = '/fieldapp/';

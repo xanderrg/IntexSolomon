@@ -4,6 +4,7 @@
 
 BEGIN;
 
+-- Adjust the existing public.field_record schema for this migration.
 ALTER TABLE public.field_record
     DROP COLUMN IF EXISTS entry_type;
 

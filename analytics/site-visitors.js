@@ -1,3 +1,5 @@
+// Counts visits for the staff dashboard. Keeps the public request path separate from aggregation and handles unavailable analytics storage.
+
 const { createHmac, randomUUID, timingSafeEqual } = require('node:crypto');
 const {
   CloudWatchClient,
@@ -23,6 +25,7 @@ function createSiteVisitorAnalytics({ secret, region, environment = 'production'
   const cloudWatch = new CloudWatchClient({ region });
   const dimensions = [{ Name: 'Environment', Value: environment }];
 
+  // Validate the signature before trusting visitor state from a browser cookie.
   function verifyCookie(value) {
     if (typeof value !== 'string') return null;
     const match = /^v1\.([0-9a-f-]{36})\.(\d{4}-\d{2}-\d{2})\.([A-Za-z0-9_-]+)$/.exec(value);
@@ -35,12 +38,14 @@ function createSiteVisitorAnalytics({ secret, region, environment = 'production'
     return { visitorId, lastCountedDay };
   }
 
+  // Encode the visitor ID and last counted day with a signature the server can verify later.
   function signedCookie(visitorId, lastCountedDay) {
     const payload = `v1.${visitorId}.${lastCountedDay}`;
     const signature = createHmac('sha256', secret).update(`${visitorId}.${lastCountedDay}`).digest('base64url');
     return `${payload}.${signature}`;
   }
 
+  // Record qualifying page visits without making a metrics service call part of rendering the page.
   function visitorMiddleware(req, res, next) {
     const urlPath = req.path || '/';
     const excluded = ['/admin', '/fieldapp', '/api', '/reports-file']
@@ -79,6 +84,7 @@ function createSiteVisitorAnalytics({ secret, region, environment = 'production'
     next();
   }
 
+  // Turn the selected dashboard period into the date range used by the metrics query.
   function rangeFor(period, now = new Date()) {
     const config = PERIODS[period] || PERIODS['7d'];
     const end = new Date(now);
@@ -97,6 +103,7 @@ function createSiteVisitorAnalytics({ secret, region, environment = 'production'
     return { config, start, end };
   }
 
+  // Read the CloudWatch metric and prepare the points used by the dashboard.
   async function getVisitorSeries(period = '7d', now = new Date()) {
     if (!Object.hasOwn(PERIODS, period)) period = '7d';
     const { config, start, end } = rangeFor(period, now);

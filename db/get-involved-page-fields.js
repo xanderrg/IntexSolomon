@@ -1,3 +1,5 @@
+// Supplies editable defaults for Get Involved fields so older page revisions have values for newly added fields.
+
 const getInvolvedTextFields = [
     { field_key: 'get_involved.heading', content_value: 'Take the next step' },
     {

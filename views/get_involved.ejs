@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Presents ways to support SR&C, published university opportunities, and the public submission forms. %><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -47,7 +47,7 @@
             <p id="get_involved_intro_text" class="dynamic-data" data-cms-field="get_involved.introduction"><%= cms("get_involved.introduction", "Whether you are interested in giving, a university project, sharing expertise, or exploring a partnership, there are many ways to support SR&C’s work alongside communities in Solomon Islands.") %></p>
         </section>
 
-        <nav class="page-section-nav" aria-label="On this page">
+        <%# Provide links or actions for moving within this area of the app. %><nav class="page-section-nav" aria-label="On this page">
             <div class="page-section-nav__inner">
                 <a href="#ways_to_get_involved_section" data-cms-field="get_involved.nav.ways"><%= cms("get_involved.nav.ways", "Ways to take part") %></a>
                 <a href="#university_projects_section" data-cms-field="get_involved.nav.university_projects"><%= cms("get_involved.nav.university_projects", "Student projects") %></a>
@@ -79,7 +79,7 @@
                     <button class="button button--primary involvement-card__toggle" type="button" data-involvement-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="giving_option_dialog">
                         <span data-involvement-toggle-label data-cms-field="get_involved.options.giving.cta"><%= cms("get_involved.options.giving.cta", "Explore giving") %></span><span data-involvement-toggle-icon aria-hidden="true">＋</span>
                     </button>
-                    <dialog id="giving_option_dialog" class="involvement-dialog" aria-labelledby="giving_option_dialog_heading">
+                    <%# Keep this workflow in a dialog so users can return to the surrounding page after closing it. %><dialog id="giving_option_dialog" class="involvement-dialog" aria-labelledby="giving_option_dialog_heading">
                         <div class="involvement-dialog__content">
                             <div class="involvement-dialog__image-wrap">
                                 <img data-cms-field="get_involved.options.giving.image" src="<%= cms("get_involved.options.giving.image", '') || givingPhoto || "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?w=900&q=85" %>" alt="<%= cmsAlt('get_involved.options.giving.image', 'Home construction work supported by SR&C') %>" loading="lazy" decoding="async">
@@ -214,7 +214,7 @@
 
         <section id="university_projects_section" aria-labelledby="university_projects_heading">
             <div class="university-project-panel">
-                <div class="university-opportunity-list" aria-labelledby="university_opportunities_heading">
+                <%# Only published opportunities are passed to this list. The selected opportunity feeds the proposal form. %><div class="university-opportunity-list" aria-labelledby="university_opportunities_heading">
                     <h2 id="university_projects_heading" class="dynamic-data" data-cms-field="get_involved.university_projects.heading"><%= cms("get_involved.university_projects.heading", "Explore university projects") %></h2>
                     <h3 id="university_opportunities_heading">Current student opportunities</h3>
                     <% if (universityProjects && universityProjects.length) { %>
@@ -252,7 +252,7 @@
                         <p class="university-opportunity-empty">There are no published student opportunities right now. Please check back later.</p>
                     <% } %>
                 </div>
-                <form id="universityProposalForm" class="university-proposal-form" hidden enctype="multipart/form-data" novalidate>
+                <%# Send the enabled inputs to the route named by this form’s action. %><form id="universityProposalForm" class="university-proposal-form" hidden enctype="multipart/form-data" novalidate>
                     <input id="proposalProjectId" type="hidden" name="univ_project_id">
                     <h3 id="university_proposal_heading" tabindex="-1">Submit a project proposal</h3>
                     <p class="content-note">[PLACEHOLDER: We will decide together what your proposal document should include.]</p>
@@ -317,7 +317,7 @@
             </div>
         </dialog>
 
-        <section id="inquiry_form_section" aria-labelledby="inquiry_form_heading">
+        <%# This shared form serves all support paths. The browser adjusts which fields are active for the selected inquiry type. %><section id="inquiry_form_section" aria-labelledby="inquiry_form_heading">
             <div class="inquiry-placeholder">
                 <h2 id="inquiry_form_heading" class="dynamic-data" data-cms-field="get_involved.inquiry_heading"><%= cms("get_involved.inquiry_heading", "Contact SR&C") %></h2>
                 <p id="inquiry_form_intro">Choose the inquiry type that best describes you. We’ll show the fields for that type.</p>

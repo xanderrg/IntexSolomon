@@ -1,3 +1,5 @@
+// Expands and collapses project catalog details while keeping the accessibility state in sync.
+
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.project-catalog-toggle').forEach(button => {
     button.addEventListener('click', () => {

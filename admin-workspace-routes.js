@@ -1,3 +1,5 @@
+// Staff workspace router. Reads the project catalog and CRM, manages employees, and reviews field submissions using server-side permissions.
+
 const express = require('express');
 const multer = require('multer');
 const { randomUUID } = require('node:crypto');
@@ -174,6 +176,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       pageNotice: req.query.notice === 'created' ? 'The new record was created.' : '' });
   };
 
+  // Load project types, their pillar and metrics, and the locations staff can report against.
   router.get('/project-catalog', async (req, res) => {
     try { return await renderProjectCatalog(req, res); }
     catch (error) {
@@ -196,6 +199,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       return render(res, 'admin/project-type-form.ejs', { ...base(req, 'project-catalog'), pillars, metrics: metricRowsForForm(metrics), today: today(), values: {}, pageError: null });
     } catch (error) { console.error('Unable to load project type form:', error.message); return res.status(503).send('Project types and metrics are unavailable until the catalog and metric description migrations are applied.'); }
   });
+  // Write catalog definitions and metric associations together so field workers receive a consistent setup.
   router.post('/project-catalog/new-type', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     const metricRows = async () => {
       const rows = await db('metric_type').select('metric_id as value', 'metric_type_name as label', 'metric_value_type').orderBy('metric_type_name');
@@ -301,6 +305,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
   router.post('/project-catalog/new-business', requireAdminRoles('admin', 'editor'), requireAdminCsrf, createInstance('business'));
 
   router.get('/', (req, res) => res.redirect(303, '/admin/dashboard'));
+  // Collect workspace counts and operational information for staff.
   router.get('/dashboard', async (req, res) => {
     const errors = [];
     const count = async (label, query) => {
@@ -393,6 +398,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   });
 
+  // Create employee access through Cognito and record the corresponding profile in PostgreSQL.
   router.post('/employees', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     const formValues = {
       emp_first_name: String(req.body?.emp_first_name || '').trim(),
@@ -521,6 +527,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     } catch (error) { console.error('Unable to grant employee Field access:', error.message); return res.status(503).send('Unable to grant Field access.'); }
   });
 
+  // Handle employee deletion through the administrator-only route and retain its audit trail.
   router.post('/employees/:id/delete', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id) || actor(req)===req.params.id) return res.sendStatus(409);
     try {
@@ -561,6 +568,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     } catch (error) { console.error('Unable to update employee role:', error.message); return res.status(503).send('Unable to update the role. Check the admin access migration.'); }
   });
 
+  // Join inquiries with contacts, ownership, and lookup values for the CRM list.
   router.get('/inquiries', async (req, res) => {
     try {
       const [inquiries, eligibleEmployees] = await Promise.all([
@@ -602,6 +610,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   });
 
+  // Export selected inquiry data through an admin-only route and record the export.
   router.get('/inquiries/export', requireAdminRoles('admin'), async (req, res) => {
     const csvCell = value => {
       let text = value == null ? '' : String(value);
@@ -671,6 +680,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     } catch (error) { console.error('Unable to load inquiry activity:', error.message); return res.status(503).json({ error: 'Inquiry activity could not be loaded.' }); }
   });
 
+  // Validate the requested status change and capture the action in inquiry history.
   router.post('/inquiries/:id/status', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id) || !inquiryStatuses.includes(req.body?.status)) return res.sendStatus(422);
     if (req.body.status === 'Partner/Donor') return res.status(409).send('Use the Partner/Donor confirmation to record an accepted inquiry.');
@@ -691,6 +701,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     } catch (error) { console.error('Unable to update inquiry status:', error.message); return res.status(503).send('Unable to update the inquiry status. Apply the inquiry workflow migration and try again.'); }
   });
 
+  // Set the employee responsible for follow-up.
   router.post('/inquiries/:id/assignment', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     const nextEmployeeId = String(req.body?.assigned_employee || '').trim() || null;
@@ -741,6 +752,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     } catch (error) { console.error('Unable to record inquiry activity:', error.message); return res.status(503).send('Unable to record the communication. Apply the inquiry workflow migration and try again.'); }
   });
 
+  // Update the inquiry and carry its contact into the qualified relationship workflow.
   router.post('/inquiries/:id/accept', requireAdminRoles('admin'), requireAdminCsrf, async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
     const employeeId = actor(req);
@@ -789,6 +801,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   };
 
+  // Retrieve report revisions by review status and surface conflicting edits for staff to resolve.
   router.get('/field-reports', async (req, res) => {
     const activeStatus = reportStatuses.includes(req.query.status) ? req.query.status : 'pending';
     try {
@@ -895,6 +908,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   });
 
+  // Save the reviewer’s changes as a new revision, including retained and newly uploaded photos.
   router.post('/field-reports/:id/edit', requireAdminRoles('admin', 'editor'),
     reportUpload.array('newPhotos', 8), requireAdminCsrf, async (req, res) => {
     if (!validUuid(req.params.id)) return res.sendStatus(404);
@@ -1025,6 +1039,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
             throw invalid('Photos must be JPEG images. Choose the files again and retry.');
           }
         }
+        // Save the edit as a new revision linked to its source so earlier report versions remain traceable.
         const newRevisionId = randomUUID();
         const payload = {
           ...version.payload, id: version.record_id, revision: newRevisionId, base: version.id,
@@ -1038,6 +1053,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         delete payload.entryType;
         if (story && !payload.storyContentId) payload.storyContentId = randomUUID();
         const nextStatus = version.status === 'conflict' ? 'pending' : version.status;
+        // Check that every retained attachment belongs to the source revision before copying it.
         const keptRows = keepPhotoIds.length ? (await queryField(trx, `SELECT id FROM field_app.photo
           WHERE revision_id = $1 AND id = ANY($2::uuid[])`, [version.id, keepPhotoIds])).rows : [];
         if (keptRows.length !== keepPhotoIds.length) throw invalid('One of the selected photos is no longer available. Reload the report and try again.');
@@ -1045,12 +1061,14 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
           (id, record_id, base_revision, recorded_by, payload, expected_photos, status)
           VALUES ($1, $2, $3, $4, $5::jsonb, $6::uuid[], $7)`,
           [newRevisionId, version.record_id, version.id, version.recorded_by, payload, payload.photos, nextStatus]);
+        // Keep retained photo IDs for existing references and store fresh uploads under their new IDs.
         for (const photoId of keepPhotoIds) {
           await clonePhotoToRevision(trx, { fromRevision: version.id, toRevision: newRevisionId, photo: photoId });
         }
         for (let i = 0; i < files.length; i++) {
           await saveAdminPhoto(trx, { revision: newRevisionId, photo: newPhotoIds[i], bytes: files[i].buffer });
         }
+        // Normalize legacy and current name fields before comparing consent records.
         const consentSignature = rows => (Array.isArray(rows) ? rows : []).map(consent => {
           const [first, ...last] = String(consent.subject || '').trim().split(/\s+/);
           return [consent.id || '', consent.content || '', consent.subject_first || first || '',
@@ -1058,6 +1076,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
             consent.guardian_first || '', consent.guardian_last || '', consent.grantedBy || '',
             consent.grantedAt || null, consent.withdrawnAt || null];
         });
+        // Check whether the story, photos, or consent changed enough to require a fresh content review.
         const contentChanged = story !== String(version.payload.story || '') ||
           JSON.stringify(payload.photos) !== JSON.stringify(oldPhotoIds) ||
           JSON.stringify(consentSignature(consents)) !== JSON.stringify(consentSignature(version.payload.consents)) ||
@@ -1075,6 +1094,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
           await trx('field_record').where({ field_record_id: version.record_id }).update({ review_status: nextStatus });
         }
         await saveVisit(trx, site, payload, nextStatus);
+        // Reset review decisions for the stored content and for the IDs carried by the new revision.
         if (contentChanged) {
           await trx('field_content').where({ field_record_id: version.record_id })
             .update({ approval_status: 'pending', approved_by: null, approved_at: null });
@@ -1100,6 +1120,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   });
 
+  // Apply the selected review decision to the eligible revision and its shared report data.
   router.post('/field-reports/:id/status', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     const nextStatus = String(req.body?.status || '');
     if (!validUuid(req.params.id) || !reportStatuses.includes(nextStatus)) return res.sendStatus(422);
@@ -1164,6 +1185,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
     }
   });
 
+  // Show each item alongside the consent information used to make an approval decision.
   router.get('/stories-photos', async (req, res) => {
     const activePillar = [...pillarOrder, 'All pillars'].includes(req.query.pillar) ? req.query.pillar : 'All pillars';
     try {
@@ -1254,11 +1276,13 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
       return res.status(503).render('admin/stories-photos.ejs', { ...base(req, 'stories-photos'), assets: [], canReview: ['admin', 'editor'].includes(role(req)), pillarOrder, activePillar, pageError: 'Apply the field content review migration and confirm the content/consent tables are present.' });
     }
   });
+  // Check consent on the server before allowing a reviewer to approve content.
   router.post('/stories-photos/:id/review', requireAdminRoles('admin', 'editor'), requireAdminCsrf, async (req, res) => {
     if (!(validId(req.params.id) || validUuid(req.params.id))) return res.sendStatus(404);
     const status = req.body?.status;
     if (!['approved', 'rejected'].includes(status)) return res.sendStatus(422);
     try {
+      // Look for a stored content row first, then check the current staged revision for the same ID.
       const asset = await db('field_content').where({ content_id: req.params.id }).first('content_id');
       const staged = asset ? null : await queryField(db, `SELECT v.id, v.record_id, v.payload
         FROM field_app.revision v JOIN field_app.record r ON r.id = v.record_id AND r.current_revision = v.id
@@ -1272,6 +1296,7 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         const consent = asset
           ? await db('content_consent').where({ content_id: req.params.id }).count({ total: '*' }).count({ withdrawn: 'withdrawn_at' }).first()
           : null;
+        // For staged content, match consent by photo ID or by the story ID from the revision.
         const stagedPayload = staged?.rows[0]?.payload || {};
         const stagedConsents = stagedPayload.consents?.filter(item =>
           String(item.content === 'story' ? stagedPayload.storyContentId : item.content) === req.params.id) || [];

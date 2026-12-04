@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<%# Public home and about page. Presents the mission, its pillars, transparency information, and current partners. %><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -112,7 +112,7 @@ Corey held leadership roles at Nu Skin Enterprises and doTERRA International, in
             </div>
         </section>
 
-        <section id="accountability_section" aria-labelledby="accountability_main_heading">
+        <%# The three document categories link to database-backed report lists. %><section id="accountability_section" aria-labelledby="accountability_main_heading">
             <div class="section-heading">
                 <h2 id="accountability_main_heading">Our Transparency Commitment</h2>
                 <p id="accountability_intro_text" class="dynamic-data" data-dynamic-field="accountability.introduction">SR&amp;C reports that its work has been funded mainly by Orchard Charities to date, with plans to expand its donor base and generate revenue. [PLACEHOLDER: Add an approved financial breakdown and reporting cadence.]</p>
@@ -136,7 +136,7 @@ Corey held leadership roles at Nu Skin Enterprises and doTERRA International, in
             </div>
         </section>
 
-        <section id="partners_section" aria-labelledby="partners_main_heading">
+        <%# Combine CMS copy with the published partner records supplied by the home route. %><section id="partners_section" aria-labelledby="partners_main_heading">
             <%
                 const partnerIntro = cms('current_partners.introduction');
                 const generalPartnerIntro = 'We work with organizations that share our commitment to expanding educational opportunities and supporting families and communities across the Solomon Islands.';

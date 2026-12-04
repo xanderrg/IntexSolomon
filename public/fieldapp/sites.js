@@ -1,3 +1,5 @@
+// Site picker and map editor. Loads online or offline map layers, manages saved pins, and creates projects or businesses while retaining their coordinates.
+
 import { createZoomableMap } from './map-zoom.js';
 
 const $ = selector => document.querySelector(selector);
@@ -15,6 +17,7 @@ const towns = [
   ['Tulagi', -9.103, 160.151, 9],
 ];
 let leaflet;
+// Load the map library on demand and let later requests retry if loading fails.
 function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (!leaflet) {
@@ -38,6 +41,7 @@ function loadLeaflet() {
 // Use the same country boundary as the impact map. Coordinates stay on the device.
 let boundaryRequest;
 let coastlineRequest;
+// Retrieve the offline shoreline geometry so staff can place a pin against visible land.
 function loadCoastline() {
   coastlineRequest ||= fetch('/fieldapp/solomon-coastline.geojson', { signal: AbortSignal.timeout(8000) })
     .then(response => {
@@ -51,6 +55,7 @@ function loadCoastline() {
   return coastlineRequest;
 }
 
+// Read the Solomon Islands boundary used to check whether GPS should recenter the map.
 function loadBoundary() {
   boundaryRequest ||= fetch('/api/country?country=Solomon%20Islands', { signal: AbortSignal.timeout(8000) })
     .then(response => response.ok ? response.json() : null)
@@ -63,6 +68,7 @@ function loadBoundary() {
   return boundaryRequest;
 }
 
+// Check whether a coordinate lies inside a polygon and outside any of its holes.
 function insideBoundary([lat, lon], boundary) {
   const polygons = boundary?.type === 'Polygon' ? [boundary.coordinates]
     : boundary?.type === 'MultiPolygon' ? boundary.coordinates : [];
@@ -78,6 +84,7 @@ function insideBoundary([lat, lon], boundary) {
   return polygons.some(([outer, ...holes]) => outer && insideRing(outer) && !holes.some(insideRing));
 }
 
+// Request a fresh device location with a bounded wait.
 function currentPosition() {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
@@ -112,6 +119,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   let placementRequest = 0;
   let centeredPoint;
   let overviewBoundary;
+  // Frame all islands using the country geometry, with a fallback extent.
   function fitCountry() {
     if (!map) return;
     const countryBounds = overviewBoundary && L.geoJSON(overviewBoundary).getBounds();
@@ -119,6 +127,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     else map.fitBounds(bounds);
   }
 
+  // Use the current location only inside the Solomon Islands and ignore stale requests after the editor changes.
   async function recenterOnWorker({ onlyEmpty = false } = {}) {
     const action = ++placementRequest;
     const editorId = requestId;
@@ -160,6 +169,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
   type.value = works.get(record.workId)?.project_type_id || record.projectType || '';
   type.disabled = locked;
 
+  // Update the coordinate inputs and move or create the draggable placement marker.
   function showPlacement(point) {
     if (editableLocation) position = [point[0], ((point[1] + 180) % 360 + 360) % 360 - 180];
     lat.value = Number(point[0].toFixed(6));
@@ -193,6 +203,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     onReportLocationChange?.();
   }
 
+  // Refresh pins for the selected site type and show the saved report or device position.
   function draw() {
     if (!map) return;
     pins.clearLayers();
@@ -235,6 +246,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     }
   }
 
+  // Create the map on demand and switch between online street tiles and offline geographic context.
   async function showMap() {
     if (!type.value || map) return;
     try {
@@ -317,6 +329,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     }
   }
 
+  // Clear the placement state and invalidate any pending location request.
   function closeEditor() {
     if (editor) editor.hidden = true;
     if (placement) placement.remove();
@@ -330,6 +343,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     if (editorStatus) editorStatus.textContent = '';
   }
 
+  // Rebuild site choices and map pins from the selected project type.
   function refresh(preferred = selection.value) {
     $('#site-map-panel').hidden = !type.value;
     const canCreate = allowCreate && !locked && type.value && type.value !== 'unclassified';
@@ -356,6 +370,7 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
     const site = works.get(selection.value);
     if (map && site?.lat != null && site?.lon != null) map.panInside([site.lat, site.lon]);
   });
+  // Initialize the new-site form and try to place it using current GPS.
   function openEditor() {
     if (!editor || !allowCreate) return;
     if (!editor.hidden) { name.focus(); return; }
