@@ -11,7 +11,7 @@ const { pipeline } = require('stream/promises');
 const { logDatabaseError } =
     require("./db/databaseLogger");
 const { fieldRequest } = require('./db/databaseLogger');
-const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
+const { getPhotoGallery, getPhotoUrl, getPhotoJpeg, isSelectablePhotoKey, photoFileType } = require('./db/photo-gallery');
 const { addImpactPageDefaults } = require('./db/impact-page-fields');
 const { addGetInvolvedTextDefaults } = require('./db/get-involved-page-fields');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
@@ -251,6 +251,37 @@ if (fieldPreview) {
 
 const createAdminWorkspace = require('./admin-workspace-routes');
 const db = require('./db/connection');
+
+// HEIC and HEIF assets stay in S3 in their original format. Convert them only
+// when a browser asks for the JPEG representation used by the CMS and website.
+app.get('/media/photos/:photoId.jpg', async (req, res) => {
+    const allowedBuckets = new Set([
+        process.env.PHOTOS_S3_BUCKET,
+        GET_INVOLVED_HERO_S3_BUCKET,
+        HOME_LOGO_S3_BUCKET
+    ].filter(Boolean));
+    const bucket = req.query.bucket;
+    if (!db || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.photoId) ||
+        typeof bucket !== 'string' || !allowedBuckets.has(bucket)) {
+        return res.sendStatus(404);
+    }
+
+    try {
+        const jpeg = await getPhotoJpeg(db, req.params.photoId, bucket);
+        if (!jpeg) return res.sendStatus(404);
+        res.set('Cache-Control', 'public, max-age=3600');
+        return res.type('image/jpeg').send(jpeg);
+    } catch (error) {
+        console.error('Unable to convert HEIC photo for browser display:', error.message);
+        if (error.statusCode === 413 || error.statusCode === 422) {
+            return res.sendStatus(error.statusCode);
+        }
+        if (error.name === 'NoSuchKey' || error.Code === 'NoSuchKey') {
+            return res.sendStatus(404);
+        }
+        return res.sendStatus(503);
+    }
+});
 
 class KnexAdminSessionStore extends session.Store {
     constructor(knex) {
@@ -2414,9 +2445,10 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 gallery.push({
                     photoId: field.photo_id,
                     fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
+                    fileType: photoFileType(storedPhoto?.s3_file_key),
                     folderPath: s3FolderPath(storedPhoto?.s3_file_key),
                     previewUrl: field.previewUrl || null,
-                    selectable: true
+                    selectable: isSelectablePhotoKey(storedPhoto?.s3_file_key)
                 });
             }
         }
@@ -2433,9 +2465,10 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
             gallery.push({
                 photoId: logoField.photo_id,
                 fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
+                fileType: photoFileType(storedLogo?.s3_file_key),
                 folderPath: s3FolderPath(storedLogo?.s3_file_key),
                 previewUrl: logoField.previewUrl || null,
-                selectable: true
+                selectable: isSelectablePhotoKey(storedLogo?.s3_file_key)
             });
         }
 
