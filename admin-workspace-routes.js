@@ -582,11 +582,15 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
   });
 
   router.get('/inquiries', async (req, res) => {
+    const activeInquiryView = req.query.view === 'closed' ? 'closed' : 'open';
     try {
       const [inquiries, eligibleEmployees] = await Promise.all([
         db('inquiries as i').leftJoin('inquiry_contact as ic', 'ic.inquiry_id', 'i.inquiry_id')
           .leftJoin('contact as c', 'c.contact_id', 'ic.contact_id')
           .leftJoin('employees as ae', 'ae.employee_id', 'i.assigned_employee')
+          .where(builder => activeInquiryView === 'closed'
+            ? builder.where('i.status', 'Closed')
+            : builder.whereNull('i.status').orWhereNot('i.status', 'Closed'))
           .select('i.inquiry_id', 'i.inquiry_type', 'i.status', 'i.inquiry_message', 'i.country', 'i.state_province', 'i.university', 'i.program',
             'i.organization', 'i.organization_role', 'i.giving_range', 'i.created_at', 'i.assigned_employee',
             'c.contact_id', 'c.contact_first_name', 'c.contact_last_name', 'c.email', 'c.contact_phone_number',
@@ -612,11 +616,11 @@ module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requi
         }
       }
       const rows = inquiries.map(item => ({ ...item, conversionTarget: inquiryConversionTarget(item.inquiry_type) }));
-      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: rows, eligibleEmployees,
+      return render(res, 'admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: rows, eligibleEmployees, activeInquiryView,
         statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, exportAudit, exportAuditUnavailable, pageError: null });
     } catch (error) {
       console.error('Unable to load inquiries:', error.message);
-      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], eligibleEmployees: [],
+      return res.status(503).render('admin/inquiries.ejs', { ...base(req, 'inquiries'), inquiries: [], eligibleEmployees: [], activeInquiryView,
         statuses: inquiryStatuses, communicationTypes: inquiryCommunicationTypes, exportAudit: [], exportAuditUnavailable: false,
         pageError: 'The inquiry tables could not be loaded. Apply the inquiry workflow migration and reload.' });
     }

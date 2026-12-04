@@ -12,10 +12,14 @@
       <div><dt>Closed</dt><dd>No further follow-up is planned.</dd></div>
     </dl>
   </section>
+  <nav class="field-report-tabs inquiry-view-tabs" aria-label="Inquiry status filter">
+    <a class="field-report-tab <%= activeInquiryView === 'open' ? 'is-active' : '' %>" href="/admin/inquiries?view=open" <%= activeInquiryView === 'open' ? 'aria-current="page"' : '' %>>Open</a>
+    <a class="field-report-tab <%= activeInquiryView === 'closed' ? 'is-active' : '' %>" href="/admin/inquiries?view=closed" <%= activeInquiryView === 'closed' ? 'aria-current="page"' : '' %>>Closed</a>
+  </nav>
   <div class="admin-table-wrap inquiry-table-wrap"><table class="admin-table admin-workspace-table inquiry-table">
     <thead><tr><th>Received</th><th>Type</th><th>Contact</th><th>Organization / school</th><th>Status</th><th>Assigned employee</th></tr></thead>
     <tbody>
-    <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="6">No inquiries to show.</td></tr><% } %>
+    <% if (!inquiries.length) { %><tr class="inquiry-empty-row"><td colspan="6">No <%= activeInquiryView %> inquiries to show.</td></tr><% } %>
     <% inquiries.forEach((item, index) => {
       const detailsId = 'inquiry-details-' + index;
       const contactName = [item.contact_first_name, item.contact_last_name].filter(Boolean).join(' ') || '—';
