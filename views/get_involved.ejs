@@ -226,7 +226,7 @@
                             </div>
                             <p id="university_opportunity_status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">Opportunity 1 of <%= universityProjects.length %></p>
                         <% } %>
-                        <div id="university_opportunity_track" class="university-opportunity-track" role="region" aria-label="Published university project opportunities"<% if (universityProjects.length > 1) { %> tabindex="0"<% } %>>
+                        <div id="university_opportunity_track" class="university-opportunity-track<%= universityProjects.length === 1 ? ' university-opportunity-track--single' : '' %>" role="region" aria-label="Published university project opportunities"<% if (universityProjects.length > 1) { %> tabindex="0"<% } %>>
                             <% universityProjects.forEach(function(project, index) { %>
                                 <div class="university-opportunity-slide" role="group" aria-roledescription="slide" aria-labelledby="university_opportunity_title_<%= index %>">
                                 <article class="university-opportunity-card">
