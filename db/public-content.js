@@ -137,11 +137,10 @@ async function configuredMetric(db, projectTypeName, preferredNames) {
 }
 
 async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
-    const registrationMetric = await configuredMetric(
-        db,
-        'School Fee Support',
-        ['People Impacted', 'School Registrations', 'People Served']
-    );
+    const [employeeMetric, registrationMetric] = await Promise.all([
+        configuredMetric(db, 'Business', ['Employee Count', 'People Impacted']),
+        configuredMetric(db, 'School Fee Support', ['People Impacted', 'School Registrations', 'People Served'])
+    ]);
     const schoolLegacyValue = registrationMetric?.metric_type_name?.trim().toLowerCase() === 'people served'
         ? 'fr.people_served::numeric'
         : 'fr.school_registrations::numeric';
@@ -149,10 +148,27 @@ async function getImpactSnapshot(db, calendarYear = getSolomonCalendarYear()) {
     const nextYearStart = `${calendarYear + 1}-01-01`;
 
     const [jobsResult, washResult, schoolResult] = await Promise.all([
-        db('businesses as b')
-            .where('b.is_published', true)
-            .sum({ total: 'b.num_jobs_created' })
-            .first(),
+        db.raw(`
+            SELECT COALESCE(SUM(latest.employee_count), 0) AS total
+            FROM (
+                SELECT DISTINCT ON (b.business_id)
+                    COALESCE(frm.numeric_value, fr.employee_count::numeric) AS employee_count
+                FROM public.businesses AS b
+                JOIN public.project_type AS pt
+                  ON pt.project_type_id = b.project_type_id
+                JOIN public.field_record AS fr
+                  ON fr.business_id = b.business_id
+                LEFT JOIN public.field_record_metric AS frm
+                  ON frm.field_record_id = fr.field_record_id
+                 AND frm.metric_id = ?
+                WHERE b.is_published = TRUE
+                  AND LOWER(TRIM(pt.project_type_name)) = 'business'
+                  AND LOWER(TRIM(fr.review_status)) = 'approved'
+                  AND COALESCE(frm.numeric_value, fr.employee_count::numeric) IS NOT NULL
+                ORDER BY b.business_id, fr.entry_date DESC NULLS LAST,
+                         fr.reviewed_at DESC NULLS LAST, fr.field_record_id DESC
+            ) AS latest
+        `, [employeeMetric?.metric_id || null]),
         db('projects as p')
             .join('project_type as pt', 'pt.project_type_id', 'p.project_type_id')
             .where('p.is_published', true)
