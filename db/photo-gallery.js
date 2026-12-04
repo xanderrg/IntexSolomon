@@ -69,6 +69,11 @@ async function getPhotoUrl(db, photoId, { allowSvg = false, bucket: bucketOverri
     if (contentType && (contentType !== 'image/svg+xml' || allowSvg)) {
         return signPhotoUrl(bucket, key, contentType);
     }
+    // HEIC and HEIF are signed for environments that can display them. Some browsers,
+    // including many desktop Chrome installations, still need a JPEG copy.
+    if (/\.(heic|heif)$/i.test(key)) {
+        return signPhotoUrl(bucket, key, /\.heif$/i.test(key) ? 'image/heif' : 'image/heic');
+    }
     return null;
 }
 
