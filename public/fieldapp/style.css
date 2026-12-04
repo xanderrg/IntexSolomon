@@ -161,6 +161,17 @@ button:disabled { opacity: .55; cursor: default; }
   border-radius: 50%;
   box-shadow: 0 1px 4px #163a41aa;
 }
+#site-map .field-town-label {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #163a34;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 0 3px white, 0 0 3px white, 0 0 5px white;
+}
+#site-map .field-town-label::before { display: none; }
 #new-business, #new-project {
   position: absolute;
   z-index: 500;
@@ -168,6 +179,7 @@ button:disabled { opacity: .55; cursor: default; }
   right: .55rem;
 }
 #recenter-site-map { margin-top: .5rem; }
+.leaflet-container.gesture-zoom-map { touch-action: none; }
 #site-map-status:empty {
   display: none;
 }

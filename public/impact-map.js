@@ -1,3 +1,5 @@
+import { createZoomableMap } from './fieldapp/map-zoom.js';
+
 let impactMap;
 let locationMarkers;
 let countryBoundaryLayer;
@@ -28,7 +30,7 @@ async function loadImpactMap() {
         mapElement.style.display = 'block';
 
         if (!impactMap) {
-            impactMap = L.map(mapElement, { scrollWheelZoom: false, keyboard: true });
+            impactMap = createZoomableMap(L, mapElement);
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
