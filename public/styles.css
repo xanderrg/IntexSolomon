@@ -4230,3 +4230,29 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
   .project-catalog-details-row > td { display: block !important; }
   .project-catalog-details-row > td::before { content: none !important; }
 }
+
+/* Compact project detail rows: metrics sit side by side and wrap on narrow screens. */
+.project-catalog-details-row > td { padding: .65rem clamp(1rem, 2vw, 1.75rem) !important; }
+.project-catalog-details { padding: 0; }
+.project-catalog-instance-table { width: 100%; min-width: 0; table-layout: fixed; }
+.project-catalog-instance-table th,
+.project-catalog-instance-table td { padding: 8px 12px; }
+.project-catalog-instance-table th:nth-child(1) { width: 30%; }
+.project-catalog-instance-table th:nth-child(2) { width: 14%; }
+.project-catalog-instance-table th:nth-child(3) { width: 56%; }
+.project-catalog-instance-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); justify-content: start; align-items: start; gap: 8px 16px; max-width: 44rem; }
+.project-catalog-instance-metric { display: grid; grid-template-columns: minmax(8.5rem, max-content) minmax(0, 1fr); align-items: baseline; gap: 2px 8px; min-width: 0; padding: 0; }
+.project-catalog-instance-metric > strong { white-space: nowrap; }
+.project-catalog-instance-metric > span:first-of-type { text-align: left; min-width: 0; }
+.project-catalog-instance-metric > span + span { grid-column: 2; text-align: left; }
+.project-catalog-instance-metric small { grid-column: 1 / -1; }
+.project-catalog-instance-metric small { margin-top: 0; color: var(--sr-muted, #52676a); }
+@media (max-width: 900px) {
+  .project-catalog-instance-metrics { grid-template-columns: 1fr; gap: 6px; }
+  .project-catalog-instance-table { table-layout: auto; }
+  .project-catalog-instance-metric { grid-template-columns: minmax(0, 1fr); }
+  .project-catalog-instance-metric > strong { white-space: normal; }
+  .project-catalog-instance-metric > span:first-of-type,
+  .project-catalog-instance-metric > span + span,
+  .project-catalog-instance-metric small { grid-column: 1; text-align: left; }
+}
