@@ -151,20 +151,24 @@ module.exports = function createAuth(db, env) {
       });
     }
     router.get(kind === 'field' ? '/auth/login' : '/login', async (req, res) => {
+      const workspaceSwitch = kind === 'field' && req.query.workspaceSwitch === '1';
+      if (workspaceSwitch && req.session.identity?.kind === 'field') return res.redirect(prefix + '/');
       await wrap('regenerate', req);
       const state = random();
       const verifier = random();
       req.session.oauth = {
         state, verifier,
-        returnTo: safeReturnTo(req.query.returnTo, prefix) || prefix + '/',
+        returnTo: workspaceSwitch ? prefix + '/' : safeReturnTo(req.query.returnTo, prefix) || prefix + '/',
       };
       await wrap('save', req);
       const url = new URL('/oauth2/authorize', provider);
       url.search = new URLSearchParams({
         response_type: 'code', client_id: COGNITO_CLIENT_ID, redirect_uri: callback,
         scope: 'openid', state, code_challenge_method: 'S256',
-        code_challenge: createHash('sha256').update(verifier).digest('base64url'), prompt: 'login',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       });
+      // A workspace switch can reuse the hosted sign-in session across both apps.
+      if (!workspaceSwitch) url.searchParams.set('prompt', 'login');
       res.redirect(url.toString());
     });
     router.post('/logout', sameOrigin, async (req, res) => {

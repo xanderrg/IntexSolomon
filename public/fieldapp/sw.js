@@ -1,6 +1,6 @@
 // Caches the Field App shell and public map assets so it can reopen offline while keeping staff API responses out of the cache.
 
-const cacheName = 'srca-field-shell-v42';
+const cacheName = 'srca-field-shell-v43';
 const scope = '/fieldapp/';
 const countryBoundary = '/api/country?country=Solomon%20Islands';
 const leafletBase = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet';
