@@ -43,6 +43,38 @@
           </p>
         <% } %>
       </section>
+      <section class="public-visitors" aria-labelledby="public-visitors-title">
+        <div class="public-visitors__heading">
+          <div>
+            <h2 id="public-visitors-title">Public site visitors</h2>
+            <p>Unique browser visits for the selected period; repeat browsers count once per day.</p>
+          </div>
+          <form class="public-visitors__filter" method="get" action="/admin/dashboard">
+            <label for="visitor-period">Time period</label>
+            <select id="visitor-period" name="visitorPeriod">
+              <option value="today" <%= visitorPeriod === 'today' ? 'selected' : '' %>>Today</option>
+              <option value="7d" <%= visitorPeriod === '7d' ? 'selected' : '' %>>Last 7 days</option>
+              <option value="30d" <%= visitorPeriod === '30d' ? 'selected' : '' %>>Last 30 days</option>
+              <option value="6mo" <%= visitorPeriod === '6mo' ? 'selected' : '' %>>Last 6 months</option>
+            </select>
+            <button type="submit">Apply</button>
+          </form>
+        </div>
+        <% if (visitorSeries?.hasData && visitorSeries.total > 0) { %>
+          <div class="public-visitors__value" role="status" aria-live="polite">
+            <strong><%= visitorSeries.total.toLocaleString() %></strong>
+            <span>unique browser visits · <%= visitorSeries.label %></span>
+          </div>
+        <% } else { %>
+          <p class="public-visitors__empty">
+            <% if (visitorDataError) { %>
+              CloudWatch visitor metrics are unavailable. Check the EB role’s CloudWatch metric permissions.
+            <% } else { %>
+              No data to display yet
+            <% } %>
+          </p>
+        <% } %>
+      </section>
     </main>
   </div>
 </body></html>

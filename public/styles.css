@@ -86,6 +86,15 @@ main p { color: var(--sr-muted); }
 .map-canvas { background: #e8f1eb; border: 1px solid var(--sr-line); border-radius: var(--sr-radius); display: none; height: 400px; max-width: 100%; overflow: hidden; z-index: 0; }
 .map-country-name { color: var(--sr-ink); font-size: 1.15rem; font-weight: 750; margin-bottom: 12px; }
 .leaflet-container { font: inherit; }
+.impact-map-legend { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; list-style:none; margin:.75rem 0; padding:0; }
+.impact-map-legend li { display:flex; align-items:center; gap:.45rem; font-size:.9rem; }
+.impact-map-pin-wrap { background:transparent; border:0; }
+.impact-map-pin, .impact-map-legend__swatch { display:inline-block; width:16px; height:16px; border:2px solid #173b34; border-radius:50%; box-shadow:0 1px 5px #17251f88; }
+.impact-map-pin { width:18px; height:18px; }
+.impact-map-pin--education { background:#2878b5; }
+.impact-map-pin--basic-human-needs { background:#d97706; }
+.impact-map-pin--job-creation { background:#25845b; }
+.impact-map-pin--other { background:#6b7280; }
 .leaflet-container.gesture-zoom-map { touch-action: none; }
 .business-facts { border-top: 1px solid var(--sr-line); margin: 20px 0 0; }
 .business-facts div { border-bottom: 1px solid var(--sr-line); display: flex; gap: 16px; justify-content: space-between; padding: 10px 0; }
@@ -2163,6 +2172,51 @@ button:disabled { opacity: .55; cursor: default; }
     cursor: not-allowed;
 }
 
+.public-visitors {
+    margin-top: 32px;
+    padding: 22px;
+    border: 1px solid #d8e0da;
+    border-radius: 12px;
+    background: #fff;
+}
+.admin-workspace--dashboard .admin-workspace__main > .public-visitors {
+    margin: 32px 0 0;
+    padding: 22px;
+}
+.public-visitors__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.public-visitors__heading h2 { margin: 0; color: #193e32; font-size: 1.25rem; }
+.public-visitors__heading p { margin: 6px 0 0; color: #53665c; }
+.public-visitors__filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.public-visitors__filter label { color: #24483b; font-weight: 700; }
+.public-visitors__filter select,
+.public-visitors__filter button {
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1px solid #9caaa0;
+    border-radius: 6px;
+    background: #fff;
+    color: #183e31;
+    font: inherit;
+}
+.public-visitors__filter button { border-color: #567363; font-weight: 700; cursor: pointer; }
+.public-visitors__value {
+    display: grid;
+    min-height: 174px;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    text-align: center;
+}
+.public-visitors__value strong { color: #193e32; font-size: clamp(2.6rem, 6vw, 4rem); line-height: 1; }
+.public-visitors__value span,
+.public-visitors__empty { color: #53665c; font-size: .95rem; }
+.public-visitors__empty { margin: 8px 0 0; padding: 20px 4px 4px; }
 /* Project catalog expansion uses the same type and color system as admin pages. */
 .project-catalog-toggle {
   display: inline-flex;
@@ -4478,3 +4532,62 @@ body.field-app-page a, body.field-review-page a, body.field-report-edit-page a {
 .inquiry-export-audit-table th:nth-child(1) { width: 38%; }
 .inquiry-export-audit-table th:nth-child(2) { width: 42%; }
 .inquiry-export-audit-table th:nth-child(3) { width: 20%; }
+
+/* The impact snapshot uses exactly three metrics on desktop. */
+.facts-grid--impact-snapshot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .facts-grid--impact-snapshot { grid-template-columns: 1fr; }
+}
+
+/* Keep university opportunities broad and card-shaped while preserving the carousel. */
+#university_projects_section .university-project-panel {
+    max-width: none;
+    width: 100%;
+}
+#university_projects_section .university-opportunity-list { width: 100%; }
+#university_projects_section .university-opportunity-slide {
+    flex: 0 0 calc((100% - 32px) / 3);
+}
+#university_projects_section .university-opportunity-card {
+    box-sizing: border-box;
+    min-height: clamp(400px, 28vw, 610px);
+    max-width: none;
+    padding: clamp(24px, 2vw, 38px);
+}
+#university_projects_section .university-opportunity-card .content-tag {
+    color: var(--sr-green);
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    margin: 0 0 24px;
+    text-transform: uppercase;
+}
+#university_projects_section .university-opportunity-card h4 {
+    font-size: clamp(1.35rem, 1.7vw, 2rem);
+    margin: 0 0 18px;
+}
+#university_projects_section .university-opportunity-card > p:not(.content-tag) {
+    font-size: clamp(1.05rem, 1.25vw, 1.45rem);
+    line-height: 1.75;
+    margin-bottom: 24px;
+}
+#university_projects_section .university-opportunity-card__button {
+    align-self: flex-start;
+    background: #eee;
+    border-radius: 999px;
+    color: #111;
+    margin-top: auto;
+    min-height: 64px;
+    padding: 16px 32px;
+}
+@media (min-width: 1400px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: calc((100% - 32px) / 3); }
+}
+@media (max-width: 900px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: calc((100% - 16px) / 2); }
+    #university_projects_section .university-opportunity-card { min-height: 420px; }
+}
+@media (max-width: 620px) {
+    #university_projects_section .university-opportunity-slide { flex-basis: 100%; }
+    #university_projects_section .university-opportunity-card { min-height: 360px; }
+}

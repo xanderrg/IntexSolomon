@@ -27,7 +27,7 @@ const logInquiryActivity = async (trx, { inquiryId, employeeId, activityName, no
 };
 
 
-module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
+module.exports = function createAdminWorkspace({ db, siteVisitorAnalytics, requireLogin, requireAdminRoles, requireAdminCsrf, csrfToken }) {
   const router = express.Router();
   const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2' });
   router.use(requireLogin);
@@ -335,6 +335,16 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
             AND NOT EXISTS (SELECT 1 FROM public.field_content fc WHERE fc.content_id = staged.content_id)
         ) SELECT COUNT(*)::int AS count FROM pending_content`, []).then(result => result.rows[0]))
     ]);
+    const visitorPeriod = ['today', '7d', '30d', '6mo'].includes(req.query.visitorPeriod)
+      ? req.query.visitorPeriod : '7d';
+    let visitorSeries = null;
+    let visitorDataError = false;
+    try {
+      visitorSeries = await siteVisitorAnalytics.getVisitorSeries(visitorPeriod);
+    } catch (error) {
+      visitorDataError = true;
+      console.error('Public site visitor metric unavailable:', error.name || 'CloudWatchError');
+    }
     let databaseReliability = null;
     const logGroupName = process.env.FIELD_DB_LOG_GROUP;
     const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2';
@@ -350,6 +360,9 @@ module.exports = function createAdminWorkspace({ db, requireLogin, requireAdminR
       counts: { pendingReports, openInquiries, overdueInquiries, pendingStoriesPhotos: pendingContent }, errors,
       databaseReliability,
       databaseReliabilitySourceConfigured,
+      visitorPeriod,
+      visitorSeries,
+      visitorDataError,
       showEmployees: role(req) === 'admin' });
   });
 

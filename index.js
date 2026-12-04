@@ -11,10 +11,11 @@ const { pipeline } = require('stream/promises');
 const { logDatabaseError } =
     require("./db/databaseLogger");
 const { fieldRequest } = require('./db/databaseLogger');
-const { getPhotoGallery, getPhotoUrl } = require('./db/photo-gallery');
+const { getPhotoGallery, getPhotoUrl, getPhotoJpeg, isSelectablePhotoKey, photoFileType } = require('./db/photo-gallery');
 const { addImpactPageDefaults } = require('./db/impact-page-fields');
 const { addGetInvolvedTextDefaults } = require('./db/get-involved-page-fields');
 const { SubmissionRateLimitError, enforceWeeklySubmissionLimit } = require('./db/submission-limits');
+const { createSiteVisitorAnalytics } = require('./analytics/site-visitors');
 
 const REPORT_TYPES = {
     annual: { title: 'Annual reports', intro: 'Year-by-year updates on SR&C programs, progress, and priorities.', pageName: 'reports/annual' },
@@ -202,6 +203,7 @@ const {
 const {
     getHomeContent,
     getImpactContent,
+    getSolomonCalendarYear,
     getImpactPageContent,
     getGetInvolvedPageContent
 } = require('./db/public-content');
@@ -251,6 +253,37 @@ if (fieldPreview) {
 
 const createAdminWorkspace = require('./admin-workspace-routes');
 const db = require('./db/connection');
+
+// HEIC and HEIF assets stay in S3 in their original format. Convert them only
+// when a browser asks for the JPEG representation used by the CMS and website.
+app.get('/media/photos/:photoId.jpg', async (req, res) => {
+    const allowedBuckets = new Set([
+        process.env.PHOTOS_S3_BUCKET,
+        GET_INVOLVED_HERO_S3_BUCKET,
+        HOME_LOGO_S3_BUCKET
+    ].filter(Boolean));
+    const bucket = req.query.bucket;
+    if (!db || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.photoId) ||
+        typeof bucket !== 'string' || !allowedBuckets.has(bucket)) {
+        return res.sendStatus(404);
+    }
+
+    try {
+        const jpeg = await getPhotoJpeg(db, req.params.photoId, bucket);
+        if (!jpeg) return res.sendStatus(404);
+        res.set('Cache-Control', 'public, max-age=3600');
+        return res.type('image/jpeg').send(jpeg);
+    } catch (error) {
+        console.error('Unable to convert HEIC photo for browser display:', error.message);
+        if (error.statusCode === 413 || error.statusCode === 422) {
+            return res.sendStatus(error.statusCode);
+        }
+        if (error.name === 'NoSuchKey' || error.Code === 'NoSuchKey') {
+            return res.sendStatus(404);
+        }
+        return res.sendStatus(503);
+    }
+});
 
 class KnexAdminSessionStore extends session.Store {
     constructor(knex) {
@@ -572,8 +605,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('project_type_id', 'Project type', 'select', values, { required: true, placeholder: 'Choose a project type', options: options.projectTypes || [] }),
         field('project_description', 'Public description', 'textarea', values, { maxLength: 3000 }),
-        field('image_url', 'Image URL or storage path', 'text', values, { maxLength: 1000 }),
-        field('image_alt', 'Image alt text', 'text', values, { maxLength: 500, help: 'Describe the image for people using screen readers. Leave blank only if the image is decorative.' }),
+        field('photo_id', 'Project photo', 'select', values, { placeholder: 'No photo', options: options.photos || [] }),
         field('is_published', 'Show this project on the public website', 'checkbox', values, { value: values?.is_published !== false })
     ];
     if (resource === 'businesses') return [
@@ -585,8 +617,7 @@ function fieldsForResource(resource, values, options = {}) {
         field('pillar_id', 'Pillar', 'select', values, { required: true, placeholder: 'Choose a pillar', options: options.pillars || [] }),
         field('description', 'Public description', 'textarea', values, { maxLength: 3000 }),
         field('num_jobs_created', 'Jobs created', 'number', values, { min: 0, step: '1' }),
-        field('image_url', 'Image URL or storage path', 'text', values, { maxLength: 1000 }),
-        field('image_alt', 'Image alt text', 'text', values, { maxLength: 500, help: 'Describe the image for people using screen readers. Leave blank only if the image is decorative.' }),
+        field('photo_id', 'Business photo', 'select', values, { placeholder: 'No photo', options: options.photos || [] }),
         field('is_published', 'Show this business on the public website', 'checkbox', values, { value: values?.is_published !== false })
     ];
     if (resource === 'partners') return [
@@ -645,6 +676,15 @@ function fieldsForResource(resource, values, options = {}) {
         field('newsletter_opt_in', 'The contact opted in to occasional updates', 'checkbox', values)
     ];
     return [];
+}
+
+function photoIdValue(value, errors) {
+    const photoId = typeof value === 'string' ? value.trim() : '';
+    if (photoId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(photoId)) {
+        errors.photo_id = 'Choose a photo from the library.';
+        return null;
+    }
+    return photoId || null;
 }
 
 function parseAdminRecord(resource, body = {}) {
@@ -716,9 +756,7 @@ function parseAdminRecord(resource, body = {}) {
         values.pillar_id = idValue('pillar_id', 'Pillar', true);
         values.project_type_id = idValue('project_type_id', 'Project type', true);
         values.project_description = stringValue('project_description', 3000, 'Description');
-        values.image_url = urlValue('image_url', 'Image URL');
-        values.image_alt = stringValue('image_alt', 500, 'Image alt text');
-        if (values.image_url && !values.image_alt) errors.image_alt = 'Add alt text for this image.';
+        values.photo_id = photoIdValue(body.photo_id, errors);
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
         return { values, errors };
     }
@@ -732,9 +770,7 @@ function parseAdminRecord(resource, body = {}) {
         const jobs = typeof body.num_jobs_created === 'string' ? body.num_jobs_created.trim() : '';
         values.num_jobs_created = jobs === '' ? null : Number(jobs);
         if (jobs !== '' && (!Number.isInteger(values.num_jobs_created) || values.num_jobs_created < 0)) errors.num_jobs_created = 'Enter a whole number of zero or more.';
-        values.image_url = urlValue('image_url', 'Image URL');
-        values.image_alt = stringValue('image_alt', 500, 'Image alt text');
-        if (values.image_url && !values.image_alt) errors.image_alt = 'Add alt text for this image.';
+        values.photo_id = photoIdValue(body.photo_id, errors);
         values.is_published = body.is_published === 'true' || body.is_published === 'on';
         return { values, errors };
     }
@@ -875,6 +911,13 @@ app.use('/admin', session({
         maxAge: 8 * 60 * 60 * 1000
     }
 }));
+
+const siteVisitorAnalytics = createSiteVisitorAnalytics({
+    secret: sessionSecret,
+    region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'ap-southeast-2',
+    environment: process.env.SITE_VISITOR_METRIC_ENV || 'production'
+});
+app.use(siteVisitorAnalytics.visitorMiddleware);
 
 // The tutorial's allowlist keeps the geocoder limited to the country visitors
 // can browse. Cache the single result so repeated map loads do not re-query Nominatim.
@@ -1020,8 +1063,11 @@ app.get('/api/impact-locations', async (req, res) => {
                     'project'::text AS type,
                     p.project_name AS name,
                     p.project_description AS summary,
+                    pillar.pillar_name AS pillar,
                     COALESCE(latest_report.gps_location, p.gps_location) AS gps_location
                 FROM public.projects AS p
+                LEFT JOIN public.project_type AS project_type ON project_type.project_type_id = p.project_type_id
+                LEFT JOIN public.pillars AS pillar ON pillar.pillar_id = project_type.pillar_id
                 LEFT JOIN LATERAL (
                     SELECT fr.gps_location
                     FROM public.field_record AS fr
@@ -1040,6 +1086,7 @@ app.get('/api/impact-locations', async (req, res) => {
                     'business'::text AS type,
                     b.business_name AS name,
                     b.description AS summary,
+                    'Job creation'::text AS pillar,
                     COALESCE(latest_report.gps_location, b.gps_location) AS gps_location
                 FROM public.businesses AS b
                 LEFT JOIN LATERAL (
@@ -1056,6 +1103,7 @@ app.get('/api/impact-locations', async (req, res) => {
             SELECT
                 type || ':' || entity_id AS id,
                 type,
+                pillar,
                 name,
                 COALESCE(summary, '') AS summary,
                 (gps_location)[0] AS lon,
@@ -1068,6 +1116,7 @@ app.get('/api/impact-locations', async (req, res) => {
         const locations = rows.map((row) => ({
             id: String(row.id),
             type: row.type,
+            pillar: row.pillar || 'Other',
             name: row.name,
             summary: row.summary || '',
             lat: Number(row.lat),
@@ -1253,6 +1302,7 @@ app.post('/admin/logout', requireLogin, requireAdminCsrf, async (req, res) => {
 app.use('/admin/inquiries/export', requireLogin, requireAdminRoles('admin'))
 app.use('/admin', createAdminWorkspace({
     db,
+    siteVisitorAnalytics,
     requireLogin,
     requireAdminRoles,
     requireAdminCsrf,
@@ -1268,6 +1318,15 @@ async function formOptionsFor(resource) {
         options.projectTypes = await db('project_type as t').join('pillars as p', 'p.pillar_id', 't.pillar_id')
             .whereIn('p.pillar_name', allowedPillars).where('t.is_active', true)
             .select('t.project_type_id as value', 't.project_type_name as label').orderBy('t.project_type_name');
+        options.photos = await db('photo_library')
+            .whereNot('s3_file_key', 'like', 'field-photos/%')
+            .whereNot('s3_file_key', 'like', '%/field-photos/%')
+            .select('photo_id as value', 's3_file_key', 'alt_text')
+            .orderBy('s3_file_key')
+            .then(rows => rows.map(photo => ({
+                value: photo.value,
+                label: `${photo.s3_file_key.split('/').pop()}${photo.alt_text ? ` — ${photo.alt_text}` : ''}`
+            })));
     }
     if (resource === 'university-proposals') {
         options.universityProjects = await db('university_projects')
@@ -2047,13 +2106,16 @@ app.post('/api/university-proposals', parseUniversityProposalUpload, async (req,
 });
 
 // Save a public inquiry across the schema's contact, inquiries, and junction tables.
+const inquiryEmailFrom = process.env.INQUIRY_EMAIL_FROM?.trim();
+const inquiryEmail = inquiryEmailFrom ? require('./db/inquiry-email') : null;
+
 app.post('/api/inquiries', async (req, res) => {
     if (!db) {
         return res.status(503).json({ error: 'Inquiry submissions are not available yet.' });
     }
 
     try {
-        const result = await createInquiry(db, req.body);
+        const result = await createInquiry(db, req.body, inquiryEmail?.enqueueInquiryEmail);
         return res.status(201).json({
             ok: true,
             message: 'Thank you. Your inquiry has been received.',
@@ -2086,7 +2148,8 @@ app.post('/api/inquiries', async (req, res) => {
 
 // Public impact page; published businesses and approved field activity are database-driven.
 app.get('/our_impact', async (req, res) => {
-    if (!db) return res.render('our_impact.ejs');
+    const impactCalendarYear = getSolomonCalendarYear();
+    if (!db) return res.render('our_impact.ejs', { impactCalendarYear, impactSnapshot: null });
     const [content, impactData] = await Promise.all([
         getImpactPageContent(db).catch(error => {
             console.error('Unable to load impact page CMS content:', error.message);
@@ -2094,10 +2157,10 @@ app.get('/our_impact', async (req, res) => {
         }),
         getImpactContent(db).catch(error => {
             console.error('Unable to load impact page content:', error.message);
-            return {};
+            return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
         })
     ]);
-    return res.render('our_impact.ejs', { content, ...impactData });
+    return res.render('our_impact.ejs', { content, impactCalendarYear, ...impactData });
 });
 
 // Public report indexes. The database controls which reports are public;
@@ -2417,9 +2480,10 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
                 gallery.push({
                     photoId: field.photo_id,
                     fileName: storedPhoto?.s3_file_key?.split('/').pop() || field.label || 'Current page image',
+                    fileType: photoFileType(storedPhoto?.s3_file_key),
                     folderPath: s3FolderPath(storedPhoto?.s3_file_key),
                     previewUrl: field.previewUrl || null,
-                    selectable: true
+                    selectable: isSelectablePhotoKey(storedPhoto?.s3_file_key)
                 });
             }
         }
@@ -2436,9 +2500,10 @@ app.get('/admin/pages/:pageName', requireLogin, requireAdminRoles('admin', 'edit
             gallery.push({
                 photoId: logoField.photo_id,
                 fileName: storedLogo?.s3_file_key?.split('/').pop() || 'Current site logo',
+                fileType: photoFileType(storedLogo?.s3_file_key),
                 folderPath: s3FolderPath(storedLogo?.s3_file_key),
                 previewUrl: logoField.previewUrl || null,
-                selectable: true
+                selectable: isSelectablePhotoKey(storedLogo?.s3_file_key)
             });
         }
 
@@ -2503,11 +2568,12 @@ app.get(
                     getImpactPageContent(db),
                     getImpactContent(db).catch(error => {
                         console.error('Unable to load impact data for initial CMS preview:', error.message);
-                        return {};
+                        return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
                     })
                 ]);
                 return res.render('our_impact.ejs', {
                     content,
+                    impactCalendarYear: getSolomonCalendarYear(),
                     ...impactData,
                     isInitialPreview: true,
                     isCmsEditorFrame: editorMode,
@@ -2591,11 +2657,12 @@ app.get(
                     getImpactPageContent(db, { revisionId: revision.revision_id }),
                     getImpactContent(db).catch(error => {
                         console.error('Unable to load impact data for CMS preview:', error.message);
-                        return {};
+                        return { approvedProjects: [], approvedBusinesses: [], impactSnapshot: null };
                     })
                 ]);
                 return res.render('our_impact.ejs', {
                     content,
+                    impactCalendarYear: getSolomonCalendarYear(),
                     ...impactData,
                     isDraftPreview: revision.status === 'draft',
                     isCmsEditorFrame: editorMode && canEdit,
@@ -2986,4 +3053,13 @@ app.post(
 
 
 // listener
-app.listen(port, () => console.log("Server is listening to the client!"));
+app.listen(port, () => {
+    console.log("Server is listening to the client!");
+    if (db && inquiryEmail) {
+        inquiryEmail.startInquiryEmailWorker(db, {
+            region: process.env.INQUIRY_EMAIL_REGION || 'ap-southeast-2',
+            from: inquiryEmailFrom,
+            replyTo: process.env.INQUIRY_EMAIL_REPLY_TO?.trim()
+        });
+    }
+});

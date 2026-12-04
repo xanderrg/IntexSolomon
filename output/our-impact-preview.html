@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../public/styles.css">
+
+    <title>Our Impact | Solomon Rise &amp; Care</title>
+    <meta name="description" content="Explore Solomon Rise & Care projects, community businesses, and accountability information.">
+</head>
+<body>
+    <aside class="cms-preview-banner" role="note"><strong>Preview only</strong><span>Sample counts shown; these are not live Aurora totals.</span></aside>
+
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header">
+    <div class="site-header__inner">
+        <a class="site-logo" href="/" aria-label="Solomon Rise and Care home">
+            <img src="../public/solomon-rise-and-care-logo.png" alt="" width="772" height="156"
+                onerror="this.onerror = null; this.src = '/solomon-rise-and-care-logo.png?fallback=1';">
+            <span class="site-logo__name">Solomon Rise &amp; Care</span>
+        </a>
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="/">Home &amp; About</a>
+            <a href="/our_impact">Our Impact</a>
+            <a href="/get_involved">Get Involved</a>
+        </nav>
+        <!-- Restore this CTA when the team wants a separate header action.
+        <a class="site-header__cta" href="/get_involved">Partner with us <span aria-hidden="true">↗</span></a>
+        -->
+    </div>
+</header>
+
+
+
+
+
+
+
+
+
+    <!-- Text and photo fields on this page use the shared inline CMS editor. -->
+    <main id="main-content" class="our-impact-main" tabindex="-1">
+
+
+        <section id="impact_intro_section" aria-labelledby="impact_intro_main_heading">
+
+            <h1 id="impact_intro_main_heading" data-cms-field="impact.heading">Our Impact</h1>
+            <p id="impact_intro_text" data-cms-field="impact.introduction">Explore SR&amp;C’s work in education, clean water and shelter, food support, and job creation.</p>
+        </section>
+
+        <nav class="page-section-nav" aria-label="On this page">
+            <div class="page-section-nav__inner">
+                <a href="#headline_results_section" data-cms-field="impact.nav.snapshot">Snapshot</a>
+                <a href="#impact_map_section" data-cms-field="impact.nav.map">Map</a>
+                <a href="#projects_section" data-cms-field="impact.nav.projects">Projects &amp; Businesses</a>
+            </div>
+        </nav>
+
+        <section id="headline_results_section" aria-labelledby="headline_results_main_heading">
+            <div class="section-heading">
+                <h2 id="headline_results_main_heading" data-cms-field="impact.snapshot.heading">A snapshot of SR&amp;C’s reach</h2>
+                <p id="headline_results_as_of" class="content-note">Only approved field reports and published projects or businesses are included. School registrations show new registrations dated in calendar year 2026.</p>
+            </div>
+            <div id="headline_results_cards" class="facts-grid facts-grid--programs facts-grid--impact-snapshot">
+                <article id="result_local_jobs" class="fact-card">
+                    <p class="fact-card__value">24</p>
+                    <p class="fact-card__label">Local jobs supported</p>
+                </article>
+                <article id="result_wash_stations" class="fact-card">
+                    <p class="fact-card__value">12</p>
+                    <p class="fact-card__label">WASH stations built</p>
+                </article>
+                <article id="result_children_in_school" class="fact-card">
+                    <p class="fact-card__value">148</p>
+                    <p class="fact-card__label">Children registered for school in 2026</p>
+                </article>
+            </div>
+        </section>
+
+        <section id="impact_map_section" aria-labelledby="impact_map_main_heading">
+            <div class="section-heading">
+                <h2 id="impact_map_main_heading" data-cms-field="impact_map.heading">Impact map</h2>
+                <p id="impact_map_intro_text" data-cms-field="impact_map.introduction">Explore approved SR&amp;C projects and businesses across the Solomon Islands by location. Select a map point to see the related work, photos, and impact.</p>
+            </div>
+            <div class="map-shell" role="region" aria-label="Interactive Solomon Islands impact map">
+                <div class="map-controls">
+                    <h3 id="countryName" class="map-country-name">Solomon Islands</h3>
+                    <button id="mapBtn" class="button button--secondary" type="button" data-cms-field="impact_map.recenter_button">Recenter map</button>
+                </div>
+                <p id="status" class="content-note" role="status" aria-live="polite">Static placeholder — the live site loads approved locations here.</p>
+                <p id="impact_map_help" class="map-help" data-cms-field="impact_map.help">Keyboard: Tab to the map, pins, and controls. Use arrow keys to pan and + or - to zoom. Press Enter or Space on a pin to open its details.</p>
+                <div id="map" class="map-canvas" role="img" aria-label="Static Solomon Islands map placeholder" style="display:grid; place-items:center; background:linear-gradient(135deg,#e8f1eb,#dcecef); color:#31565a; font-weight:700;">Interactive Solomon Islands map preview</div>
+                <div id="impact_map_locations_panel" class="map-location-list-panel" hidden>
+                    <h3 id="impact_map_locations_heading" data-cms-field="impact_map.locations_heading">Locations shown on the map</h3>
+                    <ul id="impactLocationList" aria-labelledby="impact_map_locations_heading"></ul>
+                </div>
+            </div>
+        </section>
+
+        <section id="projects_section" aria-labelledby="projects_main_heading">
+            <div class="section-heading">
+                <h2 id="projects_main_heading" data-cms-field="impact.projects.heading">Projects &amp; Businesses</h2>
+            </div>
+
+            <div class="impact-carousel" role="region" aria-label="Projects and businesses by pillar">
+                <div class="impact-carousel__controls" hidden>
+                    <button type="button" class="button button--secondary" data-pillar-previous aria-label="Previous pillar" aria-controls="impact_pillar_track" aria-disabled="true">←</button>
+                    <button type="button" class="button button--secondary" data-pillar-next aria-label="Next pillar" aria-controls="impact_pillar_track">→</button>
+                </div>
+                <div id="impact_pillar_track" class="impact-carousel__track" tabindex="0" aria-label="Scroll horizontally to explore the pillars">
+
+                        <div id="pillar-education" class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_0">
+                            <h3 id="impact_pillar_0" data-cms-field="impact.pillars.education">Education</h3>
+                            <div class="project-grid">
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.school_fee_support.image" src="https://images.unsplash.com/photo-1503676260728-1c00da094a0b" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.school_fee_support.name">School Fee Support</h4>
+                                        <p data-cms-field="impact.projects.school_fee_support.summary">Help families cover school fees so students can stay enrolled.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.classroom_supply_kits.image" src="https://images.pexels.com/photos/159711/books-bookstore-book-reading-159711.jpeg" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.classroom_supply_kits.name">Classroom Supply Kits</h4>
+                                        <p data-cms-field="impact.projects.classroom_supply_kits.summary">Provide books, uniforms, and basic supplies for the school year.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.after_school_mentoring.image" src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.after_school_mentoring.name">After-School Mentoring</h4>
+                                        <p data-cms-field="impact.projects.after_school_mentoring.summary">Pair students with local mentors for tutoring and study support.</p>
+                                    </article>
+
+                            </div>
+                        </div>
+
+                        <div id="pillar-basic-human-needs" class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_1">
+                            <h3 id="impact_pillar_1" data-cms-field="impact.pillars.basic_needs">Basic Human Needs</h3>
+                            <div class="project-grid">
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.household_water_stations.image" src="https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.household_water_stations.name">Household Water Stations</h4>
+                                        <p data-cms-field="impact.projects.household_water_stations.summary">Install rainwater tanks and sanitation facilities for households.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.safe_home_repairs.image" src="https://images.unsplash.com/photo-1504307651254-35680f356dfd" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.safe_home_repairs.name">Safe Home Repairs</h4>
+                                        <p data-cms-field="impact.projects.safe_home_repairs.summary">Repair roofs, floors, and walls for families who need a safer place to live.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.household_food_support.image" src="https://images.unsplash.com/photo-1586201375761-83865001e31c" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.household_food_support.name">Household Food Support</h4>
+                                        <p data-cms-field="impact.projects.household_food_support.summary">Deliver staple foods to households facing a gap in income.</p>
+                                    </article>
+
+                            </div>
+                        </div>
+
+                        <div id="pillar-job-creation" class="impact-carousel__slide" role="group" aria-labelledby="impact_pillar_2">
+                            <h3 id="impact_pillar_2" data-cms-field="impact.pillars.job_creation">Job Creation</h3>
+                            <div class="project-grid">
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.island_harvest_produce.image" src="https://images.unsplash.com/photo-1542838132-92c53300491e" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.island_harvest_produce.name">Island Harvest Produce</h4>
+                                        <p data-cms-field="impact.projects.island_harvest_produce.summary">A produce business that grows and supplies vegetables to local markets.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.harbour_cafe.image" src="https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.harbour_cafe.name">Harbour Café</h4>
+                                        <p data-cms-field="impact.projects.harbour_cafe.summary">A café that provides paid roles in food preparation and customer service.</p>
+                                    </article>
+
+                                    <article class="project-card">
+                                        <img data-cms-field="impact.projects.community_builders_workshop.image" src="https://images.pexels.com/photos/5974059/pexels-photo-5974059.jpeg" alt="" loading="lazy" decoding="async">
+                                        <h4 data-cms-field="impact.projects.community_builders_workshop.name">Community Builders Workshop</h4>
+                                        <p data-cms-field="impact.projects.community_builders_workshop.summary">A carpentry business that employs and trains local workers.</p>
+                                    </article>
+
+                            </div>
+                        </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- Potential pilots are temporarily hidden; remove these comment markers to restore the section.
+        <section id="businesses_section" aria-labelledby="business_main_heading">
+            <div class="section-heading">
+                <h2 id="business_main_heading" class="dynamic-data" data-dynamic-field="potential_pilots.heading">Potential pilots</h2>
+                <p id="businesses_intro_text" class="dynamic-data" data-dynamic-field="potential_pilots.introduction">Potential pilots may include projects or businesses that support SR&amp;C’s mission. The business ideas below are in planning and are not yet established businesses.</p>
+            </div>
+            <div id="business_cards" class="business-grid">
+
+                    <article id="cafe_business_pilot" class="business-card">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.cafe.status">Pilot 1 · In planning</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.cafe.name">Café and shave ice shop</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.cafe.description">Led by SR&amp;C’s women’s team. Potential locations outside the hotels are being considered; rent quotes and a forecast are in progress.</p>
+                    </article>
+                    <article id="farming_business_pilot" class="business-card">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.farming.status">Pilot 2 · In planning</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.farming.name">Farming and gardens</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.farming.description">A proposed operation raising chickens, pigs, and crops for local markets. The supplied materials note high demand for poultry.</p>
+                    </article>
+                    <article id="her_project_concept" class="business-card content-placeholder">
+                        <p class="content-tag dynamic-data" data-dynamic-field="business_pilots.her_project.status">Possible collaboration · Concept</p>
+                        <h3 class="dynamic-data" data-dynamic-field="business_pilots.her_project.name">HER Project</h3>
+                        <p class="dynamic-data" data-dynamic-field="business_pilots.her_project.description">A possible World Vision collaboration in Makira Province: women make and sell reusable sanitary pads alongside menstrual health education for girls.</p>
+                    </article>
+
+            </div>
+        </section>
+        -->
+    </main>
+
+
+    <script src="../public/impact-carousel.js"></script>
+    <footer class="site-footer" aria-labelledby="site_footer_contact_heading">
+    <div class="site-footer__inner">
+        <div class="site-footer__contact">
+            <h2 id="site_footer_contact_heading">Get in touch</h2>
+            <p>Questions about Solomon Rise &amp; Care or interested in supporting the work?</p>
+        </div>
+        <a class="site-footer__link" href="/get_involved#inquiry_form_section">Contact SR&amp;C <span aria-hidden="true">→</span></a>
+    </div>
+</footer>
+
+
+</body>
+</html>

@@ -73,7 +73,20 @@ async function renderSaved() {
         })[record.errorStatus] || 'Needs staff help',
         queued: uploading ? 'Syncing' : 'Waiting to sync',
       };
-      const label = states[record.state];
+      const retryReason = {
+        site_pending: 'Waiting for the selected site to sync',
+        field_link_missing: 'Site or staff link needs administrator attention',
+        field_photo_storage_unavailable: 'Photo storage unavailable',
+        field_photo_body_invalid: 'Server could not read the photo upload',
+        field_saved_photo_unreadable: 'Browser could not read a saved photo',
+      }[record.errorCode] || ({
+        photo: 'Photo upload unfinished',
+        completion: 'Server confirmation unfinished',
+        report: 'Report upload unfinished',
+      })[record.errorStep];
+      const label = record.state === 'queued' && !uploading && retryReason
+        ? [retryReason, record.errorStatus && `HTTP ${record.errorStatus}`].filter(Boolean).join(' · ')
+        : states[record.state];
       row.textContent = offlineReady() ? record.workName + ' · ' + label : label;
       if (offlineReady() && ['draft', 'queued', 'blocked'].includes(record.state) && !uploading) {
         const link = document.createElement('a');
@@ -270,7 +283,7 @@ async function initializeForm() {
       for (const [index, id] of payload.photos.entries()) {
         const photo = await fetch('/fieldapp/api/edit/' + editId + '/photos/' + payload.revision + '/' + id, { cache: 'no-store' });
         if (!photo.ok) throw new Error('Could not download the complete report. Try again on Wi-Fi.');
-        attachments.push({ id, label: 'Saved photo ' + (index + 1), blob: await photo.blob() });
+        attachments.push({ id, label: 'Saved photo ' + (index + 1), bytes: await photo.arrayBuffer() });
       }
       const revision = crypto.randomUUID();
       const draft = { id: revision, owner: profile.owner, workName: name, state: 'draft', attachments,
@@ -351,7 +364,10 @@ async function initializeForm() {
   const configured = Array.isArray(profile.types);
   const updateMapLocation = configured ? attachSitePicker({
     profile, record, controls, works: workOptions, locked: workLocked,
-    onReportLocationChange: () => { if (params.has('draft')) saveDraft(); },
+    onReportLocationChange: () => {
+      delete record.locationFromSite;
+      if (params.has('draft')) saveDraft();
+    },
     onNewSite: async site => {
       if (profile?.owner !== owner) throw new Error('Account changed');
       if (site.creation) {
@@ -622,6 +638,25 @@ async function initializeForm() {
     for (const content of added) addConsent({ content });
   }
   form.hidden = false;
+  // Map pins and the dropdown both select the same saved project or business.
+  controls.workId.addEventListener('input', () => {
+    if (record.lat !== null && !record.locationFromSite) return;
+    const site = workOptions.get(controls.workId.value);
+    if (!Number.isFinite(site?.lat) || !Number.isFinite(site?.lon)) {
+      if (record.locationFromSite) {
+        record.lat = record.lon = null;
+        delete record.locationFromSite;
+        updateMapLocation(null);
+        $('#gps-status').textContent = 'Tap the map over Solomon Islands to choose the report location.';
+      }
+      return;
+    }
+    record.lat = site.lat;
+    record.lon = site.lon;
+    record.locationFromSite = true;
+    updateMapLocation([record.lat, record.lon]);
+    $('#gps-status').textContent = 'Report location set from the selected site.';
+  });
   form.addEventListener('input', event => {
     if (event.target.type !== 'file') { openConsentForNewContent(); saveDraft(); }
   });
@@ -632,7 +667,9 @@ async function initializeForm() {
       if (attachments.length + event.target.files.length > 8) throw new Error('Choose up to eight photos.');
       const photos = [];
       for (const file of event.target.files) {
-        photos.push({ id: crypto.randomUUID(), label: file.name, blob: await compress(file) });
+        const jpeg = await compress(file);
+        // Store the JPEG bytes with the report so they survive reopening the app offline.
+        photos.push({ id: crypto.randomUUID(), label: file.name, bytes: await jpeg.arrayBuffer() });
       }
       attachments = [...attachments, ...photos];
       showPhotos();
@@ -658,6 +695,7 @@ async function initializeForm() {
     output.textContent = 'Capturing location…';
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       locating = false;
+      if (record.lat !== null) return;
       const inSolomonIslands = coords.latitude >= -12.7 && coords.latitude <= -5.0 &&
         coords.longitude >= 154.5 && coords.longitude <= 167.2;
       if (!inSolomonIslands) {
@@ -672,6 +710,7 @@ async function initializeForm() {
       if (params.has('draft')) saveDraft();
     }, error => {
       locating = false;
+      if (record.lat !== null) return;
       output.textContent = error.code === 1
         ? 'Allow location access in your browser to finish this record. You can keep working in the draft.'
         : 'Location is unavailable. Try moving outdoors. You can keep working in the draft.';
