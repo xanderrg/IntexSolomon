@@ -211,6 +211,9 @@ export function attachSitePicker({ profile, record, controls, works, locked, onN
         radius: 7, weight: 2, color: '#fff', fillColor: '#1677e8', fillOpacity: 1,
       }).addTo(map).bindTooltip('Your location');
       else locationDot.setLatLng(position);
+    } else if (locationDot) {
+      locationDot.remove();
+      locationDot = null;
     }
   }
 

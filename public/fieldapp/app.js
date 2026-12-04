@@ -351,7 +351,10 @@ async function initializeForm() {
   const configured = Array.isArray(profile.types);
   const updateMapLocation = configured ? attachSitePicker({
     profile, record, controls, works: workOptions, locked: workLocked,
-    onReportLocationChange: () => { if (params.has('draft')) saveDraft(); },
+    onReportLocationChange: () => {
+      delete record.locationFromSite;
+      if (params.has('draft')) saveDraft();
+    },
     onNewSite: async site => {
       if (profile?.owner !== owner) throw new Error('Account changed');
       if (site.creation) {
@@ -621,6 +624,25 @@ async function initializeForm() {
     for (const content of added) addConsent({ content });
   }
   form.hidden = false;
+  // Map pins and the dropdown both select the same saved project or business.
+  controls.workId.addEventListener('input', () => {
+    if (record.lat !== null && !record.locationFromSite) return;
+    const site = workOptions.get(controls.workId.value);
+    if (!Number.isFinite(site?.lat) || !Number.isFinite(site?.lon)) {
+      if (record.locationFromSite) {
+        record.lat = record.lon = null;
+        delete record.locationFromSite;
+        updateMapLocation(null);
+        $('#gps-status').textContent = 'Tap the map over Solomon Islands to choose the report location.';
+      }
+      return;
+    }
+    record.lat = site.lat;
+    record.lon = site.lon;
+    record.locationFromSite = true;
+    updateMapLocation([record.lat, record.lon]);
+    $('#gps-status').textContent = 'Report location set from the selected site.';
+  });
   form.addEventListener('input', event => {
     if (event.target.type !== 'file') { openConsentForNewContent(); saveDraft(); }
   });
@@ -657,6 +679,7 @@ async function initializeForm() {
     output.textContent = 'Capturing location…';
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       locating = false;
+      if (record.lat !== null) return;
       const inSolomonIslands = coords.latitude >= -12.7 && coords.latitude <= -5.0 &&
         coords.longitude >= 154.5 && coords.longitude <= 167.2;
       if (!inSolomonIslands) {
@@ -671,6 +694,7 @@ async function initializeForm() {
       if (params.has('draft')) saveDraft();
     }, error => {
       locating = false;
+      if (record.lat !== null) return;
       output.textContent = error.code === 1
         ? 'Allow location access in your browser to finish this record. You can keep working in the draft.'
         : 'Location is unavailable. Try moving outdoors. You can keep working in the draft.';
