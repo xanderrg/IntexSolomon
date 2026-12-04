@@ -7,7 +7,9 @@ const { siteDetails, getTypes, getSetup, createBusiness, createProject, saveVisi
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 const inSolomonBounds = (lat, lon) => lat >= -12.7 && lat <= -5 && lon >= 154.5 && lon <= 167.2;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024, files: 1, fields: 0 } });
+const photoLimit = 512 * 1024;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: photoLimit, files: 1, fields: 0 } });
+const readJpegBody = express.raw({ type: 'image/jpeg', limit: photoLimit, inflate: false });
 
 function validate(value) {
   if (!value || !uuid(value.id) || !uuid(value.revision) ||
@@ -208,10 +210,20 @@ module.exports = function createRoutes(db, auth) {
     res.status(result).json({ ok: result === 200 });
   });
 
-  field.put('/api/revisions/:revision/photos/:photo', auth.sameOrigin, correctOwner, upload.single('photo'), async (req, res) => {
+  // Continue accepting multipart uploads from field apps cached before this release.
+  field.put('/api/revisions/:revision/photos/:photo', auth.sameOrigin, correctOwner, (req, res, next) => {
+    const parse = req.is('image/jpeg') ? readJpegBody : upload.single('photo');
+    parse(req, res, error => {
+      if (!error) return next();
+      const tooLarge = error.status === 413 || error.code === 'LIMIT_FILE_SIZE';
+      return res.status(tooLarge ? 413 : 400).json({
+        error: tooLarge ? 'field_photo_too_large' : 'field_photo_body_invalid',
+      });
+    });
+  }, async (req, res) => {
     const { revision, photo } = req.params;
-    const bytes = req.file?.buffer;
-    if (!uuid(revision) || !uuid(photo) || req.file?.mimetype !== 'image/jpeg' ||
+    const bytes = req.is('image/jpeg') ? req.body : req.file?.mimetype === 'image/jpeg' ? req.file.buffer : null;
+    if (!uuid(revision) || !uuid(photo) || !Buffer.isBuffer(bytes) ||
       !bytes || bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
       return res.sendStatus(422);
     }

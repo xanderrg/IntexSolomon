@@ -8,7 +8,8 @@ const api = '/fieldapp/api/';
 async function send(path, options) {
   const response = await fetch(api + path, { ...options, cache: 'no-store', signal: AbortSignal.timeout(20000) });
   if (!response.ok) {
-    const detail = response.status === 503 ? await response.json().catch(() => null) : null;
+    const detail = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json().catch(() => null) : null;
     throw Object.assign(new Error('Sync request failed'), { status: response.status, code: detail?.error });
   }
   return response;
@@ -70,11 +71,12 @@ async function uploadOutbox(setup) {
       current?.owner === setup.owner && current.state === 'queued' && current.lease === lease &&
       current.payload.revision === item.payload.revision
         ? changes === null ? null : { ...current, ...changes, lease: 0 } : undefined);
+    let step = 'report';
     try {
       const currentSite = sites.get(item.payload.workId);
       const workId = currentSite?.serverId || item.payload.workId;
       if (!/^[1-9][0-9]{0,17}$/.test(workId)) {
-        await finish({});
+        await finish({ errorCode: 'site_pending', errorStep: 'site' });
         continue;
       }
       const attachments = item.attachments;
@@ -82,11 +84,14 @@ async function uploadOutbox(setup) {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Field-Owner': item.owner },
         body: JSON.stringify({ ...item.payload, workId, photos: attachments.map(photo => photo.id) }),
       });
+      step = 'photo';
       for (const photo of attachments) {
-        const body = new FormData();
-        body.append('photo', photo.blob, 'field-photo.jpg');
-        await send('revisions/' + item.payload.revision + '/photos/' + photo.id, { method: 'PUT', headers: { 'X-Field-Owner': item.owner }, body });
+        await send('revisions/' + item.payload.revision + '/photos/' + photo.id, {
+          method: 'PUT', headers: { 'Content-Type': 'image/jpeg', 'X-Field-Owner': item.owner },
+          body: photo.blob,
+        });
       }
+      step = 'completion';
       const { status } = await (await send('revisions/' + item.payload.revision + '/complete', { method: 'POST', headers: { 'X-Field-Owner': item.owner } })).json();
       // Keep the local entry until the server confirms a complete revision.
       if (!['pending', 'conflict', 'superseded', 'approved', 'rejected'].includes(status)) {
@@ -94,14 +99,15 @@ async function uploadOutbox(setup) {
       }
       if (await finish(null) === null) received += 1;
     } catch (error) {
+      const details = { errorStatus: error.status, errorCode: error.code, errorStep: step };
       if (![403, 409, 413, 422].includes(error.status)) {
-        await finish({});
+        await finish(details);
         if (error.status === 401) throw error;
         failure ||= error;
         continue;
       }
       // Keep rejected uploads on the device so staff can investigate without losing the report.
-      await finish({ state: 'blocked', errorStatus: error.status });
+      await finish({ ...details, state: 'blocked' });
       blocked = true;
     }
   }
